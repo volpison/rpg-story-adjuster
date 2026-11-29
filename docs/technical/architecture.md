@@ -38,7 +38,11 @@ Modules appear with their phase. Present:
 * `patch.py`: `patch_ints(raw, patches)` replaces whole numbers in a file's bytes and, before returning, re-parses and proves that only the patched values changed. Pure.
 * `jsonio.py`: the boundary. Reads a file's bytes and writes them back through a temporary file in the same folder, so a crash or a locked file never leaves half a file.
 
-Planned: `model` (a command and where it came from), `walker` (every command list of a project), `scan` (where is switch or variable N used), `plan` and `apply` (reassign, with backup, signature check, rollback and rescan), `printer` and `parser` (readable form), `cli`.
+* `model.py`: `Record` (a command as the file has it), `CommandList`, `Problem`, `Walk`. Frozen data; a place is a JSON path, the same one the patcher uses.
+* `walker.py`: every command list in already-parsed JSON (map event pages and their autonomous movement routes, common events, troop pages, and the route inside each Set Movement Route command). Pure. A broken entry becomes a `Problem` and is skipped; the rest is still read.
+* `project.py`: the boundary for reading a data folder (finds the event files, parses them, reports files it cannot read). Reads only.
+
+Planned: `scan` (where is switch or variable N used), `plan` and `apply` (reassign, with backup, signature check, rollback and rescan), `printer` and `parser` (readable form), `cli`.
 
 ### Changing a number in a file
 

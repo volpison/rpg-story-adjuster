@@ -86,3 +86,19 @@ What: the author asked four other AIs (DeepSeek, Gemini, Grok, ChatGPT) how a pi
 
 **What the real maps showed** (ten maps of one real game, so a sample, not a proof for every project): the stored `indent` equals the depth derived from the block rules in all 161 command lists (835 commands), once Battle Processing's conditional block is handled; the compact JSON serialisation of each page's list equals the file's bytes in 161 of 161 pages, so replacing one list is safe; move routes are nested lists inside command 205's parameters. Common Events, Troops and plugin-heavy projects were not available and are named in the phase gates.
 
+## 2026-11-29: records and the walker (phase 1, first part)
+
+What: `Record(code, indent, parameters, index, path)` is a command as the file has it; the walker (pure, over parsed JSON) yields every command list with a label for people, and a list of problems. `project.py` is the boundary that finds and reads the event files (`Map###.json`, `CommonEvents.json`, `Troops.json`). Movement route lists are walked too, as a second kind of list.
+
+Why these choices:
+* *A place is a JSON path.* The same tuple the span reader and the patcher use, so a scan hit, a plan and a patch point at the same bytes by construction.
+* *Route steps differ from commands, in the real maps.* A route step has no usable `indent` (`null`) and often no `parameters` entry at all (`{"code": 1, "indent": null}`), where an event command always has both. So `indent` and `parameters` may be `None` on a route record, and `Record.params` reads an absent entry as no parameters. For event commands a missing indent or parameters entry is a reported problem, not silently repaired.
+* *Command 505 is not executed.* `rmmz_objects.js` has no handler for 505; the engine runs a route from command 205's own parameters (`params[1]`). The 505 lines in the list are the editor's display of the same steps. The walker treats 505 as an ordinary record and walks the route from the 205 record. Consequence for later: a route step that holds an ID (Switch ON/OFF) lives in two places, the 205's route and its 505 lines, and a change must keep both in step.
+* *A skipped entry keeps its true position.* `Record.index` is the position in the file's list, so a skipped broken entry does not shift the numbers in a report.
+* *Reading uses `json`, changing uses the strict reader.* A scan needs values and should still work on a file with a quirk; a plan re-reads through `span.parse_with_spans`, which refuses duplicate keys, so a plan on such a file fails before any write.
+* *Problems are data, not exceptions.* One broken entry must not hide the rest of a project, and "not read" must be visible in the report.
+
+Checked on the ten real maps (not committed): 161 command lists with 835 commands (the same numbers as the earlier indent measurement), plus 180 route lists with 248 steps, and no problem reported. Common Events and Troops are covered by tests built from MZ's default shape, not from a real project.
+
+Left out: page conditions, enemy action conditions and common event trigger switches (the scanner will read those; they are not command lists); interpreting any command.
+
