@@ -5,6 +5,22 @@ Phased plan. Each phase should leave the project in a usable, testable state.
 
 ---
 
+## What this is
+
+A command-line tool (Python, no dependencies in the core) for the event logic of RPG Maker MZ projects: find where a switch or variable is used, show events as readable text and turn the text back into valid MZ data, and change IDs across a project with a proof that nothing was missed. It is for people who make games with RPG Maker MZ.
+
+## What it is not
+
+* Not a replacement for the RPG Maker MZ editor, and not a visual event editor.
+* Not an asset tool: renaming, moving and finding unused files, and audio, stay in [rpg-asset-tools](https://github.com/volpison/rpg-asset-tools).
+* Not a plugin-code tool: it never rewrites plugin JavaScript, and it handles plugin parameters and command arguments only when the plugin declares them as a switch or variable.
+* Not a save-file migrator: save files made before an ID change keep the old ID (documented, not hidden).
+* Not for MV or other engines: MZ first.
+
+## Now
+
+**House skeleton** (this change): the docs layout, conventions, CI and release plumbing. Next, **phase 0**: the command table written from MZ's own definitions with a spec test, then the byte-exact reader and the surgical writer (ported from the first attempt, see [the decision log](docs/technical/decisions.md)).
+
 ## Guiding principles
 
 1. **Round-trip first** — Readable form → JSON must produce engine-acceptable data. Prefer failing loudly over silent corruption.
@@ -27,7 +43,7 @@ Phased plan. Each phase should leave the project in a usable, testable state.
 - [ ] Project skeleton (`src/` or package layout, tests, `pyproject` / requirements); command line first, no GUI in the core
 - [ ] Load `data/Map*.json`, `CommonEvents.json`, `Troops.json` safely
 - [ ] Shared model for a command: `code`, `indent`, `parameters`, source location (file, event, page, index)
-- [ ] **Command table** of MZ command codes with the role of every parameter (switch ID, variable ID, operand type, text, script, …), starting with the codes we pretty-print first and every code that can hold a switch or variable ID
+- [ ] **Command table** of MZ command codes with the role of every parameter (switch ID, variable ID, operand type, text, script, …), starting with the codes we pretty-print first and every code that can hold a switch or variable ID. Every entry is written from MZ's own definition and listed in a spec test; fixtures use the real shapes (see [Tests](docs/technical/testing.md))
 - [ ] Byte-exact JSON read/write (MZ’s compact layout), so unchanged files can be written back identically
 - [ ] Unit tests on synthetic minimal maps / common events; a small set of fixtures per command family
 - [ ] Decisions log and data-format notes (versioned from the start)

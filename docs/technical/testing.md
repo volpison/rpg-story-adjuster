@@ -1,0 +1,34 @@
+# Tests
+
+## Running the tests
+
+```
+python -m unittest discover -s tests   # unit tests, standard library only
+node --test "scripts/*.test.mjs"       # tests of the docs check and the version script
+node scripts/check-docs.mjs            # links, heading links and the docs index
+node scripts/version.mjs check         # every version file says the same
+```
+
+## What the tests cover
+
+The tests mirror the package. Pure rules (the table, the scanner, the printer, the parser, the planner) get the most tests because they are fast and need no disk. The boundary is tested on small projects built in a temporary folder.
+
+## Fixtures must have the real shape
+
+A test that passes against a shape the code invented proves nothing. Fixtures use the parameter shapes MZ itself defines, copied from:
+
+* the engine's command definitions, for example the typed list in [`rmmz-types` `commands.d.ts`](https://cdn.jsdelivr.net/npm/rmmz-types@1.5.0-3/lib/data/commands.d.ts), and the behaviour of `Game_Interpreter` in `rmmz_objects.js`; and
+* real data from a project the author owns, kept as a small anonymised fixture, when one is available.
+
+The table has a **spec test**: for every registered code, the roles the table returns for each shape MZ defines are listed in the test, written from the definition. Changing the table without changing the spec fails the test, and changing both needs a reason in [the decision log](decisions.md).
+
+## What CI does
+
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request: the docs and version scripts on Linux, and the unit tests on **Windows**, the platform users have (a path or encoding bug shows there first). It does not run a GUI; the core has none.
+
+## Writing a test
+
+* A new pure rule gets a test in the matching file.
+* A bug fix starts with a test that fails for the bug.
+* Name the encoding in every `read_text` and `write_text` (`encoding="utf-8"`).
+* Compare paths with forward slashes; never assume the machine's separator.
