@@ -1,13 +1,13 @@
 # Roadmap — RPG Story Adjuster
 
-Phased plan. Each phase should leave the project in a usable, testable state.  
-**No write path is enabled until the corresponding dry-run / round-trip checks pass.**
+Phased plan. Each phase leaves the project usable and tested, and ends with exit criteria that are checked, not felt.  
+**No write path is enabled until the corresponding dry-run and round-trip checks pass.** The design behind the phases is on [the pipeline page](docs/technical/pipeline.md).
 
 ---
 
 ## What this is
 
-A command-line tool (Python, no dependencies in the core) for the event logic of RPG Maker MZ projects: find where a switch or variable is used, show events as readable text and turn the text back into valid MZ data, and change IDs across a project with a proof that nothing was missed. It is for people who make games with RPG Maker MZ.
+A command-line tool (Python, no dependencies in the core) for the event logic of RPG Maker MZ projects: find where a switch or variable is used, change IDs across a project with a proof that nothing was missed, and show events as readable text and turn edited text back into valid MZ data. It is for people who make games with RPG Maker MZ.
 
 ## What it is not
 
@@ -19,7 +19,22 @@ A command-line tool (Python, no dependencies in the core) for the event logic of
 
 ## Now
 
-**Phase 0.** Done: the house skeleton and the command table (34 codes, written from MZ's own definitions, with a spec test; movement routes and plugin commands are listed as known gaps). The span reader, the patcher with its proof, and the safe file write (reviewed and rewritten from the first attempt, see [the decision log](docs/technical/decisions.md)). Next: the model and the walker over a project's command lists, then the scanner.
+Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write. Next: **Phase 1**.
+
+## The road, in one picture
+
+```
+ Phase 0  foundations ............ table, byte-exact patching          done
+ Phase 1  read ................... records, walker, scanner, "where is ID n?"
+ Phase 2  reassign ............... plan, apply, undo, rescan proof (numbers only)
+ Phase 3  structure .............. page lists, blocks (lift and lower), the corpus gates
+ Phase 4  read the story ......... the readable text, one way
+ Phase 5  write the story ........ the parser, page-list patches, range splitting
+ Phase 6  explore ................ a window: tree, inspector, source, then scan and apply
+ Phase 7  later .................. plugin schemas, dialogue to events, interop
+```
+
+Phases 1 and 2 are the concrete request and come first on purpose: they give users something useful, and they exercise the table and the patcher on real projects before the text format exists. Phases 3 to 5 are the compiler-style pipeline (JSON, blocks, text, blocks, JSON) that four independent brainstorms proposed; the order inside it follows the rule *prove the plumbing on raw data first, then add the pretty parts*.
 
 ## Guiding principles
 
@@ -29,145 +44,118 @@ A command-line tool (Python, no dependencies in the core) for the event logic of
 4. **Sibling, not fork** — Asset-level work stays in [rpg-asset-tools](https://github.com/volpison/rpg-asset-tools). This repo owns event *logic* and representations of it. (Asset Tools’ roadmap points here for ID reassign.)
 5. **Small vertical slices** — Prefer a thin end-to-end path (one command family, one map) over a wide half-finished surface.
 6. **One command table is the source of truth** — Every command code with the role of each parameter. The printer, the parser and the ID scan all read it; nothing else knows where an ID can hide.
-7. **Lossless by construction** — A command we do not know is kept as a raw JSON node, byte-for-byte. Indent levels and the closing `code 0` entries survive.
-8. **Only what is edited changes** — Untouched files and events stay byte-identical (patch mode). Reuse a byte-exact JSON writer so a one-ID change is a one-line Git diff.
+7. **Lossless by construction** — A command we do not know is kept as a raw node (code, indent and parameters as they were) and printed on one line as JSON. Indent levels and the closing `code 0` entries survive.
+8. **Only what is edited changes** — Untouched files stay byte-identical; an edited file changes only the bytes of the edited numbers, or of one page's command list. A one-ID change is a one-line Git diff.
 9. **Prove it by scanning again** — After any apply, rescan: the old ID must have no hits, and the new ID must have exactly its old hits plus the moved ones.
-10. **House rules from the first commit** — Work on a branch, one topic per pull request with a "Check before merging" list, a decisions log, versioned data formats, tests run before pushing, and honest notes about what was and was not verified.
+10. **The JSON stays the source of truth** — The readable text is a view and an edit session, not a second copy to keep in sync.
+11. **Measure on real data** — A claim about MZ's format is tested on real project files (and the engine source) before it is built on. Brainstorms are input, not evidence.
+12. **House rules from the first commit** — Work on a branch, one topic per pull request with a "Check before merging" list, a decisions log, versioned data formats, tests run before pushing, and honest notes about what was and was not verified.
 
 ---
 
-## Phase 0 — Foundation
+## Phase 0 — Foundations (done)
 
-**Goal:** Repo layout, shared types, and a single well-tested path for reading command lists.
+- [x] Project skeleton, house rules, CI (docs and Windows tests)
+- [x] **Command table** of MZ command codes with the role of every parameter, from MZ's own definitions, with a spec test and real-data tests (see [Tests](docs/technical/testing.md))
+- [x] Strict JSON reader with byte ranges, integer patcher that proves nothing else changed, safe file write
 
-- [ ] Project skeleton (`src/` or package layout, tests, `pyproject` / requirements); command line first, no GUI in the core
-- [ ] Load `data/Map*.json`, `CommonEvents.json`, `Troops.json` safely
-- [ ] Shared model for a command: `code`, `indent`, `parameters`, source location (file, event, page, index)
-- [x] **Command table** of MZ command codes with the role of every parameter (switch ID, variable ID, operand type, text, script, …), starting with the codes we pretty-print first and every code that can hold a switch or variable ID. Every entry is written from MZ's own definition and listed in a spec test; fixtures use the real shapes (see [Tests](docs/technical/testing.md))
-- [ ] Byte-exact JSON read/write (MZ’s compact layout), so unchanged files can be written back identically
-- [ ] Unit tests on synthetic minimal maps / common events; a small set of fixtures per command family
-- [ ] Decisions log and data-format notes (versioned from the start)
-
-**Exit criteria:** Can load a project and list every command with file / event / page / index without crashing on malformed entries, and write an unchanged file back byte-for-byte.
+**Exit criteria (met):** a number in a real map can be changed with only its bytes differing, and the check that proves it is itself tested.
 
 ---
 
-## Phase 1 — Where is it used? (read-only scan)
+## Phase 1 — Where is it used? (read-only)
 
-**Goal:** The scanner for switch / variable IDs, built on the command table. It is useful on its own ("where is switch 10 used?") and it is the base of reassign.
+**Goal:** the model, the walker and the scanner. Useful on its own ("where is switch 10 used?") and the base of reassign.
 
-- [ ] Find literal usages in:
-  - Control Switches / Control Variables (including a variable used as the **operand** of Control Variables)
-  - Conditional Branch (switch; variable, including a variable **compared with another variable**; script branch)
-  - Every other command that takes a variable ID (Input Number, Select Item, Change Gold / Items / Weapons / Armors, Transfer Player and Set Event Location by variable, pictures, Get Location Info, …) — the table decides, not guesswork
-  - Page conditions (maps, troops, common events), enemy action conditions, common event auto-run switches
-  - Script literals (`$gameSwitches.value(10)`, `.setValue(10, …)`, variable equivalents), in every place a script can sit (script commands, branch scripts, Control Variables script operand, move-route scripts)
-  - Text codes `\V[n]`, also in database text
-- [ ] A number that is only part of an expression (`$gameSwitches.value(10+1)`) is **not** a hit for 10; it is reported as dynamic
-- [ ] A Control Switches / Variables **range** that contains the ID is reported as such (it cannot be rewritten by changing one number)
-- [ ] Report: file, event, page, command index, parameter slot, role (set / read / condition / script / text)
-- [ ] Flag dynamic references as warnings only
-- [ ] Tests for every case above, one fixture each
+- [ ] **Records** (`code`, `indent`, `parameters`, location as a JSON path) and a **walker** over every command list of a project: map event pages, common events, troop pages, and the lists nested in move routes. Malformed entries are reported, never crash the walk
+- [ ] **Scanner** using the table's roles. Finds literal usages in: Control Switches and Variables (a variable as operand included), Conditional Branch (switch, variable compared with a variable, script), every other command the table lists, page conditions (maps, troops, common events), enemy action conditions, common event auto-run switches, script literals (`$gameSwitches.value(10)`, `.setValue(10, …)`, variable equivalents) wherever a script can sit, and text codes `\V[n]`
+- [ ] An expression (`$gameSwitches.value(10+1)`) is not a hit for 10: it is reported as dynamic. A Control Switches or Variables **range** that contains the ID is reported as a range
+- [ ] **Honest coverage:** a command in `KNOWN_GAPS` (movement routes, plugin commands) that occurs in the project is listed as "not covered here", so "no hits" never means "not looked at". Moving 205/505 out of the gaps is part of this phase
+- [ ] Report: file, event, page, index, slot, role (set, read, condition, script, text)
+- [ ] `scan` on the command line; one test per case above
 
-**Exit criteria:** On a large real project (a copy) the report is reviewable, has no crashes, and every case in the list has a passing test.
+**Exit criteria:** on a real project (a copy) the report is reviewable, has no crashes, every case has a passing test, and every command code in the project is either in the table, a listed gap, or known to hold no ID.
 
 ---
 
-## Phase 2 — Cryptic → readable (one way)
+## Phase 2 — Change IDs (apply)
 
-**Goal:** Pretty-print event commands into a stable, line-oriented text form.
+**Goal:** the concrete request: every `Set Switch 10` and `If Switch 10` becomes 47. Numbers only: it uses `IntPatch` and nothing else.
 
-Example direction (exact syntax TBD):
+- [ ] Plan and preview (command line first), grouped by file; "this changes nothing yet" is explicit
+- [ ] Conflict checks: refuse a **new ID that is already used**; a **range** that contains the old ID is reported and left unchanged (splitting it is Phase 5); warn about dynamic references to the old ID
+- [ ] Batch: several old → new pairs in one plan (swaps and chains in one go)
+- [ ] `apply`: signature check (refuse if files changed since the scan), a project-local backup per operation, per-file write through the safe writer, rollback on failure, an Undo entry
+- [ ] **Rescan after apply**; fail loudly unless the old ID has zero hits, the new ID has exactly its old plus the moved hits, and every file the plan did not name has the same checksum as before
+- [ ] Optional, off by default: update labels in `System.json`
 
-```text
-# Map001.json · event 3 · page 1
-◆ Control Variables: Variable[308] -= 100
-◆ Conditional Branch: Switch[10] is ON
-  ◆ Text: Hello
-  ◆
-◆
-```
+**Exit criteria:** dry-run on a real project is reviewable; apply and undo on a disposable copy leave the project loadable and the rescan check passes; the author's smoke test on a real copy passes.
 
-Planned work:
-
-- [ ] Pretty-printer for a priority set of codes:
-  - Control Switches (121)
-  - Control Variables (122)
-  - Conditional Branch (111) — switch / variable / else branches
-  - Show Text / Show Choices (and continuations)
-  - Comment, Label, Jump to Label
-  - Common Event call
-  - Script (355 / 655) as raw blocks
-- [ ] Stable indentation rules matching MZ `indent`
-- [ ] Unknown codes printed as a safe raw fallback that the parser can read back exactly (e.g. `Code 999: [raw parameters]`)
-- [ ] Commands that belong together stay together (text lines, script lines, choices with their branches, move routes)
-- [ ] CLI or library entry: `map → text` for one file or whole `data/`
-
-**Exit criteria:** Pretty-print of a real project’s maps is readable and deterministic (same input → same text).
+**Known limits (documented, not hidden):** save files made before the change keep the old ID; plugin code is not rewritten; plugin parameters and command arguments are handled only when the plugin declares them as a switch or variable.
 
 ---
 
-## Phase 3 — Readable → cryptic (round-trip)
+## Phase 3 — Structure (the plumbing for the text)
 
-**Goal:** Parse the text form back into MZ command JSON that the editor and engine accept.
+**Goal:** prove on raw data that command lists can be lifted into blocks and lowered back, and that a single page's list can be replaced, *before* any text format exists. This is the "raw passthrough first" idea of the brainstorms, with the gates made measurable.
 
-- [ ] Parser for the Phase 2 syntax
-- [ ] Emit `code` / `indent` / `parameters` with the same shapes MZ uses
-- [ ] Round-trip tests: JSON → text → JSON equality, and **byte-identical files** when nothing was edited
-- [ ] Patch mode: only events whose text changed are rewritten; everything else is left byte-for-byte
-- [ ] Reject ambiguous or partial lines instead of guessing
-- [ ] Document intentional limitations (plugin commands, exotic parameter packs)
+- [ ] **The corpus:** redacted fixtures cut from real maps, common events and troops (structure and IDs kept, dialogue text replaced), committed; plus a command (`check`) that runs the same gates on a whole real project locally. More real material is wanted: Common Events, Troops and a plugin-heavy project
+- [ ] The span reader also reports the byte range of every **list**
+- [ ] **Block rules in the command table** (opener, middle, closer, continuation), as a function of the parameters: Battle Processing has branches only when Can Escape or Can Lose is set
+- [ ] `lift` and `lower`, with a *raw* node for everything unknown. Indent is derived, never stored
+- [ ] `ListPatch`: replace one page's list; refuse if the file's list is not the one the plan saw; prove everything outside it unchanged
+- [ ] Gates R1 and R2 of [the pipeline page](docs/technical/pipeline.md#round-trip-contracts) on the whole corpus, in CI
 
-**Exit criteria:** A map can go JSON → text → JSON and still open in RPG Maker MZ with behavior unchanged for the supported command set.
-
----
-
-## Phase 4 — Switch / variable ID reassign (apply)
-
-**Goal:** Bulk change of numeric IDs used by events (not merely labels in `System.json`), on top of the Phase 1 scanner.
-
-Example need: every `Set Switch 10` and every `If Switch 10` becomes ID 47.
-
-- [ ] Preview (CLI first) listing every hit, grouped by file; "this changes nothing yet" is explicit
-- [ ] Conflict checks: refuse a **new ID that is already used**; refuse (or, later, split) a range that contains the ID; warn about dynamic references that mention the old ID
-- [ ] One walker for scanning and rewriting; each hit carries the exact parameter slot to change
-- [ ] Backups under a project-local folder before any write; one backup per operation
-- [ ] Per-file apply with rollback on failure; an Undo entry
-- [ ] Signature check: refuse if files changed since the scan
-- [ ] **Rescan after apply** and fail loudly unless: old ID has zero hits, new ID has exactly old + previous hits
-- [ ] Optional: update labels in `System.json` (off by default)
-- [ ] Batch: several old → new pairs in one pass (swaps and chains handled in one plan)
-
-**Exit criteria:** Dry-run on a large project is reviewable; apply + undo on a disposable copy leaves the project loadable and logic consistent for the remapped ID, and the rescan check passes.
-
-**Known limits (documented, not hidden):** save files made before the change keep the old ID; plugin code is not rewritten; plugin parameters and plugin command arguments are only handled when the plugin declares them as a switch or variable.
+**Exit criteria:** R1 and R2 pass on every list of the corpus, including lists made only of raw nodes; a `ListPatch` that changes nothing leaves the bytes identical.
 
 ---
 
-## Phase 5 — Dialogue / text → events (exploratory)
+## Phase 4 — Cryptic → readable (one way)
 
-**Goal:** Help turn structured dialogue or simple scripts into event command lists.
+**Goal:** print blocks as stable, line-oriented text. Read-only: nothing here can change a project.
 
-Inspiration (prior art, not a dependency):
+- [ ] **The syntax, decided in its own pull request** from real lists, under the rules on the pipeline page (dialogue cannot collide with syntax, JSON-quoted strings, one-line `raw`, ASCII keywords in the editor's words, deterministic, versioned header), with a decision-log entry for each choice
+- [ ] Printer: first for raw nodes only (everything prints and can be read back by the next phase), then the families in order of frequency: Control Switches and Variables, Conditional Branch, Show Text and Choices, Comment, Label and Jump, Common Event, Script, then the rest of the table
+- [ ] `print` on the command line for one page, one file or the whole project; golden tests per family
+- [ ] The user guide gets its first real page: how to read the text
 
-- Text-to-frame style tools that expand dialogue into Show Text / choices / waits
-
-Planned exploration:
-
-- [ ] Minimal input format (e.g. markdown-like or YAML scenes)
-- [ ] Emit Show Text, face/name boxes, simple choices, waits
-- [ ] Insert generated lists into a target event page (or produce a standalone snippet)
-- [ ] Keep scope small: no full quest graph, no battle logic in v1
-
-**Exit criteria:** A short sample scene file produces a command list that round-trips through Phase 3 and plays correctly in-engine.
+**Exit criteria:** the printed text of a real project is readable and deterministic; every unknown command is a `raw` line; golden tests pass.
 
 ---
 
-## Phase 6 — Polish & integration
+## Phase 5 — Readable → cryptic (write the story back)
 
-- [ ] Unified CLI (`scan`, `print`, `parse`, `reassign-dry-run`, `reassign-apply`)
-- [ ] Optional thin GUI later (not required for usefulness)
-- [ ] Cross-links / optional interop notes with rpg-asset-tools (e.g. “open this map’s assets”)
+**Goal:** parse the text back into command lists the editor and engine accept, and write only the pages that changed.
+
+- [ ] Parser for the Phase 4 syntax that accepts only what the printer could produce (plus the documented freedoms) and refuses the rest with a line and column, never a partial list
+- [ ] Gates R3 and R4: `parse(print(x)) == x` on the corpus; a table of bad inputs that must be refused; after an edit only the intended values changed
+- [ ] `apply-text`: plan, preview as a diff, signature check, backup, `ListPatch` per **dirty page**, rollback, Undo, rescan
+- [ ] **Range splitting** for reassign: a range that contains the ID becomes the parts before, the new ID and the parts after
+- [ ] Documented limit: for a given page, edit in the text or in the editor between two applies, not both (no three-way merge)
+
+**Exit criteria:** a page can go JSON → text → JSON and open in RPG Maker MZ with unchanged behaviour (R5, by the author's smoke test); a one-line text edit is a one-event diff; reassign handles ranges.
+
+---
+
+## Phase 6 — Explore (the window)
+
+**Goal:** an **AST explorer**: understand a project's events without reading JSON. Read-only first.
+
+- [ ] Tree of file → event → page → blocks, with a summary per node; raw and partly understood nodes visibly marked
+- [ ] Inspector: the node's properties, its original records (code, indent, parameters, index) and the text lines it came from, selected together (an explicit source map, not string matching)
+- [ ] Scan results in the window: pick a switch or variable, see every hit, jump to it
+- [ ] Then preview and apply for reassign and for text edits, through the same plan, backup and undo as the command line
+- [ ] Logic stays out of the window: it calls the functions the command line calls. Real-window behaviour gets a step in the smoke test; pure logic gets unit tests
+
+**Exit criteria:** a user can open a project, inspect one page and run a scan without the command line; the smoke test on Windows passes.
+
+---
+
+## Phase 7 — Later (exploratory)
+
+- [ ] **Plugin schemas:** an optional file describing a plugin command's arguments (including which are switches or variables), upgrading `raw` nodes to named ones for that project; lets reassign and the scanner cover them
+- [ ] **Dialogue / text → events:** structured scenes (markdown-like or YAML) to Show Text, choices and waits, inserted into a page; must round-trip through Phases 4 and 5
+- [ ] Interop with rpg-asset-tools ("open this map's assets")
 - [ ] Packaging and versioned releases
 
 ---
@@ -178,13 +166,14 @@ These are **not** commitments. Capture only.
 
 | Idea | Notes |
 |------|--------|
-| Diff two versions of a map in readable form | Easier code-review of story changes |
+| Diff two versions of a map in readable form | Easier code-review of story changes; the text form from Phase 4 makes it cheap |
 | “Where is switch N used?” report | This is Phase 1 now; it can ship on its own |
 | Batch reassign from a CSV (old_id → new_id) | Power-user workflow after single-ID path works |
 | Plugin command registry | Optional YAML/JSON describing `@command` shapes for prettier plugin lines |
 | Plugin command registry also for ID roles | Lets reassign handle plugin arguments declared as switch / variable |
 | Read-only “story lint” | Unreachable pages, empty branches, switches set but never read |
 | Export a single event as a snippet for sharing | Without shipping the whole map |
+| Three-way merge of text edits and editor edits | Not planned; would need a merge on blocks. For now: one or the other per page |
 
 ---
 
@@ -199,11 +188,11 @@ These are **not** commitments. Capture only.
 
 ## Success metrics (project level)
 
-1. A developer can pretty-print and round-trip a non-trivial map without opening RPG Maker.
+1. A developer can print and round-trip a non-trivial map without opening RPG Maker, and the check that proves it runs on every change.
 2. Switch/variable reassign has a dry-run that a careful user trusts enough to apply on a copy, and a rescan proves the result.
 3. Failures are visible (parse errors, unsupported codes, dynamic refs) rather than silent.
 4. The tool never claims to support more command shapes than the tests cover.
 
 ---
 
-*Last updated: phases reordered so the command table and the read-only ID scan come before the text round trip (the ID reassign is the concrete request). Adjust phases as implementation teaches us what is hard.*
+*Last updated: redesigned after four brainstorms (DeepSeek, Gemini, Grok, ChatGPT) were compared with real maps; see [the pipeline page](docs/technical/pipeline.md) and [the decision log](docs/technical/decisions.md). Adjust phases as implementation teaches us what is hard.*

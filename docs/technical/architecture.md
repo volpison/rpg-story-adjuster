@@ -20,6 +20,8 @@ How the code is organised. Follow [the conventions](../../CONVENTIONS.md): one r
 * The **boundary** reads `data/*.json` and writes only the bytes of an edited value. It is the one place that knows about files, encodings and the MZ file layout.
 * Everything above the boundary works on plain data and needs no disk, so it is tested without one.
 
+The full chain from file to readable text and back, with the planned modules and the round-trip contracts, is on [the pipeline page](pipeline.md).
+
 ## Folders
 
 ```
