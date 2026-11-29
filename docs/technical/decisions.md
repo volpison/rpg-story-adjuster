@@ -43,3 +43,12 @@ Left out: a `file-format.md` page now. The tool saves nothing yet.
 Decided: for each command code the table has a function that returns only the slots that matter, as `Role(kind, index[, end_index])` with the kinds switch, variable, switch range, variable range, script and text. A slot that is not listed is never scanned or rewritten. A range is one role with its first and last index. A flag counts only when it is exactly the int the definition names (JSON `true` is not 1). An incomplete or odd shape yields no role for the part that cannot be placed, never an exception and never a guess. 34 codes are registered: every command that takes a switch or variable ID in MZ's definition (including by-variable designations and operands for gold, items, actors, enemies, pictures, locations and battles), plus the text and script commands.
 Why: the roles depend on other parameters (the operand type, the designation flag), so a flat list of positions cannot express them, and listing only what matters keeps the rest safe by default. This keeps the idea of the first attempt (a function per code) with correct shapes.
 Left out, and listed in `KNOWN_GAPS` so that it is visible and tested: Set Movement Route (205, 505), which can hold Switch ON and OFF route commands and scripts, and plugin commands (356, 357). The scanner must report these codes as "not covered" and not as "no hits". Also not here: page conditions, troop and enemy conditions and common-event triggers (they are not commands; phase 1 adds them).
+
+## 2026-11-29: the command table was read against the engine's own source and a real project
+
+What: every `Game_Interpreter` command that reads or writes a switch or variable in `rmmz_objects.js` (111, 121, 122, 125-128, 201-203, 231/232, 285, 301, 311-318, 326, 331, 332, 342, plus the shared helpers `operateValue`, `iterateActorEx` and `picturePoint`) was compared slot by slot with the table; all agree. Ten maps of a real game were scanned: 34 distinct command codes, all either registered, a known gap (205/505) or holding no ID. Real parameter lists are kept as `tests/test_command_table_real.py`.
+
+Why: until now the table rested on type definitions and knowledge of the interpreter. Move routes in these maps use route codes 0, 1, 3, 11, 15-19, 29, 35-37, none of them Switch ON/OFF (27/28), so 205/505 stay a documented gap.
+
+Left out: reading move routes (27/28 and script 45); that is a later change of its own.
+

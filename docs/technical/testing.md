@@ -20,6 +20,8 @@ A test that passes against a shape the code invented proves nothing. Fixtures us
 * the engine's command definitions, for example the typed list in [`rmmz-types` `commands.d.ts`](https://cdn.jsdelivr.net/npm/rmmz-types@1.5.0-3/lib/data/commands.d.ts), and the behaviour of `Game_Interpreter` in `rmmz_objects.js`; and
 * real data from a project the author owns, kept as a small anonymised fixture, when one is available.
 
+`tests/test_command_table_real.py` holds commands copied from ten maps of a real game (parameters only, no dialogue or map data), and checks that every command code seen there is registered, a known gap, or known to hold no ID.
+
 The table has a **spec test**: for every registered code, the roles the table returns for each shape MZ defines are listed in the test, written from the definition. Changing the table without changing the spec fails the test, and changing both needs a reason in [the decision log](decisions.md).
 
 ## What CI does
