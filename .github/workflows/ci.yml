@@ -1,0 +1,39 @@
+# Runs on every push to main and every pull request.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Script tests (docs check, version script)
+        run: node --test "scripts/*.test.mjs"
+
+      - name: Docs links and index
+        run: node scripts/check-docs.mjs
+
+      - name: Version files agree
+        run: node scripts/version.mjs check
+
+  # The core is plain Python with no dependencies. Windows is the platform users have.
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests

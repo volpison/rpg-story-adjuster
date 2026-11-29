@@ -49,7 +49,7 @@ Variable[308] -= 100
 
 ## Status
 
-Early design. See [ROADMAP.md](ROADMAP.md) for planned phases.
+Early design: nothing to run yet. The [roadmap](ROADMAP.md) has the phases and says what this project is not; all pages are listed in the [documentation index](docs/index.md). Run the tests with `python -m unittest discover -s tests`.
 
 ## License
 

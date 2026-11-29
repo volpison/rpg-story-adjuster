@@ -1,0 +1,5 @@
+{
+  "files": [
+    { "file": "rpg_story_adjuster/__init__.py", "kind": "regex", "pattern": "(__version__ = \")([^\"]+)(\")" }
+  ]
+}
