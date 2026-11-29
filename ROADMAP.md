@@ -19,7 +19,7 @@ A command-line tool (Python, no dependencies in the core) for the event logic of
 
 ## Now
 
-**Phase 0.** Done: the house skeleton and the command table (34 codes, written from MZ's own definitions, with a spec test; movement routes and plugin commands are listed as known gaps). Next: the model and the walker over a project's command lists, then the byte-exact reader and the surgical writer (ported from the first attempt, see [the decision log](docs/technical/decisions.md)).
+**Phase 0.** Done: the house skeleton and the command table (34 codes, written from MZ's own definitions, with a spec test; movement routes and plugin commands are listed as known gaps). The span reader, the patcher with its proof, and the safe file write (reviewed and rewritten from the first attempt, see [the decision log](docs/technical/decisions.md)). Next: the model and the walker over a project's command lists, then the scanner.
 
 ## Guiding principles
 

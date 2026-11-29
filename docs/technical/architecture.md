@@ -29,7 +29,33 @@ docs/                 user guide and technical pages
 scripts/              the docs check and the version script (Node, no dependencies)
 ```
 
-Modules appear with their phase. Present: `commands/table.py` (the command table). Planned: `model` (a command and where it came from), `commands/` (the table), `walker` (every command list of a project), `scan` (where is switch or variable N used), `jsonio` (the boundary), `plan` and `apply` (reassign), `printer` and `parser` (readable form), `cli`.
+Modules appear with their phase. Present:
+
+* `commands/table.py`: the command table.
+* `span.py`: a strict JSON reader that also returns the byte range of every scalar. Pure.
+* `patch.py`: `patch_ints(raw, patches)` replaces whole numbers in a file's bytes and, before returning, re-parses and proves that only the patched values changed. Pure.
+* `jsonio.py`: the boundary. Reads a file's bytes and writes them back through a temporary file in the same folder, so a crash or a locked file never leaves half a file.
+
+Planned: `model` (a command and where it came from), `walker` (every command list of a project), `scan` (where is switch or variable N used), `plan` and `apply` (reassign, with backup, signature check, rollback and rescan), `printer` and `parser` (readable form), `cli`.
+
+### Changing a number in a file
+
+```
+plan: [IntPatch(path, old, new), ...]
+   │   path = where the number sits, e.g. ("events", 1, "pages", 0, "list", 3, "parameters", 0)
+   ▼
+span.parse_with_spans(bytes)  ->  value + byte range of every scalar
+   ▼
+patch.patch_ints(bytes, patches)
+   │   refuses: a path that is missing or not a whole number, an old value that no longer matches
+   │   (the file changed since the scan), two patches for one path, numbers the game cannot read exactly
+   │   replaces only the bytes of those numbers
+   │   re-parses the result and proves that nothing else changed (values, types, key order, list lengths)
+   ▼
+jsonio.write_atomic(path, bytes)
+```
+
+Only whole numbers (JSON integers) are patched. A string that looks like a number, a float, a boolean or a script is never changed by this layer.
 
 ## How to add a command to the table
 
