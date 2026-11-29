@@ -19,7 +19,7 @@ A command-line tool (Python, no dependencies in the core) for the event logic of
 
 ## Now
 
-**House skeleton** (this change): the docs layout, conventions, CI and release plumbing. Next, **phase 0**: the command table written from MZ's own definitions with a spec test, then the byte-exact reader and the surgical writer (ported from the first attempt, see [the decision log](docs/technical/decisions.md)).
+**Phase 0.** Done: the house skeleton and the command table (34 codes, written from MZ's own definitions, with a spec test; movement routes and plugin commands are listed as known gaps). Next: the model and the walker over a project's command lists, then the byte-exact reader and the surgical writer (ported from the first attempt, see [the decision log](docs/technical/decisions.md)).
 
 ## Guiding principles
 
@@ -43,7 +43,7 @@ A command-line tool (Python, no dependencies in the core) for the event logic of
 - [ ] Project skeleton (`src/` or package layout, tests, `pyproject` / requirements); command line first, no GUI in the core
 - [ ] Load `data/Map*.json`, `CommonEvents.json`, `Troops.json` safely
 - [ ] Shared model for a command: `code`, `indent`, `parameters`, source location (file, event, page, index)
-- [ ] **Command table** of MZ command codes with the role of every parameter (switch ID, variable ID, operand type, text, script, …), starting with the codes we pretty-print first and every code that can hold a switch or variable ID. Every entry is written from MZ's own definition and listed in a spec test; fixtures use the real shapes (see [Tests](docs/technical/testing.md))
+- [x] **Command table** of MZ command codes with the role of every parameter (switch ID, variable ID, operand type, text, script, …), starting with the codes we pretty-print first and every code that can hold a switch or variable ID. Every entry is written from MZ's own definition and listed in a spec test; fixtures use the real shapes (see [Tests](docs/technical/testing.md))
 - [ ] Byte-exact JSON read/write (MZ’s compact layout), so unchanged files can be written back identically
 - [ ] Unit tests on synthetic minimal maps / common events; a small set of fixtures per command family
 - [ ] Decisions log and data-format notes (versioned from the start)
