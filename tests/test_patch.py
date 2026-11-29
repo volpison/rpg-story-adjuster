@@ -37,6 +37,15 @@ class PatchTests(unittest.TestCase):
     def test_a_patch_to_the_same_value_changes_nothing(self):
         self.assertEqual(patch_ints(MAP_LAYOUT, [IntPatch(BRANCH_VAR, 4, 4)]), MAP_LAYOUT)
 
+    def test_a_patch_to_the_same_value_keeps_the_bytes_even_when_written_differently(self):
+        raw = b'{"a":-0,"b":5}'
+        self.assertIs(patch_ints(raw, [IntPatch(("a",), 0, 0)]), raw)
+        self.assertEqual(patch_ints(raw, [IntPatch(("a",), 0, 0), IntPatch(("b",), 5, 6)]), b'{"a":-0,"b":6}')
+
+    def test_a_same_value_patch_is_still_checked(self):
+        with self.assertRaisesRegex(PatchError, "Scan again"):
+            patch_ints(b'{"a":-0}', [IntPatch(("a",), 1, 1)])
+
     def test_negative_and_zero_values(self):
         self.assertIn(b"[1,-3,0,10,1]", patch_ints(MAP_LAYOUT, [IntPatch(BRANCH_VAR, 4, -3)]))
         self.assertIn(b"[1,0,0,10,1]", patch_ints(MAP_LAYOUT, [IntPatch(BRANCH_VAR, 4, 0)]))

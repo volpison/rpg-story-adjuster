@@ -61,7 +61,8 @@ What: `span.py` and the surgical writer of the first attempt (`deepseek/testsite
 * The writer accepted two patches for one path (the second would land on shifted bytes) and any `new_value` (`True` would have been written as `True`). Here a duplicate path, a non-integer and a number beyond 2^53 - 1 (not exact for the game's JavaScript) are refused.
 * It mixed the edit, the proof and the disk in one function, and its comment promised a rollback that did not exist (nothing is written before the proof, so none is needed). Here the edit and the proof are pure (`patch.py`), the disk is `jsonio.py`, and backup and rollback stay with `apply`.
 * The proof also checks key order and the kind of every value (1, 1.0 and true are different), and the proof functions are tested on their own with wrong edits, because a proof that is only ever shown right edits proves little.
-* The temporary file is flushed and synced before the replace, removed on failure, and the original's permissions are kept.
+* The temporary file is created exclusively (a link left at a fixed name is never opened), flushed and synced before the replace, removed on failure, and the original's permissions are kept: if they cannot be copied, nothing is written rather than widening access.
+* A patch to the value a number already has keeps its bytes (`-0` stays `-0`), and integers of thousands of digits are refused as a parse error, not a crash (found in review by CodeRabbit).
 
 Why: the writer is the one place that changes a game, so it was held to a higher bar than the table.
 

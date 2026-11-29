@@ -56,6 +56,28 @@ class FileTests(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), MAP_LAYOUT)
         self.assertEqual(self.leftovers(), ["Map001.json"])
 
+    @unittest.skipIf(os.name == "nt", "symbolic links need privileges on Windows")
+    def test_a_link_at_the_old_fixed_temporary_name_is_never_opened(self):
+        victim = self.dir / "victim.json"
+        victim.write_bytes(b"keep me")
+        (self.dir / "Map001.json.rpgadj.tmp").symlink_to(victim)
+        write_atomic(self.path, b"{}")
+        self.assertEqual(victim.read_bytes(), b"keep me")
+        self.assertEqual(self.path.read_bytes(), b"{}")
+
+    def test_a_failure_to_copy_the_permissions_stops_the_write(self):
+        with mock.patch.object(jsonio.shutil, "copymode", side_effect=PermissionError(1, "Operation not permitted")):
+            with self.assertRaises(WriteError):
+                write_atomic(self.path, b"{}")
+        self.assertEqual(self.path.read_bytes(), MAP_LAYOUT)
+        self.assertEqual(self.leftovers(), ["Map001.json"])
+
+    def test_a_new_file_can_be_created(self):
+        new = self.dir / "Map002.json"
+        write_atomic(new, b"[]")
+        self.assertEqual(new.read_bytes(), b"[]")
+        self.assertEqual(self.leftovers(), ["Map001.json", "Map002.json"])
+
     def test_write_error_is_an_oserror_for_callers_that_catch_those(self):
         self.assertTrue(issubclass(WriteError, OSError))
 

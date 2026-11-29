@@ -60,6 +60,10 @@ class SpanTests(unittest.TestCase):
     def test_empty_containers(self):
         self.assertEqual(parse_with_spans(b'{"a":[],"b":{}}')[0], {"a": [], "b": {}})
 
+    def test_a_whole_number_of_thousands_of_digits_is_refused_not_a_crash(self):
+        with self.assertRaisesRegex(SpanParseError, "too many digits"):
+            parse_with_spans(b"[" + b"9" * 5000 + b"]")
+
     def test_large_whole_numbers_stay_exact(self):
         value, _ = parse_with_spans(b"[123456789012345678901234567890]")
         self.assertEqual(value, [123456789012345678901234567890])

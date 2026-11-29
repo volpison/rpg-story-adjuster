@@ -58,7 +58,10 @@ def patch_ints(raw: bytes, patches: Sequence[IntPatch]) -> bytes:
         if current != p.old:
             raise PatchError(f"{_where(p.path)} is {current}, not {p.old} as when it was scanned: "
                              "the file changed. Scan again.")
-        edits.append((span.start, span.end, str(p.new).encode("ascii")))
+        if current != p.new:                                # a patch to the same value keeps its bytes ("-0" stays "-0")
+            edits.append((span.start, span.end, str(p.new).encode("ascii")))
+    if not edits:
+        return raw
 
     out = bytearray(raw)
     for start, end, text in sorted(edits, reverse=True):    # from the end, so earlier ranges stay valid

@@ -137,7 +137,12 @@ def parse_with_spans(raw: bytes) -> tuple[Any, dict[Path, Span]]:
         pos = m.end()
         is_int = m.group(1) is None and m.group(2) is None
         spans[path] = Span(start, pos, "int" if is_int else "float")
-        return int(m.group()) if is_int else float(m.group())
+        if not is_int:
+            return float(m.group())
+        try:
+            return int(m.group())
+        except ValueError:                                  # Python refuses integers of more than 4300 digits
+            raise fail("a whole number with far too many digits", start) from None
 
     try:
         value = read_value((), 0)
