@@ -52,3 +52,19 @@ Why: until now the table rested on type definitions and knowledge of the interpr
 
 Left out: reading move routes (27/28 and script 45); that is a later change of its own.
 
+## 2026-11-29: the span reader and the patcher were reviewed and rewritten, not copied
+
+What: `span.py` and the surgical writer of the first attempt (`deepseek/testsite`) did the right thing (change the bytes of a number, re-parse, check) and were used as the starting point. The versions here differ where review found faults:
+
+* The first reader returned the raw text of a string, so `"a\"b"` came back as `a\"b`, and it treated a string like `"123"` as a number span that the writer would happily patch. Here strings are decoded like `json.loads`, and every span says its kind; only a `"int"` span is patched.
+* It accepted duplicate keys (one path, two values: the span of the last one silently won), control characters and bad escapes in strings, and had no limit on nesting. Here they are refused.
+* The writer accepted two patches for one path (the second would land on shifted bytes) and any `new_value` (`True` would have been written as `True`). Here a duplicate path, a non-integer and a number beyond 2^53 - 1 (not exact for the game's JavaScript) are refused.
+* It mixed the edit, the proof and the disk in one function, and its comment promised a rollback that did not exist (nothing is written before the proof, so none is needed). Here the edit and the proof are pure (`patch.py`), the disk is `jsonio.py`, and backup and rollback stay with `apply`.
+* The proof also checks key order and the kind of every value (1, 1.0 and true are different), and the proof functions are tested on their own with wrong edits, because a proof that is only ever shown right edits proves little.
+* The temporary file is created exclusively (a link left at a fixed name is never opened), flushed and synced before the replace, removed on failure, and the original's permissions are kept: if they cannot be copied, nothing is written rather than widening access.
+* A patch to the value a number already has keeps its bytes (`-0` stays `-0`), and integers of thousands of digits are refused as a parse error, not a crash (found in review by CodeRabbit).
+
+Why: the writer is the one place that changes a game, so it was held to a higher bar than the table.
+
+Left out: patching strings, floats and booleans (reassign only changes IDs, which are whole numbers); a rollback and a backup (they belong to `apply`); reading very large files in pieces (MZ data files are a few megabytes at most).
+
