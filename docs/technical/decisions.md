@@ -37,3 +37,9 @@ Left out: salvaging the whole branch.
 Decided: before any feature, the repository gets the house structure: docs layout and index, conventions, CLAUDE.md, pull-request template, CI, version file and release workflow. A data-format page is added with the first file the tool saves (backups and undo, phase 4).
 Why: features then land in the structure, and CI judges them from the first one.
 Left out: a `file-format.md` page now. The tool saves nothing yet.
+
+## The shape of the command table (2026-11-29)
+
+Decided: for each command code the table has a function that returns only the slots that matter, as `Role(kind, index[, end_index])` with the kinds switch, variable, switch range, variable range, script and text. A slot that is not listed is never scanned or rewritten. A range is one role with its first and last index. A flag counts only when it is exactly the int the definition names (JSON `true` is not 1). An incomplete or odd shape yields no role for the part that cannot be placed, never an exception and never a guess. 34 codes are registered: every command that takes a switch or variable ID in MZ's definition (including by-variable designations and operands for gold, items, actors, enemies, pictures, locations and battles), plus the text and script commands.
+Why: the roles depend on other parameters (the operand type, the designation flag), so a flat list of positions cannot express them, and listing only what matters keeps the rest safe by default. This keeps the idea of the first attempt (a function per code) with correct shapes.
+Left out, and listed in `KNOWN_GAPS` so that it is visible and tested: Set Movement Route (205, 505), which can hold Switch ON and OFF route commands and scripts, and plugin commands (356, 357). The scanner must report these codes as "not covered" and not as "no hits". Also not here: page conditions, troop and enemy conditions and common-event triggers (they are not commands; phase 1 adds them).
