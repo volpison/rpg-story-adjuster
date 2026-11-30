@@ -140,5 +140,7 @@ Decisions:
 * *Text codes: variables only.* `\V[n]`, either case; a backslash starts a code only when the run of backslashes before it has odd length; `\V[\V[3]]` is dynamic outside and a reference to 3 inside. The earlier docs claimed `\S[n]` for switches. That was wrong: core MZ has no switch text code, and the claim was removed. `\n[2]` (actor name) and `\c[6]` (colour) are not variables.
 * *Listed, not edited.* These hits have no edit plan yet; changing a number inside a string needs the text patcher of phase 5.
 
-Not verified: the text-code rules above are from memory of `Window_Base.convertEscapeCharacters`; `rmmz_windows.js` was not available to compare. The tests pin the rules as written here, so they agree with themselves, not yet with the engine.
+Checked against the engine: `Window_Base.convertEscapeCharacters` in `rmmz_windows.js` turns every backslash into an escape character, turns each *pair* of them back into one literal backslash, and only then replaces `ESC V [digits ]` (case-insensitive) with the variable's value. So the odd-run rule is exact: three backslashes before `V[10]` are a literal backslash and a code; four are two literal backslashes. The replacement runs twice, so `\V[\V[3]]` resolves (outer dynamic, inner 3); a third level of nesting would not. The only text codes are V, N, P, G, C, I, PX, PY, FS and the symbols `{ } $ . | ^ ! > < \`; there is no switch code.
+
+Not covered: the same codes are also used in database text (item and skill descriptions, system messages), which this version does not read. Template literals: the text of a template is a string and its `${...}` is code. A decimal number too long for Python's `int` is treated as dynamic instead of stopping the scan.
 

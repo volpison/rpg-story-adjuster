@@ -186,6 +186,13 @@ class ScriptAndTextTests(unittest.TestCase):
         w = walk_of(command(355, ["$gameVariables.value("]), command(121, [1, 1, 0]), command(655, ["12)"]))
         self.assertEqual(scan(w, VARIABLE, 12).scripts, ())
 
+    def test_any_other_command_ends_a_script(self):
+        w = walk_of(command(355, ["$gameVariables.value("]), command(205, [0, {"list": [], "repeat": False}]),
+                    command(655, ["12)"]))
+        r = scan(w, VARIABLE, 12)
+        self.assertEqual(r.scripts, ())
+        self.assertEqual(len(r.dynamic), 1)
+
     def test_script_conditions_and_operands(self):
         w = walk_of(command(111, [12, "$gameSwitches.value(5)"]),
                     command(122, [1, 1, 0, 4, "$gameVariables.value(5)"]))

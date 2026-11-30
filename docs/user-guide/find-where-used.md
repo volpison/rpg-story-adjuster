@@ -44,7 +44,8 @@ This version reads the event commands that hold an ID in a fixed place. It does 
 * scripts that reach a switch or variable by another name (for example `var s = $gameSwitches; s.value(10)`);
 * page conditions (the "Conditions" box of an event page), enemy action conditions and the switch that starts a common event;
 * movement routes (the route commands "Switch ON" and "Switch OFF");
-* plugin commands.
+* plugin commands;
+* `\V[n]` in database text (item and skill descriptions, system messages).
 
 Each of these is on the [roadmap](../../ROADMAP.md) and the report names the ones that apply to your project.
 

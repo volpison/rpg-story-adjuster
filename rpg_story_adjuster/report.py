@@ -52,7 +52,7 @@ def render(result: ScanResult) -> list:
                      f"{name} (not counted as hits):")
         for t in sorted(result.dynamic, key=lambda t: (t.file, t.path)):
             lines.append(f"  {t.file} · {_place(t.label, t.file)} · command {t.index + 1} · {t.command}: "
-                         f"{t.snippet}")
+                         f"{t.snippet}{_in(t)}")
     lines.append("")
     lines.append(f"Looked at {cov.commands} commands in {cov.lists} command lists.")
     # 505 only repeats the steps of a 205 (the engine ignores it), so it is not listed on its own

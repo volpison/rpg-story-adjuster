@@ -39,6 +39,7 @@ VARIABLE = "variable"
 NOT_SEARCHED = (
     "scripts that reach a switch or variable by another name (for example through a saved copy of $gameSwitches)",
     "plugin command arguments and plugin parameters",
+    "message codes in database text (descriptions, system messages)",
     "page conditions, enemy action conditions and common event trigger switches",
 )
 
@@ -176,6 +177,7 @@ def _text_hits(command_list, kind: str, id_: int) -> list:
     blocks = []
     for record in command_list.records:
         if table.coverage_of(record.code) != "table":
+            block = None                                      # any other command ends a script
             continue
         for role in table.get(record.code).roles(record.params):
             if role.kind not in ("script", "text") or role.index >= len(record.params):

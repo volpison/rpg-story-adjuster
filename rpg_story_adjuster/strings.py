@@ -68,7 +68,7 @@ def script_refs(text: str) -> list:
             raw = text[arg_start:arg_end]
             stripped = raw.strip()
             lead = len(raw) - len(raw.lstrip())
-            number = int(stripped) if _WHOLE.fullmatch(stripped) else None
+            number = _to_int(stripped) if _WHOLE.fullmatch(stripped) else None
             start = arg_start + lead
             end = start + len(stripped) if number is not None else arg_end
             found.append(Ref(kind, how_of(m), number, start, end, _snippet(text, m.start(), arg_end + 1),
@@ -86,8 +86,9 @@ def text_refs(text: str) -> list:
             continue
         open_end = m.end()
         digits = re.match(r"([0-9]+)\]", text[open_end:])
-        if digits:
-            found.append(Ref(VARIABLE, "text", int(digits.group(1)), open_end, open_end + len(digits.group(1)),
+        number = _to_int(digits.group(1)) if digits else None
+        if number is not None:
+            found.append(Ref(VARIABLE, "text", number, open_end, open_end + len(digits.group(1)),
                              text[m.end() - 3:open_end + digits.end()]))
         else:
             found.append(Ref(VARIABLE, "text", None, open_end, min(len(text), open_end + 10),
@@ -96,6 +97,14 @@ def text_refs(text: str) -> list:
 
 
 # --------------------------------------------------------------------------------------------
+
+def _to_int(digits: str):
+    """The number, or None when Python refuses a very long run of digits (then it is not a usable ID anyway)."""
+    try:
+        return int(digits)
+    except ValueError:
+        return None
+
 
 def _snippet(text: str, start: int, end: int) -> str:
     s = text[start:end].replace("\n", " ")
@@ -138,9 +147,16 @@ def _string_end(text: str, start: int) -> int:
 
 
 def _contexts(text: str) -> list:
-    """For each character, "code", "comment" or "string"."""
+    """For each character, "code", "comment" or "string". The `${...}` of a template literal is code."""
     out = [CODE] * len(text)
-    i, n = 0, len(text)
+    _scan_code(text, 0, out, False)
+    return out
+
+
+def _scan_code(text: str, i: int, out: list, in_substitution: bool) -> int:
+    """Label code from `i`; stop after the `}` that closes a template substitution (when `in_substitution`)."""
+    n = len(text)
+    depth = 0
     while i < n:
         c = text[i]
         if c == "/" and text.startswith("//", i):
@@ -153,10 +169,42 @@ def _contexts(text: str) -> list:
             j = n if j < 0 else j + 2
             out[i:j] = [COMMENT] * (j - i)
             i = j
-        elif c in "\"'`":
+        elif c == "`":
+            i = _scan_template(text, i, out)
+        elif c in "\"'":
             j = _string_end(text, i)
             out[i:j] = [STRING] * (j - i)
             i = j
+        elif in_substitution and c == "{":
+            depth += 1
+            i += 1
+        elif in_substitution and c == "}":
+            if depth == 0:
+                return i + 1
+            depth -= 1
+            i += 1
         else:
             i += 1
-    return out
+    return n
+
+
+def _scan_template(text: str, start: int, out: list) -> int:
+    """Label a template literal that opens at `start`: its text is a string, its `${...}` is code."""
+    n = len(text)
+    i = start + 1
+    out[start] = STRING
+    while i < n:
+        c = text[i]
+        if c == "\\":
+            out[i:i + 2] = [STRING] * len(out[i:i + 2])
+            i += 2
+        elif c == "`":
+            out[i] = STRING
+            return i + 1
+        elif c == "$" and text.startswith("${", i):
+            out[i:i + 2] = [STRING, STRING]
+            i = _scan_code(text, i + 2, out, True)
+        else:
+            out[i] = STRING
+            i += 1
+    return n

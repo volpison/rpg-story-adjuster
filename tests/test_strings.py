@@ -36,6 +36,19 @@ class ScriptTests(unittest.TestCase):
         text = "// $gameSwitches.value(3)\n/* $gameSwitches.value(4) */\ns = '$gameSwitches.value(5)'\n$gameSwitches.value(6)"
         self.assertEqual([r.context for r in script_refs(text)], ["comment", "comment", "string", "code"])
 
+    def test_template_text_is_a_string_but_its_substitution_is_code(self):
+        refs = script_refs("s = `$gameVariables.value(1) ${$gameVariables.value(4)} {$gameVariables.value(5)}`")
+        self.assertEqual([(r.number, r.context) for r in refs], [(1, "string"), (4, "code"), (5, "string")])
+
+    def test_code_after_a_template_with_nested_braces_is_code(self):
+        refs = script_refs("s = `${ {a: 1}.a } x`; $gameSwitches.value(2)")
+        self.assertEqual([(r.number, r.context) for r in refs], [(2, "code")])
+
+    def test_a_huge_number_is_dynamic_not_a_crash(self):
+        huge = "9" * 5000
+        self.assertIsNone(script_refs(f"$gameSwitches.value({huge})")[0].number)
+        self.assertEqual([r.number for r in text_refs(f"\\V[{huge}]")], [None])
+
     def test_a_call_cut_off_by_the_end_is_dynamic_and_does_not_crash(self):
         self.assertIsNone(script_refs("$gameSwitches.value(10")[0].number)
 

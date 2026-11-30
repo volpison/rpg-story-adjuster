@@ -118,9 +118,6 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn(b"event 1 (???)", raw.getvalue())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class ScriptReportTests(unittest.TestCase):
     def test_scripts_texts_and_dynamic_references_are_listed_apart(self):
@@ -135,3 +132,13 @@ class ScriptReportTests(unittest.TestCase):
         self.assertIn("shows its value", text)
         self.assertIn("(inside a comment, so it may not run)", text)
         self.assertIn("may or may not be Variable 4", text)
+
+    def test_a_dynamic_reference_in_a_comment_says_so(self):
+        from tests.test_scan import walk_of
+        from tests.fixtures import command
+        text = "\n".join(render(scan(walk_of(command(355, ["// $gameVariables.value(n)"])), VARIABLE, 4)))
+        self.assertIn("(inside a comment, so it may not run)", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
