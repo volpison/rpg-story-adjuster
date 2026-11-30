@@ -219,7 +219,10 @@ def _walk_common_events(name: str, data: Any) -> Walk:
         label = f"{name} · common event {entry.get('id', position)}"
         if entry.get("name"):
             label += f" ({entry['name']})"
-        trigger = _TRIGGERS.get(entry.get("trigger"))
+        raw_trigger = entry.get("trigger")
+        if raw_trigger is not None and type(raw_trigger) is not int:
+            c.problem((position, "trigger"), "is not a whole number, so the trigger switch was not read")
+        trigger = _TRIGGERS.get(raw_trigger) if type(raw_trigger) is int else None
         if trigger and "switchId" in entry:
             c.add_slot((position, "switchId"), label, "switch", entry["switchId"], f"common event trigger ({trigger})")
         if "list" in entry:
@@ -250,7 +253,9 @@ def _walk_enemies(name: str, data: Any) -> Walk:
             c.problem((position, "actions"), "is not a list, so the actions were not read")
             continue
         for number, action in enumerate(actions):
-            if isinstance(action, dict) and action.get("conditionType") == _ACTION_SWITCH:
+            if not isinstance(action, dict):
+                c.problem((position, "actions", number), "is not an action, so it was skipped")
+            elif action.get("conditionType") == _ACTION_SWITCH:
                 c.add_slot((position, "actions", number, "conditionParam1"), f"{label} · action {number + 1}",
                            "switch", action.get("conditionParam1"), "action condition (switch)")
     return c.result()

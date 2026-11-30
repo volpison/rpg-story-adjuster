@@ -256,6 +256,20 @@ class SlotTests(unittest.TestCase):
         self.assertEqual(w.slots, ())
         self.assertEqual(len(w.problems), 3)
 
+    def test_an_unhashable_trigger_does_not_stop_the_walk(self):
+        for bad in ([], {}, "1", 1.0, True):
+            ces = [None, {"id": 1, "trigger": bad, "switchId": 4, "list": [command(0, [])]}]
+            w = walk_files({"CommonEvents.json": ces})
+            self.assertEqual(len(w.lists), 1, repr(bad))              # the commands are still read
+            self.assertEqual(w.slots, (), repr(bad))
+            self.assertEqual(len(w.problems), 1, repr(bad))
+
+    def test_a_malformed_action_is_reported_and_the_others_are_still_read(self):
+        actions = [42, {"conditionType": 6, "conditionParam1": 7}]
+        w = walk_files({"Enemies.json": [None, {"id": 1, "actions": actions}]})
+        self.assertEqual([s.number for s in w.slots], [7])
+        self.assertEqual([p.path for p in w.problems], [(1, "actions", 0)])
+
 
 if __name__ == "__main__":
     unittest.main()
