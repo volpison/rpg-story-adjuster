@@ -9,7 +9,7 @@ What it reports:
   ranges   Control Switches / Variables ranges that contain N among other IDs (10 to 15 contains 12). One
            number cannot be edited to move just N, so these are reported apart, never as hits.
   coverage how much of the project was and was not looked at: command lists and commands read, problems met,
-           commands that can hold an ID but are not read yet (movement routes, plugin commands), and command
+           commands that can hold an ID but are not read yet (plugin commands), and command
            codes the project does not know. "No hits" must never be read as "nothing there" when part of the
            project was not looked at.
 
@@ -27,8 +27,12 @@ What it reports:
            (autorun and parallel), and an enemy action's switch condition. A condition that is switched off
            in the editor keeps a leftover ID that the engine ignores; it is not listed.
 
-Not searched yet (the result says so): movement routes, plugin commands, and scripts that reach a switch or
-variable by another name.
+  routes   the steps of every movement route (a Set Movement Route command's route and each event page's own
+           movement): Switch ON and Switch OFF hold a switch ID, Script holds script text. They are reported
+           with the other hits, marked as route steps.
+
+Not searched yet (the result says so): plugin commands, and scripts that reach a switch or variable by another
+name.
 """
 from __future__ import annotations
 
@@ -60,6 +64,7 @@ class Hit:
     command: str                # the command's name
     use: str                    # "set", "read" or "condition"
     slots: tuple
+    step: bool = False          # a movement route step, not an event command
 
 
 @dataclass(frozen=True)
@@ -92,6 +97,7 @@ class TextHit:
     number: int | None
     context: str                # "code", "comment" or "string"
     snippet: str
+    step: bool = False          # a movement route step, not an event command
 
 
 @dataclass(frozen=True)
@@ -108,11 +114,12 @@ class SlotHit:
 class Coverage:
     lists: int = 0                                   # command lists read
     commands: int = 0                                # event commands read
-    route_lists: int = 0                             # movement route lists seen (their steps are not searched)
+    route_lists: int = 0                             # movement route lists read (their steps are searched)
     autonomous_routes: int = 0                       # of those, the pages' own movement (not from a 205 command)
     problems: tuple = ()                             # what the walker could not read
     gaps: dict = field(default_factory=dict)         # code -> number of commands that can hold an ID, not read yet
     unknown: dict = field(default_factory=dict)      # code -> number of commands the project does not know
+    unknown_steps: dict = field(default_factory=dict)  # code -> number of movement route steps not known
 
 
 @dataclass(frozen=True)
@@ -142,11 +149,13 @@ def scan(walk: Walk, kind: str, id_: int) -> ScanResult:
     lists = commands = route_lists = autonomous = 0
     gaps: dict = {}
     unknown: dict = {}
+    unknown_steps: dict = {}
     for command_list in walk.lists:
         if command_list.kind != COMMANDS:
-            route_lists += 1                         # movement route steps are not event commands
+            route_lists += 1                         # a movement route: its steps have their own code table
             if command_list.path[-2:] == ("moveRoute", "list"):
                 autonomous += 1
+            _scan_route(command_list, kind, id_, hits, scripts, dynamic, unknown_steps)
             continue
         lists += 1
         for record in command_list.records:
@@ -181,9 +190,32 @@ def scan(walk: Walk, kind: str, id_: int) -> ScanResult:
     conditions = tuple(SlotHit(s.file, s.path, s.label, s.what)
                        for s in walk.slots if s.kind == kind and s.number == id_)
     coverage = Coverage(lists, commands, route_lists, autonomous, walk.problems, dict(sorted(gaps.items())),
-                        dict(sorted(unknown.items())))
+                        dict(sorted(unknown.items())), dict(sorted(unknown_steps.items())))
     return ScanResult(kind, id_, tuple(hits), tuple(ranges), coverage, tuple(scripts), tuple(texts),
                       tuple(dynamic), conditions)
+
+
+def _scan_route(command_list, kind: str, id_: int, hits: list, scripts: list, dynamic: list, unknown: dict) -> None:
+    """The steps of one movement route: Switch ON / OFF hold a switch ID, Script holds script text."""
+    for record in command_list.records:
+        if record.code not in table.ROUTE_STEP_CODES:
+            unknown[record.code] = unknown.get(record.code, 0) + 1
+            continue
+        step = table.route_step(record.code)
+        if step is None:
+            continue
+        name, role = step
+        label = f"{name} (movement route step)"
+        if role.kind == "script":
+            value = record.params[0] if record.params else None
+            for ref in strings.script_refs(value):
+                if ref.kind == kind and ref.number in (None, id_):
+                    found = TextHit(command_list.file, record.path, command_list.label, record.index, record.code,
+                                    label, "script", ref.how, ref.number, ref.context, ref.snippet, True)
+                    (dynamic if ref.number is None else scripts).append(found)
+        elif role.kind == kind and record.params and type(record.params[0]) is int and record.params[0] == id_:
+            hits.append(Hit(command_list.file, record.path, command_list.label, record.index, record.code, label,
+                            role.use, (role.index,), True))
 
 
 def _text_hits(command_list, kind: str, id_: int) -> list:

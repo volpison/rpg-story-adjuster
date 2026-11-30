@@ -23,7 +23,7 @@ def render(result: ScanResult) -> list:
                 current = h.file
                 lines.append("")
                 lines.append(h.file)
-            lines.append(f"  {_place(h.label, h.file)} · command {h.index + 1} · {h.command}: {_USE[h.use]}")
+            lines.append(f"  {_place(h.label, h.file)} · {_where(h)} · {h.command}: {_USE[h.use]}")
     else:
         if result.scripts or result.texts or result.conditions:
             lines.append(f"{name} is not held in any command slot, but other places use it (below).")
@@ -49,7 +49,7 @@ def render(result: ScanResult) -> list:
                      f"{'place' if len(result.texts) == 1 else 'places'} "
                      "(found by reading the text; they are listed, not edited by this version):")
         for t in sorted(result.scripts + result.texts, key=lambda t: (t.file, t.path)):
-            lines.append(f"  {t.file} · {_place(t.label, t.file)} · command {t.index + 1} · {t.command}: "
+            lines.append(f"  {t.file} · {_place(t.label, t.file)} · {_where(t)} · {t.command}: "
                          f"{_text_how(t)}{_in(t)}  {t.snippet}")
     if result.dynamic:
         lines.append("")
@@ -57,23 +57,29 @@ def render(result: ScanResult) -> list:
                      f"a {result.kind} number that is not a plain number, so it may or may not be "
                      f"{name} (not counted as hits):")
         for t in sorted(result.dynamic, key=lambda t: (t.file, t.path)):
-            lines.append(f"  {t.file} · {_place(t.label, t.file)} · command {t.index + 1} · {t.command}: "
+            lines.append(f"  {t.file} · {_place(t.label, t.file)} · {_where(t)} · {t.command}: "
                          f"{t.snippet}{_in(t)}")
     lines.append("")
-    lines.append(f"Looked at {cov.commands} commands in {cov.lists} command lists.")
+    routes = f" and {cov.route_lists} movement routes" if cov.route_lists else ""
+    lines.append(f"Looked at {cov.commands} commands in {cov.lists} command lists{routes}.")
     # 505 only repeats the steps of a 205 (the engine ignores it), so it is not listed on its own
     gaps = [f"{n} x {table.KNOWN_GAPS[c].split(':')[0]}" for c, n in cov.gaps.items() if c != 505]
-    if cov.autonomous_routes:
-        gaps.append(f"the own movement of {cov.autonomous_routes} event pages")
     if gaps:
         lines.append("Not searched, because they can hold an ID and are not read yet: " + "; ".join(gaps) + ".")
     if cov.unknown:
         lines.append("Commands this version does not know, so they were not looked at: "
                      + ", ".join(f"{n} x code {c}" for c, n in cov.unknown.items()) + ".")
+    if cov.unknown_steps:
+        lines.append("Movement route steps this version does not know, so they were not looked at: "
+                     + ", ".join(f"{n} x step {c}" for c, n in cov.unknown_steps.items()) + ".")
     lines.append("Not searched in this version: " + "; ".join(NOT_SEARCHED) + ".")
     for problem in cov.problems:
         lines.append(f"Could not read: {problem}")
     return lines
+
+
+def _where(hit) -> str:
+    return f"{'step' if hit.step else 'command'} {hit.index + 1}"
 
 
 def _text_how(t) -> str:
