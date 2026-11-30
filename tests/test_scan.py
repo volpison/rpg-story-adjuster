@@ -168,3 +168,55 @@ class CoverageTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ScriptAndTextTests(unittest.TestCase):
+    def test_a_script_command_names_a_switch(self):
+        r = scan(walk_of(command(355, ["$gameSwitches.setValue(10, true);"])), SWITCH, 10)
+        self.assertEqual([(t.code, t.where, t.how, t.number) for t in r.scripts], [(355, "script", "set", 10)])
+        self.assertEqual(scan(walk_of(command(355, ["$gameSwitches.setValue(10, true);"])), SWITCH, 11).scripts, ())
+
+    def test_continuation_lines_are_joined_and_the_hit_is_on_the_right_line(self):
+        w = walk_of(command(355, ["var a = 1;"]), command(655, ["$gameVariables.value("]),
+                    command(655, ["12)"]))
+        r = scan(w, VARIABLE, 12)
+        self.assertEqual([(t.code, t.index, t.number) for t in r.scripts], [(655, 2, 12)])
+
+    def test_a_655_after_something_else_does_not_join_an_old_script(self):
+        w = walk_of(command(355, ["$gameVariables.value("]), command(121, [1, 1, 0]), command(655, ["12)"]))
+        self.assertEqual(scan(w, VARIABLE, 12).scripts, ())
+
+    def test_any_other_command_ends_a_script(self):
+        w = walk_of(command(355, ["$gameVariables.value("]), command(205, [0, {"list": [], "repeat": False}]),
+                    command(655, ["12)"]))
+        r = scan(w, VARIABLE, 12)
+        self.assertEqual(r.scripts, ())
+        self.assertEqual(len(r.dynamic), 1)
+
+    def test_script_conditions_and_operands(self):
+        w = walk_of(command(111, [12, "$gameSwitches.value(5)"]),
+                    command(122, [1, 1, 0, 4, "$gameVariables.value(5)"]))
+        self.assertEqual([t.code for t in scan(w, SWITCH, 5).scripts], [111])
+        self.assertEqual([t.code for t in scan(w, VARIABLE, 5).scripts], [122])
+
+    def test_a_script_hit_is_not_a_slot_hit(self):
+        r = scan(walk_of(command(355, ["$gameSwitches.value(10)"])), SWITCH, 10)
+        self.assertEqual((r.hits, r.ranges), ((), ()))
+
+    def test_dynamic_references_are_listed_for_their_kind_only(self):
+        w = walk_of(command(355, ["$gameVariables.value(x); $gameSwitches.value(y)"]))
+        self.assertEqual(len(scan(w, VARIABLE, 3).dynamic), 1)
+        self.assertEqual(scan(w, VARIABLE, 3).dynamic[0].number, None)
+        self.assertEqual(len(scan(w, SWITCH, 3).dynamic), 1)
+
+    def test_message_text_codes_are_variable_only(self):
+        w = walk_of(command(101, [" ", 0, 0, 2, "\\V[9]"]), command(401, ["Gold: \\V[9]"]),
+                    command(102, [["\\v[9] a", "b"], 0, 0, 2, 0]), command(405, ["\\V[9]"]))
+        r = scan(w, VARIABLE, 9)
+        self.assertEqual(sorted(t.code for t in r.texts), [101, 102, 401, 405])
+        self.assertEqual(scan(w, SWITCH, 9).texts, ())
+
+    def test_other_text_codes_are_not_found(self):
+        w = walk_of(command(401, ["\\n[2] \\c[6] \\S[9]"]))
+        self.assertEqual(scan(w, VARIABLE, 9).texts, ())
+        self.assertEqual(scan(w, SWITCH, 9).texts, ())

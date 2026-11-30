@@ -25,7 +25,10 @@ def render(result: ScanResult) -> list:
                 lines.append(h.file)
             lines.append(f"  {_place(h.label, h.file)} · command {h.index + 1} · {h.command}: {_USE[h.use]}")
     else:
-        lines.append(f"{name} was not found in any place that was searched.")
+        if result.scripts or result.texts:
+            lines.append(f"{name} is not held in any command slot, but scripts or messages name it (below).")
+        else:
+            lines.append(f"{name} was not found in any place that was searched.")
     if result.ranges:
         lines.append("")
         lines.append(f"{name} is also inside a range of several IDs in {len(result.ranges)} "
@@ -33,6 +36,23 @@ def render(result: ScanResult) -> list:
                      "(one number cannot be edited to move just this ID, so these are listed apart):")
         for r in sorted(result.ranges, key=lambda r: (r.file, r.path)):
             lines.append(f"  {r.label} · command {r.index + 1} · {r.command}: IDs {r.first} to {r.last}")
+    if result.scripts or result.texts:
+        lines.append("")
+        lines.append(f"{name} is named in {len(result.scripts)} script "
+                     f"{'place' if len(result.scripts) == 1 else 'places'} and {len(result.texts)} message text "
+                     f"{'place' if len(result.texts) == 1 else 'places'} "
+                     "(found by reading the text; they are listed, not edited by this version):")
+        for t in sorted(result.scripts + result.texts, key=lambda t: (t.file, t.path)):
+            lines.append(f"  {t.file} · {_place(t.label, t.file)} · command {t.index + 1} · {t.command}: "
+                         f"{_text_how(t)}{_in(t)}  {t.snippet}")
+    if result.dynamic:
+        lines.append("")
+        lines.append(f"{len(result.dynamic)} {'place builds' if len(result.dynamic) == 1 else 'places build'} "
+                     f"a {result.kind} number that is not a plain number, so it may or may not be "
+                     f"{name} (not counted as hits):")
+        for t in sorted(result.dynamic, key=lambda t: (t.file, t.path)):
+            lines.append(f"  {t.file} · {_place(t.label, t.file)} · command {t.index + 1} · {t.command}: "
+                         f"{t.snippet}{_in(t)}")
     lines.append("")
     lines.append(f"Looked at {cov.commands} commands in {cov.lists} command lists.")
     # 505 only repeats the steps of a 205 (the engine ignores it), so it is not listed on its own
@@ -48,6 +68,16 @@ def render(result: ScanResult) -> list:
     for problem in cov.problems:
         lines.append(f"Could not read: {problem}")
     return lines
+
+
+def _text_how(t) -> str:
+    if t.where == "text":
+        return "shows its value"
+    return {"read": "reads it", "set": "sets it", "uses": "uses it"}[t.how]
+
+
+def _in(t) -> str:
+    return "" if t.context == "code" else f" (inside a {t.context}, so it may not run)"
 
 
 def _place(label: str, file: str) -> str:

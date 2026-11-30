@@ -76,9 +76,9 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 - [x] A Control Switches or Variables **range** that contains the ID is reported as a range, apart from the hits
 - [x] **Honest coverage:** commands that can hold an ID but are not read yet (movement routes, plugin commands) and codes the project does not know are listed in every report, so "no hits" never means "not looked at"
 - [x] Report (file, event, page, command, what it does with the ID) and `scan` on the command line
-- [ ] **Script literals** (`$gameSwitches.value(10)`, `.setValue(10, …)`, variable equivalents) wherever a script can sit: script commands, branch scripts, the Control Variables script operand
-- [ ] An expression (`$gameSwitches.value(10+1)`) is not a hit for 10: it is reported as dynamic
-- [ ] **Text codes** `\V[n]` and `\S[n]` in message text
+- [x] **Script literals** (`$gameSwitches.value(10)`, `.setValue(10, …)`, `._data[10]`, variable equivalents) wherever a script can sit: script commands, branch scripts, the Control Variables script operand
+- [x] An expression (`$gameSwitches.value(10+1)`) is not a hit for 10: it is reported as dynamic
+- [x] **Text codes** `\V[n]` in message text (variables only: core MZ has no text code for switches)
 - [ ] **Page conditions** (maps, troops, common events), enemy action conditions and common event trigger switches
 - [ ] **Movement routes** read, so that 205/505 and the pages' own movement leave the list of gaps (Switch ON/OFF steps and scripts inside routes)
 

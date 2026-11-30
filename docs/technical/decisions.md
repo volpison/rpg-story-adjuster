@@ -119,12 +119,28 @@ What: `scan(walk, "switch" | "variable", n)` returns hits (slots that hold exact
 Decisions:
 * *The table says what a command does with an ID.* `Role` gained `use`: `set`, `read` or `condition` (and `script` / `text`). The scanner knows nothing about commands; adding a command to the table is enough for it to be scanned. The spec cases for IDs are unchanged; a second list of cases covers the uses.
 * *A range is a hit only when it is one ID.* Control Switches 10 to 10 is a hit (two slots to change). 10 to 15 contains 12 but is reported apart, because one number cannot move just 12. Splitting ranges is phase 5.
-* *Coverage is part of every result.* A scan that says "no hits" must also say what it did not look at: commands that can hold an ID and are not read yet (the gaps), command codes the project does not know, problems the walker met, and the places not searched in this version (script literals, text codes, page conditions). The 505 lines are not listed on their own: they repeat the steps of a 205 and the engine ignores them.
+* *Coverage is part of every result.* A scan that says "no hits" must also say what it did not look at: commands that can hold an ID and are not read yet (the gaps), command codes the project does not know, problems the walker met, and the places not searched in this version (scripts reached by another name, plugin arguments, page conditions). The 505 lines are not listed on their own: they repeat the steps of a 205 and the engine ignores them.
 * *Codes are classified, not guessed.* `coverage_of(code)` is `table`, `gap`, `no_id` or `unknown`. The `no_id` list (`NO_ID` in the table) is derived from the engine, not from memory: of the 113 command handlers in `Game_Interpreter` (`rmmz_objects.js`), exactly 26 touch a switch or variable (directly or through `operateValue`, `iterateActorEx`, `picturePoint`, `operateVariable`), all 26 are in the table; 3 are gaps (205, 356, 357); 5 are registered for text, script or input; the remaining 79 touch nothing and are the core of `NO_ID`, plus the end and continuation codes that have no handler of their own. A test keeps the arithmetic (26 + 79 + 3 + 5 = 113). This is the strongest check of the table so far: no command that the engine lets touch a switch or variable is missing from it.
 * *Movement route steps are never read as event commands.* A route step's code is a different number space (0 to 45); the scan skips route lists and counts them as not searched.
 * *The command line is thin and survives odd consoles.* Output is written with replacement for characters the console cannot show (names in other alphabets), and uses plain `x` rather than a multiplication sign.
 
 Checked: on the real project, the scanner's counts equal an independent count written separately from the engine's rules, for switches 1 to 59 and variables 1 to 59 (118 numbers, 176 hits and ranges, no difference). The oracle covers the commands that occur in that project; commands that do not occur in it are covered by the unit tests only.
 
-Left out (next, in this phase): script literals, text codes, page conditions, enemy action conditions, common event trigger switches, movement routes.
+Left out (next, in this phase): page conditions, enemy action conditions, common event trigger switches, movement routes.
+
+## 2026-11-30: scripts and text codes in the scanner
+
+What: `strings.py` (pure) finds references in a string; `scan.py` applies it to script text and message text. Hits go in `ScanResult.scripts`, `.texts` and `.dynamic`, apart from the slot hits.
+
+Decisions:
+* *Recognise a few spellings exactly.* `$gameSwitches` / `$gameVariables` with `.value(N)`, `.setValue(N, ...)` and `._data[N]`, N a plain whole number. `$gameSelfSwitches` is not a switch. Anything else (a saved copy of the object, a plugin helper) is not recognised, and every report says so.
+* *Computed numbers are dynamic.* `value(x)`, `value(10 + 1)` and a cut-off call are reported apart, with no number, for their kind. They are never hits: they may or may not be the ID, and a tool that guessed would be wrong in one direction or the other.
+* *A script is one text.* A Script command and its continuation lines (655) are joined with newlines, so a call split over lines is found; the hit is reported on the line that holds the number.
+* *Context is a label, not a filter.* A reference inside a comment or a string is still listed, marked as such. The small scanner for comments and strings does not know regular-expression literals; a mistake there can change a label, never hide a reference.
+* *Text codes: variables only.* `\V[n]`, either case; a backslash starts a code only when the run of backslashes before it has odd length; `\V[\V[3]]` is dynamic outside and a reference to 3 inside. The earlier docs claimed `\S[n]` for switches. That was wrong: core MZ has no switch text code, and the claim was removed. `\n[2]` (actor name) and `\c[6]` (colour) are not variables.
+* *Listed, not edited.* These hits have no edit plan yet; changing a number inside a string needs the text patcher of phase 5.
+
+Checked against the engine: `Window_Base.convertEscapeCharacters` in `rmmz_windows.js` turns every backslash into an escape character, turns each *pair* of them back into one literal backslash, and only then replaces `ESC V [digits ]` (case-insensitive) with the variable's value. So the odd-run rule is exact: three backslashes before `V[10]` are a literal backslash and a code; four are two literal backslashes. The replacement runs twice, so `\V[\V[3]]` resolves (outer dynamic, inner 3); a third level of nesting would not. The only text codes are V, N, P, G, C, I, PX, PY, FS and the symbols `{ } $ . | ^ ! > < \`; there is no switch code.
+
+Not covered: the same codes are also used in database text (item and skill descriptions, system messages), which this version does not read. Template literals: the text of a template is a string and its `${...}` is code. A decimal number too long for Python's `int` is treated as dynamic instead of stopping the scan.
 
