@@ -23,6 +23,10 @@ Done: the house skeleton; the command table (34 codes, written from MZ's own def
 
 ## The road, in one picture
 
+![The phases of the roadmap, with the current one marked](docs/roadmap.svg)
+
+The picture is drawn from this file: the summary lines below and the checkboxes of each phase. After ticking a box, run `python scripts/make_roadmap_svg.py`; the tests fail if the picture is out of date.
+
 ```
  Phase 0  foundations ............ table, byte-exact patching          done
  Phase 1  read ................... records, walker, scanner, "where is ID n?"
