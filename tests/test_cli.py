@@ -49,7 +49,7 @@ class ReportTests(unittest.TestCase):
         text = "\n".join(render(scan(walk_files(project_data()), SWITCH, 24)))
         self.assertIn("Not searched, because they can hold an ID and are not read yet: 1 x Set Movement Route; "
                       "the own movement of 3 event pages.", text)
-        self.assertIn("Not searched in this version: script literals", text)
+        self.assertIn("Not searched in this version: scripts that reach", text)
         self.assertNotIn("Movement Route (continued)", text)           # 505 only repeats the 205
 
     def test_unknown_codes_and_problems_are_in_the_report(self):
@@ -120,3 +120,18 @@ class CommandLineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ScriptReportTests(unittest.TestCase):
+    def test_scripts_texts_and_dynamic_references_are_listed_apart(self):
+        from tests.test_scan import walk_of
+        from tests.fixtures import command
+        w = walk_of(command(355, ["$gameVariables.setValue(4, 1);"]), command(401, ["\\V[4] gold"]),
+                    command(355, ["// $gameVariables.value(4)"]), command(355, ["$gameVariables.value(n)"]))
+        text = "\n".join(render(scan(w, VARIABLE, 4)))
+        self.assertIn("Variable 4 is not held in any command slot, but scripts or messages name it", text)
+        self.assertIn("named in 2 script places and 1 message text place", text)
+        self.assertIn("sets it", text)
+        self.assertIn("shows its value", text)
+        self.assertIn("(inside a comment, so it may not run)", text)
+        self.assertIn("may or may not be Variable 4", text)

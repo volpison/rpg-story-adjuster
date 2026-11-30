@@ -13,13 +13,23 @@ What it reports:
            codes the project does not know. "No hits" must never be read as "nothing there" when part of the
            project was not looked at.
 
-Not searched yet (the result says so): script literals such as `$gameSwitches.value(10)`, text codes such as
-`\\S[10]` and `\\V[10]`, page conditions, and the other places outside command lists.
+  scripts  script text (Script commands, script conditions, script operands) that names the switch or variable
+           as `$gameSwitches.value(10)` and the like (see `strings`). A script is searched as one text: the
+           lines of a Script command and its continuations are joined.
+  texts    `\\V[10]` in message text (Show Text, Show Choices, scrolling text, speaker names). Variables only:
+           core MZ has no text code for switches.
+  dynamic  script or text references to a switch or variable of that kind whose number is not a plain whole
+           number (`$gameVariables.value(x)`). They may or may not be this ID; they are listed, never counted
+           as hits and never edited.
+
+Not searched yet (the result says so): page conditions, enemy action conditions, common event trigger
+switches, movement routes, plugin commands, and scripts that reach a switch or variable by another name.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from rpg_story_adjuster import strings
 from rpg_story_adjuster.commands import table
 from rpg_story_adjuster.model import COMMANDS, Path, Walk
 
@@ -27,8 +37,8 @@ SWITCH = "switch"
 VARIABLE = "variable"
 
 NOT_SEARCHED = (
-    "script literals such as $gameSwitches.value(10) and $gameVariables.value(10)",
-    "text codes such as \\S[10] and \\V[10]",
+    "scripts that reach a switch or variable by another name (for example through a saved copy of $gameSwitches)",
+    "plugin command arguments and plugin parameters",
     "page conditions, enemy action conditions and common event trigger switches",
 )
 
@@ -63,6 +73,23 @@ class RangeHit:
 
 
 @dataclass(frozen=True)
+class TextHit:
+    """A script or message text that names the ID. `number` is None for a dynamic reference. Not editable by
+    one number patch yet, so it is reported, not planned."""
+    file: str
+    path: Path
+    label: str
+    index: int
+    code: int
+    command: str
+    where: str                  # "script" or "text"
+    how: str                    # "read", "set", "uses" (scripts) or "text"
+    number: int | None
+    context: str                # "code", "comment" or "string"
+    snippet: str
+
+
+@dataclass(frozen=True)
 class Coverage:
     lists: int = 0                                   # command lists read
     commands: int = 0                                # event commands read
@@ -80,6 +107,9 @@ class ScanResult:
     hits: tuple = ()
     ranges: tuple = ()
     coverage: Coverage = Coverage()
+    scripts: tuple = ()
+    texts: tuple = ()
+    dynamic: tuple = ()
 
     @property
     def files(self) -> list:
@@ -92,7 +122,7 @@ def scan(walk: Walk, kind: str, id_: int) -> ScanResult:
         raise ValueError(f"kind must be {SWITCH!r} or {VARIABLE!r}")
     if type(id_) is not int or id_ < 1:
         raise ValueError("an ID is a whole number from 1")
-    hits, ranges = [], []
+    hits, ranges, scripts, texts, dynamic = [], [], [], [], []
     lists = commands = route_lists = autonomous = 0
     gaps: dict = {}
     unknown: dict = {}
@@ -114,6 +144,8 @@ def scan(walk: Walk, kind: str, id_: int) -> ScanResult:
                 continue
             spec = table.get(record.code)
             for role in spec.roles(record.params):
+                if role.kind in ("script", "text"):
+                    continue                                 # searched below, as whole texts
                 found = _match(role, kind, id_, record.params)
                 if found is None:
                     continue
@@ -123,9 +155,66 @@ def scan(walk: Walk, kind: str, id_: int) -> ScanResult:
                     hits.append(Hit(*common, found[1]))
                 else:
                     ranges.append(RangeHit(*common, found[1], found[2], found[3]))
+        for found in _text_hits(command_list, kind, id_):
+            if found.number is None:
+                dynamic.append(found)
+            elif found.where == "script":
+                scripts.append(found)
+            else:
+                texts.append(found)
     coverage = Coverage(lists, commands, route_lists, autonomous, walk.problems, dict(sorted(gaps.items())),
                         dict(sorted(unknown.items())))
-    return ScanResult(kind, id_, tuple(hits), tuple(ranges), coverage)
+    return ScanResult(kind, id_, tuple(hits), tuple(ranges), coverage, tuple(scripts), tuple(texts),
+                      tuple(dynamic))
+
+
+def _text_hits(command_list, kind: str, id_: int) -> list:
+    """Script and message-text references to `kind` in one command list (all of them when dynamic, only `id_`
+    when a number)."""
+    out = []
+    block = None                                              # [first record, [records], [lines]] of a script
+    blocks = []
+    for record in command_list.records:
+        if table.coverage_of(record.code) != "table":
+            continue
+        for role in table.get(record.code).roles(record.params):
+            if role.kind not in ("script", "text") or role.index >= len(record.params):
+                continue
+            value = record.params[role.index]
+            if role.kind == "script":
+                if not isinstance(value, str):
+                    continue
+                if record.code == 655 and block is not None:
+                    block[1].append(record)
+                    block[2].append(value)
+                else:
+                    block = [record, [record], [value]]
+                    blocks.append(block)
+                continue
+            block = None
+            for text in (value if isinstance(value, list) else [value]):
+                for ref in strings.text_refs(text):
+                    if kind == VARIABLE and ref.number in (None, id_):
+                        out.append(_text_hit(command_list, record, "text", ref))
+        if record.code not in (355, 655):
+            block = None
+    for first, records, lines in blocks:
+        text = "\n".join(lines)
+        starts, at = [], 0
+        for line in lines:
+            starts.append(at)
+            at += len(line) + 1
+        for ref in strings.script_refs(text):
+            if ref.kind != kind or ref.number not in (None, id_):
+                continue
+            line = max(i for i, s in enumerate(starts) if s <= ref.start)
+            out.append(_text_hit(command_list, records[line], "script", ref))
+    return out
+
+
+def _text_hit(command_list, record, where: str, ref) -> TextHit:
+    return TextHit(command_list.file, record.path, command_list.label, record.index, record.code,
+                   table.get(record.code).name, where, ref.how, ref.number, ref.context, ref.snippet)
 
 
 def _match(role, kind: str, id_: int, params: list):

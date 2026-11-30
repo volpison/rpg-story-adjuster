@@ -42,11 +42,12 @@ Modules appear with their phase. Present:
 * `walker.py`: every command list in already-parsed JSON (map event pages and their autonomous movement routes, common events, troop pages, and the route inside each Set Movement Route command). Pure. A broken entry becomes a `Problem` and is skipped; the rest is still read.
 * `project.py`: the boundary for reading a data folder (finds the event files, parses them, reports files it cannot read). Reads only.
 
+* `strings.py`: switch and variable references inside script text (`$gameSwitches.value(10)`) and message text (`\V[10]`), with comment/string context. Pure.
 * `scan.py`: where is switch or variable N used. Reads each command's slots through the table's roles; reports hits, ranges that contain the ID, and coverage (what was not looked at). Pure.
 * `report.py`: a scan result as lines of text. Pure.
 * `cli.py` and `__main__.py`: the command line (`python -m rpg_story_adjuster scan PROJECT --switch N`). Thin; read-only.
 
-Planned: `scan` (script literals, text codes, page conditions, routes) (where is switch or variable N used), `plan` and `apply` (reassign, with backup, signature check, rollback and rescan), `printer` and `parser` (readable form), `cli`.
+Planned: `scan` (page conditions, routes) (where is switch or variable N used), `plan` and `apply` (reassign, with backup, signature check, rollback and rescan), `printer` and `parser` (readable form), `cli`.
 
 ### Changing a number in a file
 
