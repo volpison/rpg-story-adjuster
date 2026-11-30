@@ -1,0 +1,60 @@
+"""A scan result as text for people. Pure: result in, lines out."""
+from __future__ import annotations
+
+from rpg_story_adjuster.commands import table
+from rpg_story_adjuster.model import Problem
+from rpg_story_adjuster.scan import NOT_SEARCHED, ScanResult
+
+_USE = {"set": "sets it", "read": "reads it", "condition": "tests it"}
+_NAME = {"switch": "Switch", "variable": "Variable"}
+
+
+def render(result: ScanResult) -> list:
+    name = f"{_NAME[result.kind]} {result.id}"
+    cov = result.coverage
+    lines = []
+    if result.hits:
+        places = "place" if len(result.hits) == 1 else "places"
+        files = "file" if len(result.files) == 1 else "files"
+        lines.append(f"{name} is used in {len(result.hits)} {places}, in {len(result.files)} {files}:")
+        current = None
+        for h in sorted(result.hits, key=lambda h: (h.file, h.path)):
+            if h.file != current:
+                current = h.file
+                lines.append("")
+                lines.append(h.file)
+            lines.append(f"  {_place(h.label, h.file)} · command {h.index + 1} · {h.command}: {_USE[h.use]}")
+    else:
+        lines.append(f"{name} was not found in any place that was searched.")
+    if result.ranges:
+        lines.append("")
+        lines.append(f"{name} is also inside a range of several IDs in {len(result.ranges)} "
+                     f"{'place' if len(result.ranges) == 1 else 'places'} "
+                     "(one number cannot be edited to move just this ID, so these are listed apart):")
+        for r in sorted(result.ranges, key=lambda r: (r.file, r.path)):
+            lines.append(f"  {r.label} · command {r.index + 1} · {r.command}: IDs {r.first} to {r.last}")
+    lines.append("")
+    lines.append(f"Looked at {cov.commands} commands in {cov.lists} command lists.")
+    # 505 only repeats the steps of a 205 (the engine ignores it), so it is not listed on its own
+    gaps = [f"{n} x {table.KNOWN_GAPS[c].split(':')[0]}" for c, n in cov.gaps.items() if c != 505]
+    if cov.autonomous_routes:
+        gaps.append(f"the own movement of {cov.autonomous_routes} event pages")
+    if gaps:
+        lines.append("Not searched, because they can hold an ID and are not read yet: " + "; ".join(gaps) + ".")
+    if cov.unknown:
+        lines.append("Commands this version does not know, so they were not looked at: "
+                     + ", ".join(f"{n} x code {c}" for c, n in cov.unknown.items()) + ".")
+    lines.append("Not searched in this version: " + "; ".join(NOT_SEARCHED) + ".")
+    for problem in cov.problems:
+        lines.append(f"Could not read: {problem}")
+    return lines
+
+
+def _place(label: str, file: str) -> str:
+    """The label without its leading file name (the file is already a heading)."""
+    prefix = f"{file} · "
+    return label[len(prefix):] if label.startswith(prefix) else label
+
+
+def problems_text(problems) -> list:
+    return [str(p) for p in problems if isinstance(p, Problem)]

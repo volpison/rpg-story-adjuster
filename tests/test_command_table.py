@@ -192,5 +192,71 @@ class RobustnessTests(unittest.TestCase):
             Role("variable_range", 0)
 
 
+# (code, parameters, [(slot, use), ...]): what the command does with each ID slot it holds
+USES = [
+    (121, [10, 20, 0], [(0, "set")]),
+    (122, [5, 5, 0, 0, 100], [(0, "set")]),
+    (122, [5, 5, 0, 1, 7], [(0, "set"), (4, "read")]),
+    (111, [0, 10, 0], [(1, "condition")]),
+    (111, [1, 5, 0, 10, 0], [(1, "condition")]),
+    (111, [1, 5, 1, 7, 0], [(1, "condition"), (3, "condition")]),
+    (103, [4, 6], [(0, "set")]),
+    (104, [4, 2], [(0, "set")]),
+    (285, [9, 0, 1, 3, 4], [(0, "set"), (3, "read"), (4, "read")]),
+    (125, [0, 1, 7], [(2, "read")]),
+    (126, [3, 0, 1, 7], [(3, "read")]),
+    (201, [1, 3, 4, 5, 0, 0], [(1, "read"), (2, "read"), (3, "read")]),
+    (231, [1, "x", 0, 1, 4, 5, 100, 100, 255, 0], [(4, "read"), (5, "read")]),
+    (301, [1, 6, True, False], [(1, "read")]),
+    (311, [1, 6, 0, 1, 2, True], [(1, "read"), (4, "read")]),
+    (331, [0, 0, 1, 7], [(3, "read")]),
+]
+
+
+class UseTests(unittest.TestCase):
+    def test_what_each_command_does_with_its_ids(self):
+        for code, params, expected in USES:
+            with self.subTest(code=code, params=params):
+                roles = [r for r in table.roles_for(code, params) if r.kind not in ("script", "text")]
+                self.assertEqual([(r.index, r.use) for r in roles], expected)
+
+    def test_scripts_and_text_have_their_own_use(self):
+        self.assertEqual([r.use for r in table.roles_for(355, ["x"])], ["script"])
+        self.assertEqual([r.use for r in table.roles_for(101, ["", 0, 0, 2, "Name"])], ["text"])
+
+    def test_every_registered_command_that_writes_a_variable_or_switch_says_so(self):
+        # the engine writes a switch or variable in 121, 122, 285 and, through the message windows, 103 and 104
+        setters = {code for code in table.codes()
+                   for params in ([0, 0, 0, 0, 0, 0, 0],) if any(r.use == "set" for r in table.roles_for(code, params))}
+        self.assertEqual(setters, {103, 104, 121, 122, 285})
+
+    def test_role_validation_of_use(self):
+        with self.assertRaises(ValueError):
+            Role("variable", 0, use="write")
+        self.assertEqual(Role("script", 0).use, "script")
+
+
+class CoverageTests(unittest.TestCase):
+    def test_every_code_is_in_exactly_one_class(self):
+        classes = [set(table.codes()), set(table.KNOWN_GAPS), set(table.NO_ID)]
+        for i, a in enumerate(classes):
+            for b in classes[i + 1:]:
+                self.assertEqual(a & b, set())
+
+    def test_coverage_of(self):
+        self.assertEqual([table.coverage_of(c) for c in (122, 205, 356, 230, 0, 412, 9999, 1)],
+                         ["table", "gap", "gap", "no_id", "no_id", "no_id", "unknown", "unknown"])
+
+    def test_the_engine_handlers_are_all_accounted_for(self):
+        """Of the 113 command handlers in the engine's Game_Interpreter: 26 touch a switch or variable (all in
+        the table), 79 touch nothing (NO_ID), 3 are gaps (205, 356, 357), and 5 are registered for text, script
+        or input (101, 102, 103, 104, 355). 26 + 79 + 3 + 5 = 113. The codes 401, 405 and 655 have no handler
+        of their own (the engine reads them as part of 101, 105 and 355)."""
+        touching = set(table.codes()) - {101, 102, 103, 104, 355, 401, 405, 655}
+        self.assertEqual(len(touching), 26)
+        no_id_with_handler = table.NO_ID - {0, 404, 408, 412, 604, 605}
+        self.assertEqual(len(no_id_with_handler), 79)
+
+
 if __name__ == "__main__":
     unittest.main()

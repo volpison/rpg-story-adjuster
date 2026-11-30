@@ -72,11 +72,15 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 **Goal:** the model, the walker and the scanner. Useful on its own ("where is switch 10 used?") and the base of reassign.
 
 - [x] **Records** (`code`, `indent`, `parameters`, location as a JSON path) and a **walker** over every command list of a project: map event pages, common events, troop pages, and the lists nested in move routes. Malformed entries are reported, never crash the walk
-- [ ] **Scanner** using the table's roles. Finds literal usages in: Control Switches and Variables (a variable as operand included), Conditional Branch (switch, variable compared with a variable, script), every other command the table lists, page conditions (maps, troops, common events), enemy action conditions, common event auto-run switches, script literals (`$gameSwitches.value(10)`, `.setValue(10, …)`, variable equivalents) wherever a script can sit, and text codes `\V[n]`
-- [ ] An expression (`$gameSwitches.value(10+1)`) is not a hit for 10: it is reported as dynamic. A Control Switches or Variables **range** that contains the ID is reported as a range
-- [ ] **Honest coverage:** a command in `KNOWN_GAPS` (movement routes, plugin commands) that occurs in the project is listed as "not covered here", so "no hits" never means "not looked at". Moving 205/505 out of the gaps is part of this phase
-- [ ] Report: file, event, page, index, slot, role (set, read, condition, script, text)
-- [ ] `scan` on the command line; one test per case above
+- [x] **Scanner** over the command slots the table names: Control Switches and Variables (a variable as operand included), Conditional Branch (switch, variable compared with a variable), and every other command the table lists (Input Number, Select Item, Change Gold / Items / Weapons / Armors, Transfer Player and Set Event Location by variable, pictures, Get Location Info, actor and enemy commands …). The table decides, not guesswork; each slot says whether the command sets, reads or tests the ID
+- [x] A Control Switches or Variables **range** that contains the ID is reported as a range, apart from the hits
+- [x] **Honest coverage:** commands that can hold an ID but are not read yet (movement routes, plugin commands) and codes the project does not know are listed in every report, so "no hits" never means "not looked at"
+- [x] Report (file, event, page, command, what it does with the ID) and `scan` on the command line
+- [ ] **Script literals** (`$gameSwitches.value(10)`, `.setValue(10, …)`, variable equivalents) wherever a script can sit: script commands, branch scripts, the Control Variables script operand
+- [ ] An expression (`$gameSwitches.value(10+1)`) is not a hit for 10: it is reported as dynamic
+- [ ] **Text codes** `\V[n]` and `\S[n]` in message text
+- [ ] **Page conditions** (maps, troops, common events), enemy action conditions and common event trigger switches
+- [ ] **Movement routes** read, so that 205/505 and the pages' own movement leave the list of gaps (Switch ON/OFF steps and scripts inside routes)
 
 **Exit criteria:** on a real project (a copy) the report is reviewable, has no crashes, every case has a passing test, and every command code in the project is either in the table, a listed gap, or known to hold no ID.
 

@@ -112,3 +112,19 @@ Why generated, not drawn: a hand-made picture is a second copy of the plan and d
 
 Left out: hand-placed go / no-go gates and "carried over" bands as in an earlier picture for another project (they would have to be written into the script, not read from the roadmap); estimates of size (the roadmap has none); a PNG (the SVG renders in GitHub and in the browser, and has a title and a description for screen readers).
 
+## 2026-11-30: the scanner (phase 1, second part)
+
+What: `scan(walk, "switch" | "variable", n)` returns hits (slots that hold exactly n), ranges (Control Switches / Variables ranges that contain n among other IDs) and coverage. `report.py` turns it into text and `python -m rpg_story_adjuster scan PROJECT --switch N` prints it. Read-only.
+
+Decisions:
+* *The table says what a command does with an ID.* `Role` gained `use`: `set`, `read` or `condition` (and `script` / `text`). The scanner knows nothing about commands; adding a command to the table is enough for it to be scanned. The spec cases for IDs are unchanged; a second list of cases covers the uses.
+* *A range is a hit only when it is one ID.* Control Switches 10 to 10 is a hit (two slots to change). 10 to 15 contains 12 but is reported apart, because one number cannot move just 12. Splitting ranges is phase 5.
+* *Coverage is part of every result.* A scan that says "no hits" must also say what it did not look at: commands that can hold an ID and are not read yet (the gaps), command codes the project does not know, problems the walker met, and the places not searched in this version (script literals, text codes, page conditions). The 505 lines are not listed on their own: they repeat the steps of a 205 and the engine ignores them.
+* *Codes are classified, not guessed.* `coverage_of(code)` is `table`, `gap`, `no_id` or `unknown`. The `no_id` list (`NO_ID` in the table) is derived from the engine, not from memory: of the 113 command handlers in `Game_Interpreter` (`rmmz_objects.js`), exactly 26 touch a switch or variable (directly or through `operateValue`, `iterateActorEx`, `picturePoint`, `operateVariable`), all 26 are in the table; 3 are gaps (205, 356, 357); 5 are registered for text, script or input; the remaining 79 touch nothing and are the core of `NO_ID`, plus the end and continuation codes that have no handler of their own. A test keeps the arithmetic (26 + 79 + 3 + 5 = 113). This is the strongest check of the table so far: no command that the engine lets touch a switch or variable is missing from it.
+* *Movement route steps are never read as event commands.* A route step's code is a different number space (0 to 45); the scan skips route lists and counts them as not searched.
+* *The command line is thin and survives odd consoles.* Output is written with replacement for characters the console cannot show (names in other alphabets), and uses plain `x` rather than a multiplication sign.
+
+Checked: on the real project, the scanner's counts equal an independent count written separately from the engine's rules, for switches 1 to 59 and variables 1 to 59 (118 numbers, 176 hits and ranges, no difference). The oracle covers the commands that occur in that project; commands that do not occur in it are covered by the unit tests only.
+
+Left out (next, in this phase): script literals, text codes, page conditions, enemy action conditions, common event trigger switches, movement routes.
+

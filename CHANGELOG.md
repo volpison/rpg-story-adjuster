@@ -5,7 +5,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Added
-- Nothing yet.
+- `python -m rpg_story_adjuster scan PROJECT --switch N` (or `--variable N`) finds where a switch or variable is used in event commands: file, event, page, command, and whether the command sets, reads or tests it. It never changes your project and always says what it did not search (movement routes, plugin commands, scripts, text codes and page conditions are not searched yet). See [Find where a switch or variable is used](docs/user-guide/find-where-used.md).
 
 <!--
 When releasing: rename "Unreleased" to "[x.y.z] - YYYY-MM-DD", add a fresh Unreleased above it.
