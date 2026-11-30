@@ -18,6 +18,7 @@ When the project has its own architecture, commands and conventions, add them be
 
 Tools for the event logic of RPG Maker MZ projects (`data/*.json` command lists, switches, variables). Python 3.10 or newer, **standard library only** in the core, command line first, no GUI in the core. Sibling of [rpg-asset-tools](https://github.com/volpison/rpg-asset-tools), which owns assets. See [the architecture](docs/technical/architecture.md).
 
+- **The roadmap picture** (`docs/roadmap.svg`) is generated from `ROADMAP.md`. After ticking or adding a checkbox there, run `python scripts/make_roadmap_svg.py`; the tests fail when it is stale.
 - **Run the tests:** `python -m unittest discover -s tests`. **Docs check:** `node scripts/check-docs.mjs` and `node --test "scripts/*.test.mjs"`.
 - **One command table is the source of truth** for where an ID can hide. It is checked against the engine's own parameter definitions, and test fixtures use the real MZ parameter shapes, never shapes invented from the code. A table that agrees with its own tests but not with MZ is the worst bug this project can have (see the decision log, 2026-11-29).
 - **Nothing writes to a game project except `apply`** (backup, signature check, rollback, rescan to prove). Scans and previews are read-only.

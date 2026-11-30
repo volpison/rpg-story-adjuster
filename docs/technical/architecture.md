@@ -28,7 +28,7 @@ The full chain from file to readable text and back, with the planned modules and
 rpg_story_adjuster/   the package (flat modules; the core has no dependencies)
 tests/                unittest tests, mirroring the package
 docs/                 user guide and technical pages
-scripts/              the docs check and the version script (Node, no dependencies)
+scripts/              the docs check and the version script (Node, no dependencies); make_roadmap_svg.py draws docs/roadmap.svg from ROADMAP.md
 ```
 
 Modules appear with their phase. Present:

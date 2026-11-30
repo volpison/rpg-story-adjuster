@@ -104,3 +104,11 @@ The two measurements of the pipeline page also hold on them: across the 340 comm
 
 Left out: page conditions, enemy action conditions and common event trigger switches (the scanner will read those; they are not command lists); interpreting any command.
 
+## 2026-11-29: a picture of the roadmap, generated from the roadmap
+
+What: `docs/roadmap.svg` shows the phases as cards on a timeline (done, current, later, and "n of m steps"). `scripts/make_roadmap_svg.py` draws it from `ROADMAP.md` alone: the one-line summary of each phase (the "in one picture" block) and the ticked and unticked checkboxes of each `## Phase N` section. A phase is done when every box is ticked; the first phase that is not done is the current one.
+
+Why generated, not drawn: a hand-made picture is a second copy of the plan and drifts from it. Here the roadmap stays the only place the plan is written, ticking a box is the whole update, and a unit test (`tests/test_roadmap_svg.py`) fails when the committed picture differs from what the roadmap would produce. The test runs in the existing Windows job, so no new CI step is needed.
+
+Left out: hand-placed go / no-go gates and "carried over" bands as in an earlier picture for another project (they would have to be written into the script, not read from the roadmap); estimates of size (the roadmap has none); a PNG (the SVG renders in GitHub and in the browser, and has a title and a description for screen readers).
+
