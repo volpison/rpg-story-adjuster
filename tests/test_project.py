@@ -35,6 +35,13 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(event_file_names(folder),
                          ["CommonEvents.json", "Map001.json", "Map002.json", "Map010.json", "Troops.json"])
 
+    def test_the_enemies_file_is_read_for_its_action_conditions(self):
+        folder = write_project(self.root / "data")
+        (folder / "Enemies.json").write_bytes(b'[null,{"id":1,"name":"Bat","actions":'
+                                             b'[{"conditionType":6,"conditionParam1":12}]}]')
+        self.assertIn("Enemies.json", event_file_names(folder))
+        self.assertEqual([s.number for s in walk_project(folder).slots], [12, 28])
+
     def test_walk_project_reads_all_the_event_files(self):
         folder = write_project(self.root / "data")
         w = walk_project(folder)

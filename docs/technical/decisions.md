@@ -144,3 +144,20 @@ Checked against the engine: `Window_Base.convertEscapeCharacters` in `rmmz_windo
 
 Not covered: the same codes are also used in database text (item and skill descriptions, system messages), which this version does not read. Template literals: the text of a template is a string and its `${...}` is code. A decimal number too long for Python's `int` is treated as dynamic instead of stopping the scan.
 
+## 2026-11-30: conditions and triggers in the scanner
+
+What: the walker also collects `Slot`s, IDs that sit outside any command list, and `scan` reports the ones that match as `ScanResult.conditions`. They are read from the engine's own checks in `rmmz_objects.js`:
+
+* event page: `Game_Event.meetsConditions` reads `switch1Id`, `switch2Id` and `variableId` (the variable must be at least `variableValue`, which is a constant, not an ID), each only when its `...Valid` flag is true. `actorId` and `itemId` are not switches or variables; the self switch is a letter.
+* troop page: `Game_Troop.meetsConditions` reads `switchId` when `switchValid`.
+* common event: `autorunCommonEvents` (trigger 1) and `Game_CommonEvent.isActive` (trigger 2) read `switchId`. With trigger 0 the stored `switchId` (usually 1) is never read.
+* enemy action: `Game_Enemy.meetsCondition` reads `conditionParam1` as a switch when `conditionType` is 6.
+
+Decisions:
+* *Only what the engine reads.* A condition whose flag is off keeps a leftover ID (1 by default). Listing those would put hundreds of false hits on switch 1. They are skipped, and the user guide says so.
+* *`Enemies.json` joins the files read.* It holds no commands; it is read only for the action switch. The other database files are still not read.
+* *The slot points at the number.* `Slot.path` ends at the ID, so phase 2 can patch it with the same `IntPatch` as a command slot.
+* *Reported apart from command hits.* Different place, different wording ("a condition or trigger"), same rule: never edited by this version.
+
+Checked: on the real project the valid switch conditions (page conditions of ten maps and the troop and common event files) are 10 in an independent count and 10 in the scan (switches 19, 25, 26, 27). The real project has no variable page conditions, no enemy switch actions and no common event with a trigger switch, so those paths are covered by the unit tests, whose fixtures follow the engine code above.
+

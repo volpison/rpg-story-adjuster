@@ -35,6 +35,7 @@ Not searched, because they can hold an ID and are not read yet: ...
 * **What was not searched:** the last lines always say what the report did not look at. **No result is not proof that nothing uses the number**, as long as that list is not empty.
 
 * **Scripts and messages:** a script that names the number (`$gameSwitches.value(10)`, `.setValue(10, ...)`) and a message that shows a variable (`\V[10]`) are listed in their own section. They are found by reading the text, and this version lists them but does not change them. A match inside a `//` comment or a quoted string says so, because it may not run. Core RPG Maker MZ has no text code for switches, so message text is searched for variables only.
+* **Conditions and triggers:** the "Conditions" box of an event page (switch 1, switch 2, "variable is at least"), the switch of a troop page, the trigger switch of an autorun or parallel common event, and the switch condition of an enemy's action are listed in their own section, with the file and the page. A condition that is switched off in the editor keeps a leftover number (usually 1) that the game ignores, so it is not listed.
 * **Numbers a script computes:** `$gameVariables.value(x)` or `value(10 + 1)` may or may not be the number you are looking for. They are listed apart and never counted as uses.
 
 ## What is not searched yet
@@ -42,7 +43,6 @@ Not searched, because they can hold an ID and are not read yet: ...
 This version reads the event commands that hold an ID in a fixed place. It does **not** yet look in:
 
 * scripts that reach a switch or variable by another name (for example `var s = $gameSwitches; s.value(10)`);
-* page conditions (the "Conditions" box of an event page), enemy action conditions and the switch that starts a common event;
 * movement routes (the route commands "Switch ON" and "Switch OFF");
 * plugin commands;
 * `\V[n]` in database text (item and skill descriptions, system messages).

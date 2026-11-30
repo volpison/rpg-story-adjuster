@@ -13,7 +13,8 @@ from pathlib import Path
 from rpg_story_adjuster.model import Problem, Walk
 from rpg_story_adjuster.walker import is_map_file, walk_files
 
-EVENT_FILES = ("CommonEvents.json", "Troops.json")
+# files read for event commands or for conditions that start them
+EVENT_FILES = ("CommonEvents.json", "Troops.json", "Enemies.json")
 
 
 class ProjectError(Exception):
@@ -58,4 +59,4 @@ def walk_project(project: Path) -> Walk:
     folder = data_folder(project)
     files, problems = load_files(folder)
     walk = walk_files(files)
-    return Walk(walk.lists, tuple(problems) + walk.problems)
+    return Walk(walk.lists, tuple(problems) + walk.problems, walk.slots)

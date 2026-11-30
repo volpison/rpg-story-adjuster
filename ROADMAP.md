@@ -79,7 +79,7 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 - [x] **Script literals** (`$gameSwitches.value(10)`, `.setValue(10, …)`, `._data[10]`, variable equivalents) wherever a script can sit: script commands, branch scripts, the Control Variables script operand
 - [x] An expression (`$gameSwitches.value(10+1)`) is not a hit for 10: it is reported as dynamic
 - [x] **Text codes** `\V[n]` in message text (variables only: core MZ has no text code for switches)
-- [ ] **Page conditions** (maps, troops, common events), enemy action conditions and common event trigger switches
+- [x] **Page conditions** (maps, troops), enemy action switch conditions and common event trigger switches (only the ones the engine reads: a condition switched off is ignored)
 - [ ] **Movement routes** read, so that 205/505 and the pages' own movement leave the list of gaps (Switch ON/OFF steps and scripts inside routes)
 
 **Exit criteria:** on a real project (a copy) the report is reviewable, has no crashes, every case has a passing test, and every command code in the project is either in the table, a listed gap, or known to hold no ID.
