@@ -8,6 +8,7 @@ Every page of the documentation. The docs check fails if a page is missing here.
 |---|---|
 | [Getting started](user-guide/getting-started.md) | What the tool is for and what to expect |
 | [Find where a switch or variable is used](user-guide/find-where-used.md) | Ask "where is switch 10 used?" and read the answer |
+| [Preview giving a switch or variable a new number](user-guide/preview-new-numbers.md) | See what would change if switch 10 became switch 47, and why a plan is refused |
 
 ## For developers
 

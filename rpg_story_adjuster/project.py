@@ -7,7 +7,9 @@ is written.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from rpg_story_adjuster.model import Problem, Walk
@@ -60,3 +62,38 @@ def walk_project(project: Path) -> Walk:
     files, problems = load_files(folder)
     walk = walk_files(files)
     return Walk(walk.lists, tuple(problems) + walk.problems, walk.slots)
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """What a plan is built on: the walk, the checksum of every file that was read, and the game's own limits.
+    `signatures` lets apply refuse to write when a file changed after it was read."""
+    walk: Walk
+    signatures: dict = field(default_factory=dict)       # file name -> sha256 of its bytes
+    limits: dict = field(default_factory=dict)           # "switch" / "variable" -> the highest valid number
+
+
+def read_snapshot(project: Path) -> Snapshot:
+    """Read the project once and keep the evidence a plan needs. Reads only."""
+    folder = data_folder(project)
+    files, problems = load_files(folder)
+    walk = walk_files(files)
+    walk = Walk(walk.lists, tuple(problems) + walk.problems, walk.slots)
+    signatures = {name: hashlib.sha256((folder / name).read_bytes()).hexdigest() for name in sorted(files)}
+    return Snapshot(walk, signatures, system_limits(folder))
+
+
+def system_limits(folder: Path) -> dict:
+    """The highest switch and variable number the game has (the engine ignores a write above it). Empty for a
+    System.json that does not say."""
+    try:
+        data = json.loads((Path(folder) / "System.json").read_bytes().decode("utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    limits = {}
+    if isinstance(data, dict):
+        for key, kind in (("switches", "switch"), ("variables", "variable")):
+            names = data.get(key)
+            if isinstance(names, list) and names:
+                limits[kind] = len(names) - 1            # the list starts with null at position 0
+    return limits

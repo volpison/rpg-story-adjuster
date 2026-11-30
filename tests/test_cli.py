@@ -159,5 +159,46 @@ class ScriptReportTests(unittest.TestCase):
         self.assertNotIn("not read yet", text)
 
 
+class PlanCommandTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.project = write_project(Path(self._tmp.name) / "data")
+
+    def test_a_plan_is_a_preview_that_says_nothing_was_changed(self):
+        before = {p.name: p.read_bytes() for p in self.project.iterdir()}
+        code, out, err = run("plan", str(self.project), "--switch", "24:90")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("Plan: switch 24 -> 90", out)
+        self.assertIn("This is a preview. Nothing in your project was changed.", out)
+        self.assertIn("2 places would change (4 numbers), in 1 file:", out)
+        self.assertEqual(out.count("Control Switches (first and last number of a range of one): switch 24 -> 90"), 2)
+        self.assertEqual({p.name: p.read_bytes() for p in self.project.iterdir()}, before)
+
+    def test_a_conflict_exits_1_and_explains(self):
+        code, out, _ = run("plan", str(self.project), "--variable", "4:5", "--switch", "24:28")
+        self.assertEqual(code, 1)
+        self.assertIn("This plan cannot be applied:", out)
+        self.assertIn("Switch 28 is already used", out)
+        self.assertNotIn("would change (", out)
+
+    def test_batch_pairs(self):
+        code, out, _ = run("plan", str(self.project), "--switch", "24:90", "--variable", "4:91")
+        self.assertEqual(code, 0)
+        self.assertIn("Plan: switch 24 -> 90, variable 4 -> 91", out)
+
+    def test_bad_arguments_exit_2_with_a_sentence(self):
+        for argv, text in ((("--switch", "24-90"), "OLD:NEW"), (("--switch", "x:1"), "OLD:NEW"), ((), "at least one")):
+            with self.subTest(argv=argv):
+                code, out, err = run("plan", str(self.project), *argv)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn(text, err)
+
+    def test_not_a_project(self):
+        code, _, err = run("plan", str(self.project.parent / "nowhere"), "--switch", "1:2")
+        self.assertEqual(code, 2)
+        self.assertIn("does not look like an RPG Maker MZ project", err)
+
+
 if __name__ == "__main__":
     unittest.main()

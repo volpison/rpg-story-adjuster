@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from rpg_story_adjuster.project import (ProjectError, data_folder, event_file_names, load_files,  # noqa: E402
-                                         walk_project)
+                                         read_snapshot, walk_project)
 from tests.fixtures import project_data, write_project  # noqa: E402
 
 
@@ -74,6 +74,28 @@ class ProjectTests(unittest.TestCase):
         before = {p.name: p.read_bytes() for p in folder.iterdir()}
         walk_project(folder)
         self.assertEqual({p.name: p.read_bytes() for p in folder.iterdir()}, before)
+
+
+class SnapshotTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+
+    def test_signatures_are_checksums_of_the_bytes_that_were_read(self):
+        import hashlib
+        folder = write_project(self.root / "data")
+        snap = read_snapshot(folder)
+        self.assertEqual(sorted(snap.signatures), ["CommonEvents.json", "Map001.json", "Troops.json"])
+        self.assertEqual(snap.signatures["Map001.json"], hashlib.sha256((folder / "Map001.json").read_bytes()).hexdigest())
+
+    def test_limits_come_from_system_json_and_are_empty_when_it_does_not_say(self):
+        folder = write_project(self.root / "data")
+        self.assertEqual(read_snapshot(folder).limits, {})
+        (folder / "System.json").write_bytes(b'{"switches":[null,"a","b"],"variables":[null,"x","y","z"]}')
+        self.assertEqual(read_snapshot(folder).limits, {"switch": 2, "variable": 3})
+        (folder / "System.json").write_bytes(b"not json")
+        self.assertEqual(read_snapshot(folder).limits, {})
 
 
 if __name__ == "__main__":
