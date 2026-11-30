@@ -245,17 +245,27 @@ class CoverageTests(unittest.TestCase):
 
     def test_coverage_of(self):
         self.assertEqual([table.coverage_of(c) for c in (122, 205, 356, 230, 0, 412, 9999, 1)],
-                         ["table", "gap", "gap", "no_id", "no_id", "no_id", "unknown", "unknown"])
+                         ["table", "no_id", "gap", "no_id", "no_id", "no_id", "unknown", "unknown"])
 
     def test_the_engine_handlers_are_all_accounted_for(self):
         """Of the 113 command handlers in the engine's Game_Interpreter: 26 touch a switch or variable (all in
-        the table), 79 touch nothing (NO_ID), 3 are gaps (205, 356, 357), and 5 are registered for text, script
-        or input (101, 102, 103, 104, 355). 26 + 79 + 3 + 5 = 113. The codes 401, 405 and 655 have no handler
-        of their own (the engine reads them as part of 101, 105 and 355)."""
+        the table), 78 touch nothing (NO_ID), 205 runs a movement route (its steps are in ROUTE_STEPS), 2 are
+        gaps (356, 357), and 5 are registered for text, script or input (101, 102, 103, 104, 355).
+        26 + 78 + 1 + 2 + 5 = 112 + 1 for 205 counted in NO_ID = 113. The codes 401, 405 and 655 have no handler
+        of their own (the engine reads them as part of 101, 105 and 355), nor has 505."""
         touching = set(table.codes()) - {101, 102, 103, 104, 355, 401, 405, 655}
         self.assertEqual(len(touching), 26)
-        no_id_with_handler = table.NO_ID - {0, 404, 408, 412, 604, 605}
-        self.assertEqual(len(no_id_with_handler), 79)
+        no_id_with_handler = table.NO_ID - {0, 404, 408, 412, 604, 605, 505}
+        self.assertEqual(len(no_id_with_handler), 80)          # 79 that touch nothing, and 205 (the route)
+        self.assertIn(205, no_id_with_handler)
+
+    def test_route_steps_that_hold_an_id_or_a_script(self):
+        """Game_Character.processMoveCommand: Switch ON (27) and Switch OFF (28) call $gameSwitches.setValue
+        with params[0]; Script (45) evals params[0]. No other step of 0 to 45 reads params as an ID."""
+        self.assertEqual(sorted(table.ROUTE_STEPS), [27, 28, 45])
+        self.assertEqual(table.route_step(27)[1], Role("switch", 0, use="set"))
+        self.assertEqual(table.route_step(45)[1].kind, "script")
+        self.assertIsNone(table.route_step(29))
 
 
 if __name__ == "__main__":

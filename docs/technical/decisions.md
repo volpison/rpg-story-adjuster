@@ -161,3 +161,15 @@ Decisions:
 
 Checked: on the real project the valid switch conditions (page conditions of ten maps and the troop and common event files) are 10 in an independent count and 10 in the scan (switches 19, 25, 26, 27). The real project has no variable page conditions, no enemy switch actions and no common event with a trigger switch, so those paths are covered by the unit tests, whose fixtures follow the engine code above.
 
+## 2026-11-30: movement routes in the scanner (end of phase 1 reading)
+
+What: the scanner reads the steps of every movement route the walker found: the route inside each Set Movement Route command (205) and each event page's own `moveRoute`. `ROUTE_STEPS` in the table names the three steps that hold something: Switch ON (27) and Switch OFF (28) with a switch ID in `parameters[0]`, and Script (45) with text in `parameters[0]`. These come from `Game_Character.processMoveCommand` in `rmmz_objects.js`; the other steps of 0 to 45 read no ID.
+
+Decisions:
+* *A separate code space.* A step code of 27 is not command 27. The route table is its own small table, and a step whose code is outside 0 to 45 is counted as an unknown step in the coverage, like an unknown command code.
+* *205 and 505 leave the gaps.* 205 holds no ID itself; its route is read through the walker. 505 is the editor's copy of the steps, which the engine ignores, so reading it would count every step twice. Both are now `NO_ID`. The gaps are down to the two plugin command codes (356, 357).
+* *Route hits are ordinary hits.* A `Hit` has `step=True` and its `path` ends at the switch number, so phase 2 can patch it like any command slot. The report says "step N".
+* *Route scripts go through the same string reader,* one step at a time (a route step is not split over lines).
+
+Checked: on the real project there are 193 routes (one end step each: 193 steps of code 0, counted independently), all step codes are within 0 to 45 and the project has no Switch ON, Switch OFF or Script step, so the scan finds nothing new there and says so. The step paths are covered by unit tests only, from the engine code above.
+

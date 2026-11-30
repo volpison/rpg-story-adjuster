@@ -35,7 +35,7 @@ class ReportTests(unittest.TestCase):
     def test_nothing_found_says_where_it_looked(self):
         lines = render(scan(walk_files(project_data()), SWITCH, 999))
         self.assertEqual(lines[0], "Switch 999 was not found in any place that was searched.")
-        self.assertTrue(any(line.startswith("Looked at 16 commands in 5 command lists.") for line in lines))
+        self.assertTrue(any(line.startswith("Looked at 16 commands in 5 command lists and 4 movement routes.") for line in lines))
 
     def test_a_range_is_listed_apart_with_the_reason(self):
         data = project_data()
@@ -47,8 +47,7 @@ class ReportTests(unittest.TestCase):
 
     def test_the_report_always_says_what_was_not_searched(self):
         text = "\n".join(render(scan(walk_files(project_data()), SWITCH, 24)))
-        self.assertIn("Not searched, because they can hold an ID and are not read yet: 1 x Set Movement Route; "
-                      "the own movement of 3 event pages.", text)
+        self.assertNotIn("Set Movement Route", text)                   # routes are read now
         self.assertIn("Not searched in this version: scripts that reach", text)
         self.assertNotIn("Movement Route (continued)", text)           # 505 only repeats the 205
 
@@ -148,6 +147,16 @@ class ScriptReportTests(unittest.TestCase):
         self.assertIn("common event trigger (parallel)", text)
         self.assertIn("action condition (switch)", text)
         self.assertNotIn("page conditions, enemy action", text)
+
+
+    def test_route_hits_say_step_not_command(self):
+        from tests.test_scan import RouteTests, walk_of
+        from tests.fixtures import command, route_step
+        route = RouteTests().route(route_step(27, [11]), route_step(45, ["$gameSwitches.setValue(11, true)"]))
+        text = "\n".join(render(scan(walk_of(command(205, [-1, route])), SWITCH, 11)))
+        self.assertIn("step 1 · Switch ON (movement route step): sets it", text)
+        self.assertIn("step 2 · Script (movement route step): sets it", text)
+        self.assertNotIn("not read yet", text)
 
 
 if __name__ == "__main__":

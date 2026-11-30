@@ -43,11 +43,12 @@ Modules appear with their phase. Present:
 * `project.py`: the boundary for reading a data folder (finds the event files, parses them, reports files it cannot read). Reads only.
 
 * `strings.py`: switch and variable references inside script text (`$gameSwitches.value(10)`) and message text (`\V[10]`), with comment/string context. Pure.
+* `commands/table.py` also holds the movement route steps (`ROUTE_STEPS`: Switch ON, Switch OFF, Script); route step codes are a separate number space from command codes.
 * `scan.py`: where is switch or variable N used. Reads each command's slots through the table's roles; reports hits, ranges that contain the ID, and coverage (what was not looked at). Pure.
 * `report.py`: a scan result as lines of text. Pure.
 * `cli.py` and `__main__.py`: the command line (`python -m rpg_story_adjuster scan PROJECT --switch N`). Thin; read-only.
 
-Planned: `scan` (routes) (where is switch or variable N used), `plan` and `apply` (reassign, with backup, signature check, rollback and rescan), `printer` and `parser` (readable form), `cli`.
+Planned: `plan` and `apply` (reassign, with backup, signature check, rollback and rescan), `printer` and `parser` (readable form), `cli`.
 
 ### Changing a number in a file
 

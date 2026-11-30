@@ -228,8 +228,6 @@ _register(655, "Script (continued)", _fixed(Role("script", 0)))
 # Commands that can hold a switch or variable but are NOT handled yet. Each one is a known gap, not an
 # oversight: the scanner must say so for these codes instead of reporting "no hits".
 KNOWN_GAPS = {
-    205: "Set Movement Route: the route's own commands include Switch ON (27) and Switch OFF (28) with a switch ID",
-    505: "Movement Route (continued): same as 205, one route command per entry; also Script (45)",
     356: "Plugin Command (MV style): the arguments are one free text string",
     357: "Plugin Command: arguments are only known from the plugin's own declaration",
 }
@@ -247,7 +245,24 @@ NO_ID = frozenset({
     244, 245, 246, 249, 250, 251, 261, 281, 282, 283, 284, 302, 303, 319, 320, 321, 322, 323, 324, 325, 333,
     334, 335, 336, 337, 339, 340, 351, 352, 353, 354, 402, 403, 411, 413, 601, 602, 603,
     404, 408, 412, 604, 605,
+    # Set Movement Route holds no ID itself: the walker reads its route (parameters[1].list) as a route list,
+    # whose steps are in ROUTE_STEPS. 505 only repeats those steps for the editor; the engine ignores it.
+    205, 505,
 })
+
+# Movement route steps (the engine's Game_Character.ROUTE_* codes 0 to 45). Only three can hold an ID or a
+# script: Switch ON, Switch OFF (a switch ID) and Script. Every other step holds no ID.
+ROUTE_STEPS = {
+    27: ("Switch ON", Role("switch", 0, use="set")),
+    28: ("Switch OFF", Role("switch", 0, use="set")),
+    45: ("Script", Role("script", 0)),
+}
+ROUTE_STEP_CODES = frozenset(range(0, 46))
+
+
+def route_step(code: int):
+    """(name, role) of a movement route step that holds an ID or a script, else None."""
+    return ROUTE_STEPS.get(code)
 
 
 def coverage_of(code: int) -> str:

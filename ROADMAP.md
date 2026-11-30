@@ -19,7 +19,7 @@ A command-line tool (Python, no dependencies in the core) for the event logic of
 
 ## Now
 
-Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write. Next: **Phase 1**.
+Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write; **Phase 1**, the read-only scanner (command slots, scripts, message codes, conditions and triggers, movement routes). Next: **Phase 2**, changing IDs.
 
 ## The road, in one picture
 
@@ -29,7 +29,7 @@ The picture is drawn from this file: the summary lines below and the checkboxes 
 
 ```
  Phase 0  foundations ............ table, byte-exact patching          done
- Phase 1  read ................... records, walker, scanner, "where is ID n?"
+ Phase 1  read ................... records, walker, scanner, "where is ID n?"   done
  Phase 2  reassign ............... plan, apply, undo, rescan proof (numbers only)
  Phase 3  structure .............. page lists, blocks (lift and lower), the corpus gates
  Phase 4  read the story ......... the readable text, one way
@@ -74,13 +74,13 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 - [x] **Records** (`code`, `indent`, `parameters`, location as a JSON path) and a **walker** over every command list of a project: map event pages, common events, troop pages, and the lists nested in move routes. Malformed entries are reported, never crash the walk
 - [x] **Scanner** over the command slots the table names: Control Switches and Variables (a variable as operand included), Conditional Branch (switch, variable compared with a variable), and every other command the table lists (Input Number, Select Item, Change Gold / Items / Weapons / Armors, Transfer Player and Set Event Location by variable, pictures, Get Location Info, actor and enemy commands …). The table decides, not guesswork; each slot says whether the command sets, reads or tests the ID
 - [x] A Control Switches or Variables **range** that contains the ID is reported as a range, apart from the hits
-- [x] **Honest coverage:** commands that can hold an ID but are not read yet (movement routes, plugin commands) and codes the project does not know are listed in every report, so "no hits" never means "not looked at"
+- [x] **Honest coverage:** commands that can hold an ID but are not read yet (plugin commands) and codes the project does not know are listed in every report, so "no hits" never means "not looked at"
 - [x] Report (file, event, page, command, what it does with the ID) and `scan` on the command line
 - [x] **Script literals** (`$gameSwitches.value(10)`, `.setValue(10, …)`, `._data[10]`, variable equivalents) wherever a script can sit: script commands, branch scripts, the Control Variables script operand
 - [x] An expression (`$gameSwitches.value(10+1)`) is not a hit for 10: it is reported as dynamic
 - [x] **Text codes** `\V[n]` in message text (variables only: core MZ has no text code for switches)
 - [x] **Page conditions** (maps, troops), enemy action switch conditions and common event trigger switches (only the ones the engine reads: a condition switched off is ignored)
-- [ ] **Movement routes** read, so that 205/505 and the pages' own movement leave the list of gaps (Switch ON/OFF steps and scripts inside routes)
+- [x] **Movement routes** read, so that 205/505 and the pages' own movement leave the list of gaps (Switch ON/OFF steps and scripts inside routes)
 
 **Exit criteria:** on a real project (a copy) the report is reviewable, has no crashes, every case has a passing test, and every command code in the project is either in the table, a listed gap, or known to hold no ID.
 

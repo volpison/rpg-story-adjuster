@@ -46,10 +46,10 @@ REAL = [
 ]
 
 # Codes seen in the real maps that hold no switch, variable or script (so they need no table entry).
-HOLD_NO_ID = {0, 108, 117, 118, 119, 123, 138, 211, 212, 213, 214, 221, 222, 223, 230, 235, 242, 243, 244,
+HOLD_NO_ID = {0, 108, 205, 505, 117, 118, 119, 123, 138, 211, 212, 213, 214, 221, 222, 223, 230, 235, 242, 243, 244,
               246, 250, 283, 352, 402, 404, 408, 411, 412, 601, 602, 604}
-# Seen in the real maps and not yet read: move routes (see KNOWN_GAPS).
-SEEN_GAPS = {205, 505}
+# Seen in the real maps and not yet read (none: move routes are read as route lists).
+SEEN_GAPS = set()
 
 
 class RealCommandTests(unittest.TestCase):

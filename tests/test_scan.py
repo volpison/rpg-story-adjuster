@@ -139,7 +139,7 @@ class CoverageTests(unittest.TestCase):
         r = scan(walk_files(project_data()), VARIABLE, 1)
         c = r.coverage
         self.assertEqual((c.lists, c.commands), (5, 16))
-        self.assertEqual(c.gaps, {205: 1, 505: 2})          # the route command and its two editor lines
+        self.assertEqual(c.gaps, {})                        # the route command is read through its route
         self.assertEqual(c.route_lists, 4)                  # one inside the 205, three of pages' own movement
         self.assertEqual(c.autonomous_routes, 3)
         self.assertEqual(c.unknown, {})
@@ -154,10 +154,11 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(c.unknown, {777: 1, 9999: 2})
 
     def test_movement_route_steps_are_not_read_as_event_commands(self):
-        # a route step whose code is the same number as a table command must not be scanned as one
+        # a route step whose code is the same number as a table command (121) must not be scanned as one
         route = {"list": [route_step(121, [24, 24, 0]), {"code": 0}], "repeat": False, "skippable": False, "wait": True}
         r = scan(walk_of(command(205, [-1, route])), SWITCH, 24)
         self.assertEqual(r.hits, ())
+        self.assertEqual(r.coverage.unknown_steps, {121: 1})   # and it is not a route step either
 
     def test_problems_of_the_walk_are_carried_into_the_result(self):
         w = walk_files({"Map001.json": {"events": [None, {"id": 1, "pages": [{"list": [5]}]}]}})
@@ -249,4 +250,48 @@ class ConditionTests(unittest.TestCase):
 
     def test_nothing_found_is_empty(self):
         self.assertEqual(scan(self.walk(), SWITCH, 99).conditions, ())
+
+
+class RouteTests(unittest.TestCase):
+    def route(self, *steps):
+        return {"list": list(steps) + [{"code": 0, "indent": None}], "repeat": False, "skippable": False,
+                "wait": True}
+
+    def test_switch_on_and_off_steps_inside_a_set_movement_route(self):
+        w = walk_of(command(205, [-1, self.route(route_step(1), route_step(27, [11]), route_step(28, [12]))]))
+        r = scan(w, SWITCH, 11)
+        self.assertEqual([(h.code, h.use, h.slots, h.step, h.index) for h in r.hits], [(27, "set", (0,), True, 1)])
+        self.assertEqual([h.code for h in scan(w, SWITCH, 12).hits], [28])
+        self.assertEqual(scan(w, VARIABLE, 11).hits, ())
+
+    def test_the_hit_path_points_at_the_number_inside_the_command(self):
+        w = walk_of(command(205, [-1, self.route(route_step(27, [11]))]))
+        self.assertEqual(scan(w, SWITCH, 11).hits[0].path,
+                         ("events", 1, "pages", 0, "list", 0, "parameters", 1, "list", 0))
+
+    def test_a_pages_own_movement_is_read(self):
+        page = {"conditions": {}, "list": [command(0, [])],
+                "moveRoute": self.route(route_step(27, [11]), route_step(45, ["$gameVariables.value(3)"]))}
+        w = walk_files({"Map001.json": {"events": [None, {"id": 1, "name": "E", "pages": [page]}]}})
+        self.assertEqual(len(scan(w, SWITCH, 11).hits), 1)
+        r = scan(w, VARIABLE, 3)
+        self.assertEqual([(t.code, t.step, t.number) for t in r.scripts], [(45, True, 3)])
+
+    def test_the_505_lines_are_not_counted_again(self):
+        route = self.route(route_step(27, [11]))
+        w = walk_of(command(205, [-1, route]), command(505, [route_step(27, [11])]))
+        self.assertEqual(len(scan(w, SWITCH, 11).hits), 1)
+
+    def test_other_steps_hold_no_id_and_a_step_without_parameters_is_fine(self):
+        w = walk_of(command(205, [-1, self.route(route_step(29, [11]), route_step(30, [11]), route_step(27))]))
+        r = scan(w, SWITCH, 11)
+        self.assertEqual((r.hits, r.coverage.unknown_steps), ((), {}))
+
+    def test_a_route_script_with_a_computed_number_is_dynamic(self):
+        w = walk_of(command(205, [-1, self.route(route_step(45, ["$gameSwitches.value(n)"]))]))
+        self.assertEqual(len(scan(w, SWITCH, 3).dynamic), 1)
+
+    def test_unknown_step_codes_are_counted(self):
+        w = walk_of(command(205, [-1, self.route(route_step(99, [1]), route_step(99, [1]))]))
+        self.assertEqual(scan(w, SWITCH, 1).coverage.unknown_steps, {99: 2})
 
