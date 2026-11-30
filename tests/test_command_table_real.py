@@ -1,4 +1,4 @@
-"""The command table against commands copied from a real MZ project (ten maps of a real game).
+"""The command table against commands copied from a real MZ project (ten maps, the common events and the troops of a real game).
 
 Only the parameters of commands that carry IDs are kept here: no dialogue text, no map data. Each case is a
 command exactly as MZ's editor saved it, so a layout invented from the code cannot pass by agreeing with itself.
@@ -31,14 +31,23 @@ REAL = [
     (128, [21, 0, 0, 1, False], []),
     (201, [0, 6, 44, 40, 0, 0], []),                                     # direct transfer: map 6, x 44, y 40
     (231, [1, "LightGradient", 0, 0, 0, 0, 100, 100, 255, 0], []),       # picture at constant 0, 0
+    (111, [11, "ok", 0], []),                                            # button test: a name, not an ID
+    (122, [2, 2, 0, 2, 17, 23], [("variable_range", 0, 1)]),             # random between 17 and 23: no ID
+    (126, [30, 1, 0, 5], []),                                            # item 30 -5: constant
+    (232, [2, 0, 0, 0, 96, 0, 100, 100, 255, 0, 30, True, 1], []),       # picture moved to constant 96, 0
+    (311, [0, 2, 1, 1, 2, True], [("variable", 4)]),                     # actor 2 HP -= variable 2: a variable operand
+    (312, [0, 0, 0, 0, 2], []),
+    (313, [0, 2, 0, 37], []),
+    (314, [0, 0], []),
+    (318, [0, 1, 0, 8], []),
     (301, [0, 10, True, False], []),                                     # troop 10 by direct designation
     (355, ["var mapid = $gameMap._mapId;"], [("script", 0)]),
     (655, ["var eventid = 8;"], [("script", 0)]),
 ]
 
 # Codes seen in the real maps that hold no switch, variable or script (so they need no table entry).
-HOLD_NO_ID = {0, 108, 117, 123, 138, 211, 212, 213, 214, 223, 230, 235, 242, 246, 250, 283, 352,
-              411, 412, 601, 602, 604}
+HOLD_NO_ID = {0, 108, 117, 118, 119, 123, 138, 211, 212, 213, 214, 221, 222, 223, 230, 235, 242, 243, 244,
+              246, 250, 283, 352, 402, 404, 408, 411, 412, 601, 602, 604}
 # Seen in the real maps and not yet read: move routes (see KNOWN_GAPS).
 SEEN_GAPS = {205, 505}
 

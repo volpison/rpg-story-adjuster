@@ -67,7 +67,7 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 
 **Goal:** the model, the walker and the scanner. Useful on its own ("where is switch 10 used?") and the base of reassign.
 
-- [ ] **Records** (`code`, `indent`, `parameters`, location as a JSON path) and a **walker** over every command list of a project: map event pages, common events, troop pages, and the lists nested in move routes. Malformed entries are reported, never crash the walk
+- [x] **Records** (`code`, `indent`, `parameters`, location as a JSON path) and a **walker** over every command list of a project: map event pages, common events, troop pages, and the lists nested in move routes. Malformed entries are reported, never crash the walk
 - [ ] **Scanner** using the table's roles. Finds literal usages in: Control Switches and Variables (a variable as operand included), Conditional Branch (switch, variable compared with a variable, script), every other command the table lists, page conditions (maps, troops, common events), enemy action conditions, common event auto-run switches, script literals (`$gameSwitches.value(10)`, `.setValue(10, …)`, variable equivalents) wherever a script can sit, and text codes `\V[n]`
 - [ ] An expression (`$gameSwitches.value(10+1)`) is not a hit for 10: it is reported as dynamic. A Control Switches or Variables **range** that contains the ID is reported as a range
 - [ ] **Honest coverage:** a command in `KNOWN_GAPS` (movement routes, plugin commands) that occurs in the project is listed as "not covered here", so "no hits" never means "not looked at". Moving 205/505 out of the gaps is part of this phase
