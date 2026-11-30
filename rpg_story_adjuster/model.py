@@ -41,6 +41,18 @@ class CommandList:
 
 
 @dataclass(frozen=True)
+class Slot:
+    """A switch or variable ID that sits outside any command list: an event page's conditions, a troop page's
+    switch, a common event's trigger switch, an enemy action's switch. `path` points at the number itself."""
+    file: str
+    path: Path
+    label: str                          # the page, common event or enemy, for people
+    kind: str                           # "switch" or "variable"
+    number: int
+    what: str                           # "page condition (switch 1)", "common event trigger (parallel)", ...
+
+
+@dataclass(frozen=True)
 class Problem:
     """Something in a file the walker could not read. Reported, never hidden, never a crash."""
     file: str
@@ -57,6 +69,7 @@ class Walk:
     """The result of walking some files: every list that could be read, and every problem."""
     lists: tuple = ()
     problems: tuple = ()
+    slots: tuple = ()                   # Slot: IDs outside command lists, only those the engine actually uses
 
     def records(self):
         for command_list in self.lists:

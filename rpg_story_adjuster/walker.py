@@ -4,6 +4,7 @@ The walker knows where MZ keeps event commands:
   Map###.json         events[].pages[].list   and   events[].pages[].moveRoute.list
   CommonEvents.json   [].list
   Troops.json         [].pages[].list
+  Enemies.json        [].actions[]  (only the slots outside command lists: an action's switch condition)
   and, inside any command list, the route of every Set Movement Route command (205): parameters[1].list.
 
 It reports what it cannot read as a `Problem` and goes on; one broken entry never hides the rest. It reads
@@ -18,7 +19,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from rpg_story_adjuster.model import (COMMANDS, ROUTE, CommandList, Path, Problem, Record, Walk)
+from rpg_story_adjuster.model import (COMMANDS, ROUTE, CommandList, Path, Problem, Record, Slot, Walk)
 
 MOVE_ROUTE_CODE = 205
 _MAP_FILE = re.compile(r"^Map\d+\.json$")
@@ -36,6 +37,8 @@ def walk_file(name: str, data: Any) -> Walk:
         return _walk_common_events(name, data)
     if name == "Troops.json":
         return _walk_troops(name, data)
+    if name == "Enemies.json":
+        return _walk_enemies(name, data)
     return Walk()
 
 
@@ -43,28 +46,41 @@ def walk_files(files: dict) -> Walk:
     """The lists of several files ({name: parsed JSON}), in file-name order, so the result is stable."""
     lists: list = []
     problems: list = []
+    slots: list = []
     for name in sorted(files):
         w = walk_file(name, files[name])
         lists.extend(w.lists)
         problems.extend(w.problems)
-    return Walk(tuple(lists), tuple(problems))
+        slots.extend(w.slots)
+    return Walk(tuple(lists), tuple(problems), tuple(slots))
 
 
 # --------------------------------------------------------------------------------------------
 # One walker per file kind
 # --------------------------------------------------------------------------------------------
 
+_EVENT_CONDITIONS = (
+    ("switch1Valid", "switch1Id", "switch", "page condition (switch 1)"),
+    ("switch2Valid", "switch2Id", "switch", "page condition (switch 2)"),
+    ("variableValid", "variableId", "variable", "page condition (variable is at least a value)"),
+)
+_TROOP_CONDITIONS = (("switchValid", "switchId", "switch", "page condition (switch)"),)
+_TRIGGERS = {1: "autorun", 2: "parallel"}      # common event triggers that read a switch (0 = none)
+_ACTION_SWITCH = 6                              # Enemy action condition type "Switch"
+
+
 class _Collector:
     def __init__(self, file: str):
         self.file = file
         self.lists: list = []
         self.problems: list = []
+        self.slots: list = []
 
     def problem(self, path: Path, message: str) -> None:
         self.problems.append(Problem(self.file, path, message))
 
     def result(self) -> Walk:
-        return Walk(tuple(self.lists), tuple(self.problems))
+        return Walk(tuple(self.lists), tuple(self.problems), tuple(self.slots))
 
     def add_list(self, path: Path, kind: str, label: str, items: Any) -> None:
         """Read one list. A list that is not a list is a problem; an entry that is not a command is skipped
@@ -125,6 +141,25 @@ class _Collector:
             return None
         return p[1]["list"]
 
+    def add_slot(self, path: Path, label: str, kind: str, value: Any, what: str) -> None:
+        """Record an ID that sits outside a command list. Anything but a whole number is a problem."""
+        if type(value) is not int:
+            self.problem(path, f"is not a whole number ({what}), so it was skipped")
+            return
+        self.slots.append(Slot(self.file, path, label, kind, value, what))
+
+    def _conditions(self, path: Path, label: str, conditions: Any, fields: tuple) -> None:
+        """`fields` are (valid flag, ID field, kind, what). An ID counts only when its flag is switched on:
+        the engine ignores the leftover ID of a condition that is off."""
+        if conditions is None:
+            return                                           # a page without conditions has none
+        if not isinstance(conditions, dict):
+            self.problem(path, "has conditions that are not an object, so they were not read")
+            return
+        for flag, field_name, kind, what in fields:
+            if conditions.get(flag) is True and field_name in conditions:
+                self.add_slot(path + (field_name,), label, kind, conditions[field_name], what)
+
     def _event_pages(self, path: Path, label: str, pages: Any, with_route: bool) -> None:
         if not isinstance(pages, list):
             self.problem(path, "has pages that are not a list, so they were not read")
@@ -135,6 +170,8 @@ class _Collector:
             if not isinstance(page, dict):
                 self.problem(page_path, "is not a page, so it was skipped")
                 continue
+            fields = _EVENT_CONDITIONS if with_route else _TROOP_CONDITIONS
+            self._conditions(page_path + ("conditions",), page_label, page.get("conditions"), fields)
             if "list" in page:
                 self.add_list(page_path + ("list",), COMMANDS, page_label, page["list"])
             else:
@@ -182,6 +219,9 @@ def _walk_common_events(name: str, data: Any) -> Walk:
         label = f"{name} · common event {entry.get('id', position)}"
         if entry.get("name"):
             label += f" ({entry['name']})"
+        trigger = _TRIGGERS.get(entry.get("trigger"))
+        if trigger and "switchId" in entry:
+            c.add_slot((position, "switchId"), label, "switch", entry["switchId"], f"common event trigger ({trigger})")
         if "list" in entry:
             c.add_list((position, "list"), COMMANDS, label, entry["list"])
         else:
@@ -196,4 +236,21 @@ def _walk_troops(name: str, data: Any) -> Walk:
         if entry.get("name"):
             label += f" ({entry['name']})"
         c._event_pages((position, "pages"), label, entry.get("pages", []), with_route=False)
+    return c.result()
+
+
+def _walk_enemies(name: str, data: Any) -> Walk:
+    c = _Collector(name)
+    for position, entry in _entries(c, data, "enemies"):
+        label = f"{name} · enemy {entry.get('id', position)}"
+        if entry.get("name"):
+            label += f" ({entry['name']})"
+        actions = entry.get("actions", [])
+        if not isinstance(actions, list):
+            c.problem((position, "actions"), "is not a list, so the actions were not read")
+            continue
+        for number, action in enumerate(actions):
+            if isinstance(action, dict) and action.get("conditionType") == _ACTION_SWITCH:
+                c.add_slot((position, "actions", number, "conditionParam1"), f"{label} · action {number + 1}",
+                           "switch", action.get("conditionParam1"), "action condition (switch)")
     return c.result()

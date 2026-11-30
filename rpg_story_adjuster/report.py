@@ -25,8 +25,8 @@ def render(result: ScanResult) -> list:
                 lines.append(h.file)
             lines.append(f"  {_place(h.label, h.file)} · command {h.index + 1} · {h.command}: {_USE[h.use]}")
     else:
-        if result.scripts or result.texts:
-            lines.append(f"{name} is not held in any command slot, but scripts or messages name it (below).")
+        if result.scripts or result.texts or result.conditions:
+            lines.append(f"{name} is not held in any command slot, but other places use it (below).")
         else:
             lines.append(f"{name} was not found in any place that was searched.")
     if result.ranges:
@@ -36,6 +36,12 @@ def render(result: ScanResult) -> list:
                      "(one number cannot be edited to move just this ID, so these are listed apart):")
         for r in sorted(result.ranges, key=lambda r: (r.file, r.path)):
             lines.append(f"  {r.label} · command {r.index + 1} · {r.command}: IDs {r.first} to {r.last}")
+    if result.conditions:
+        lines.append("")
+        lines.append(f"{name} is also a condition or trigger in {len(result.conditions)} "
+                     f"{'place' if len(result.conditions) == 1 else 'places'}:")
+        for c in sorted(result.conditions, key=lambda c: (c.file, c.path)):
+            lines.append(f"  {c.file} · {_place(c.label, c.file)} · {c.what}")
     if result.scripts or result.texts:
         lines.append("")
         lines.append(f"{name} is named in {len(result.scripts)} script "

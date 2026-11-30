@@ -126,7 +126,7 @@ class ScriptReportTests(unittest.TestCase):
         w = walk_of(command(355, ["$gameVariables.setValue(4, 1);"]), command(401, ["\\V[4] gold"]),
                     command(355, ["// $gameVariables.value(4)"]), command(355, ["$gameVariables.value(n)"]))
         text = "\n".join(render(scan(w, VARIABLE, 4)))
-        self.assertIn("Variable 4 is not held in any command slot, but scripts or messages name it", text)
+        self.assertIn("Variable 4 is not held in any command slot, but other places use it", text)
         self.assertIn("named in 2 script places and 1 message text place", text)
         self.assertIn("sets it", text)
         self.assertIn("shows its value", text)
@@ -138,6 +138,16 @@ class ScriptReportTests(unittest.TestCase):
         from tests.fixtures import command
         text = "\n".join(render(scan(walk_of(command(355, ["// $gameVariables.value(n)"])), VARIABLE, 4)))
         self.assertIn("(inside a comment, so it may not run)", text)
+
+
+    def test_conditions_are_listed_in_their_own_section(self):
+        from tests.test_scan import ConditionTests
+        text = "\n".join(render(scan(ConditionTests().walk(), SWITCH, 7)))
+        self.assertIn("Switch 7 is not held in any command slot, but other places use it", text)
+        self.assertIn("Switch 7 is also a condition or trigger in 4 places:", text)
+        self.assertIn("common event trigger (parallel)", text)
+        self.assertIn("action condition (switch)", text)
+        self.assertNotIn("page conditions, enemy action", text)
 
 
 if __name__ == "__main__":

@@ -39,7 +39,7 @@ Modules appear with their phase. Present:
 * `jsonio.py`: the boundary. Reads a file's bytes and writes them back through a temporary file in the same folder, so a crash or a locked file never leaves half a file.
 
 * `model.py`: `Record` (a command as the file has it), `CommandList`, `Problem`, `Walk`. Frozen data; a place is a JSON path, the same one the patcher uses.
-* `walker.py`: every command list in already-parsed JSON (map event pages and their autonomous movement routes, common events, troop pages, and the route inside each Set Movement Route command). Pure. A broken entry becomes a `Problem` and is skipped; the rest is still read.
+* `walker.py`: every command list in already-parsed JSON (map event pages and their autonomous movement routes, common events, troop pages, and the route inside each Set Movement Route command) and the IDs outside command lists (`Slot`: page conditions, troop page switches, common event trigger switches, enemy action switches). Pure. A broken entry becomes a `Problem` and is skipped; the rest is still read.
 * `project.py`: the boundary for reading a data folder (finds the event files, parses them, reports files it cannot read). Reads only.
 
 * `strings.py`: switch and variable references inside script text (`$gameSwitches.value(10)`) and message text (`\V[10]`), with comment/string context. Pure.
@@ -47,7 +47,7 @@ Modules appear with their phase. Present:
 * `report.py`: a scan result as lines of text. Pure.
 * `cli.py` and `__main__.py`: the command line (`python -m rpg_story_adjuster scan PROJECT --switch N`). Thin; read-only.
 
-Planned: `scan` (page conditions, routes) (where is switch or variable N used), `plan` and `apply` (reassign, with backup, signature check, rollback and rescan), `printer` and `parser` (readable form), `cli`.
+Planned: `scan` (routes) (where is switch or variable N used), `plan` and `apply` (reassign, with backup, signature check, rollback and rescan), `printer` and `parser` (readable form), `cli`.
 
 ### Changing a number in a file
 

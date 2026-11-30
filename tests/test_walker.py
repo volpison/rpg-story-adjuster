@@ -195,5 +195,67 @@ class MalformedTests(unittest.TestCase):
         self.assertEqual(data, before)
 
 
+
+
+class SlotTests(unittest.TestCase):
+    """IDs outside command lists: page conditions, troop switches, common event triggers, enemy actions."""
+
+    def conditions(self, **fields):
+        base = {"actorId": 1, "actorValid": False, "itemId": 1, "itemValid": False, "selfSwitchCh": "A",
+                "selfSwitchValid": False, "switch1Id": 1, "switch1Valid": False, "switch2Id": 1,
+                "switch2Valid": False, "variableId": 1, "variableValid": False, "variableValue": 0}
+        base.update(fields)
+        return base
+
+    def map_with(self, conditions):
+        page = {"conditions": conditions, "list": []}
+        return {"Map001.json": {"events": [None, {"id": 1, "name": "E", "pages": [page]}]}}
+
+    def test_only_conditions_that_are_switched_on_are_slots(self):
+        w = walk_files(self.map_with(self.conditions(switch1Valid=True, switch1Id=7, variableValid=True,
+                                                     variableId=3, variableValue=2)))
+        self.assertEqual([(s.kind, s.number, s.what, s.path[-1]) for s in w.slots],
+                         [("switch", 7, "page condition (switch 1)", "switch1Id"),
+                          ("variable", 3, "page condition (variable is at least a value)", "variableId")])
+        self.assertEqual(w.slots[0].path, ("events", 1, "pages", 0, "conditions", "switch1Id"))
+
+    def test_a_leftover_id_of_a_condition_that_is_off_is_not_a_slot(self):
+        self.assertEqual(walk_files(self.map_with(self.conditions(switch1Id=7, switch2Id=8))).slots, ())
+
+    def test_the_item_actor_and_self_switch_conditions_are_not_switches(self):
+        w = walk_files(self.map_with(self.conditions(actorValid=True, actorId=5, itemValid=True, itemId=6,
+                                                     selfSwitchValid=True)))
+        self.assertEqual(w.slots, ())
+
+    def test_a_troop_page_switch(self):
+        troops = [None, {"id": 1, "name": "T", "members": [], "pages": [
+            {"conditions": {"switchValid": True, "switchId": 9, "turnValid": True, "turnA": 2}, "list": [],
+             "span": 0}]}]
+        w = walk_files({"Troops.json": troops})
+        self.assertEqual([(s.kind, s.number, s.path) for s in w.slots],
+                         [("switch", 9, (1, "pages", 0, "conditions", "switchId"))])
+
+    def test_a_common_event_trigger_switch_only_for_autorun_and_parallel(self):
+        ces = [None] + [{"id": n + 1, "name": "", "trigger": n, "switchId": 4, "list": []} for n in (0, 1, 2)]
+        w = walk_files({"CommonEvents.json": ces})
+        self.assertEqual([(s.number, s.what, s.path) for s in w.slots],
+                         [(4, "common event trigger (autorun)", (2, "switchId")),
+                          (4, "common event trigger (parallel)", (3, "switchId"))])
+
+    def test_an_enemy_action_switch_only_for_the_switch_condition_type(self):
+        actions = [{"conditionType": t, "conditionParam1": 5, "conditionParam2": 0, "rating": 5, "skillId": 1}
+                   for t in (0, 1, 2, 3, 4, 5, 6)]
+        w = walk_files({"Enemies.json": [None, {"id": 2, "name": "Bat", "actions": actions}]})
+        self.assertEqual([(s.number, s.path) for s in w.slots], [(5, (1, "actions", 6, "conditionParam1"))])
+        self.assertIn("enemy 2 (Bat) · action 7", w.slots[0].label)
+
+    def test_odd_shapes_are_problems_not_crashes(self):
+        w = walk_files({**self.map_with("nope"),
+                        "CommonEvents.json": [None, {"id": 1, "trigger": 1, "switchId": "x", "list": []}],
+                        "Enemies.json": [None, {"id": 1, "actions": "x"}]})
+        self.assertEqual(w.slots, ())
+        self.assertEqual(len(w.problems), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

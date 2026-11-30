@@ -22,8 +22,13 @@ What it reports:
            number (`$gameVariables.value(x)`). They may or may not be this ID; they are listed, never counted
            as hits and never edited.
 
-Not searched yet (the result says so): page conditions, enemy action conditions, common event trigger
-switches, movement routes, plugin commands, and scripts that reach a switch or variable by another name.
+  conditions  switches and variables outside command lists that the engine reads: an event page's conditions
+           (switch 1, switch 2, "variable at least"), a troop page's switch, a common event's trigger switch
+           (autorun and parallel), and an enemy action's switch condition. A condition that is switched off
+           in the editor keeps a leftover ID that the engine ignores; it is not listed.
+
+Not searched yet (the result says so): movement routes, plugin commands, and scripts that reach a switch or
+variable by another name.
 """
 from __future__ import annotations
 
@@ -40,7 +45,6 @@ NOT_SEARCHED = (
     "scripts that reach a switch or variable by another name (for example through a saved copy of $gameSwitches)",
     "plugin command arguments and plugin parameters",
     "message codes in database text (descriptions, system messages)",
-    "page conditions, enemy action conditions and common event trigger switches",
 )
 
 
@@ -91,6 +95,16 @@ class TextHit:
 
 
 @dataclass(frozen=True)
+class SlotHit:
+    """An ID outside the command lists (a condition or trigger) that is the one looked for. `path` points at the
+    number, so it can be edited like a command slot."""
+    file: str
+    path: Path
+    label: str
+    what: str
+
+
+@dataclass(frozen=True)
 class Coverage:
     lists: int = 0                                   # command lists read
     commands: int = 0                                # event commands read
@@ -111,6 +125,7 @@ class ScanResult:
     scripts: tuple = ()
     texts: tuple = ()
     dynamic: tuple = ()
+    conditions: tuple = ()
 
     @property
     def files(self) -> list:
@@ -163,10 +178,12 @@ def scan(walk: Walk, kind: str, id_: int) -> ScanResult:
                 scripts.append(found)
             else:
                 texts.append(found)
+    conditions = tuple(SlotHit(s.file, s.path, s.label, s.what)
+                       for s in walk.slots if s.kind == kind and s.number == id_)
     coverage = Coverage(lists, commands, route_lists, autonomous, walk.problems, dict(sorted(gaps.items())),
                         dict(sorted(unknown.items())))
     return ScanResult(kind, id_, tuple(hits), tuple(ranges), coverage, tuple(scripts), tuple(texts),
-                      tuple(dynamic))
+                      tuple(dynamic), conditions)
 
 
 def _text_hits(command_list, kind: str, id_: int) -> list:

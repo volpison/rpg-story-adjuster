@@ -220,3 +220,33 @@ class ScriptAndTextTests(unittest.TestCase):
         w = walk_of(command(401, ["\\n[2] \\c[6] \\S[9]"]))
         self.assertEqual(scan(w, VARIABLE, 9).texts, ())
         self.assertEqual(scan(w, SWITCH, 9).texts, ())
+
+
+class ConditionTests(unittest.TestCase):
+    def walk(self):
+        page = {"conditions": {"switch1Valid": True, "switch1Id": 7, "switch2Valid": True, "switch2Id": 8,
+                               "variableValid": True, "variableId": 7, "variableValue": 1},
+                "list": [command(0, [])]}
+        troop = {"id": 1, "name": "T", "members": [], "pages": [{"conditions": {"switchValid": True,
+                                                                                "switchId": 7}, "list": []}]}
+        ce = {"id": 1, "name": "C", "trigger": 2, "switchId": 7, "list": []}
+        enemy = {"id": 1, "name": "E", "actions": [{"conditionType": 6, "conditionParam1": 7}]}
+        return walk_files({"Map001.json": {"events": [None, {"id": 1, "name": "X", "pages": [page]}]},
+                           "Troops.json": [None, troop], "CommonEvents.json": [None, ce],
+                           "Enemies.json": [None, enemy]})
+
+    def test_switch_7_is_a_condition_in_four_places_and_variable_7_in_one(self):
+        r = scan(self.walk(), SWITCH, 7)
+        self.assertEqual(sorted(c.file for c in r.conditions),
+                         ["CommonEvents.json", "Enemies.json", "Map001.json", "Troops.json"])
+        self.assertEqual((r.hits, r.ranges), ((), ()))
+        v = scan(self.walk(), VARIABLE, 7)
+        self.assertEqual([c.what for c in v.conditions], ["page condition (variable is at least a value)"])
+
+    def test_the_hit_points_at_the_number(self):
+        r = scan(self.walk(), SWITCH, 8)
+        self.assertEqual([c.path for c in r.conditions], [("events", 1, "pages", 0, "conditions", "switch2Id")])
+
+    def test_nothing_found_is_empty(self):
+        self.assertEqual(scan(self.walk(), SWITCH, 99).conditions, ())
+
