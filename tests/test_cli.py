@@ -1,0 +1,122 @@
+import contextlib
+import io
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from rpg_story_adjuster import cli  # noqa: E402
+from rpg_story_adjuster.report import render  # noqa: E402
+from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan  # noqa: E402
+from rpg_story_adjuster.walker import walk_files  # noqa: E402
+from tests.fixtures import project_data, write_project  # noqa: E402
+
+
+def run(*argv):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = cli.main(list(argv))
+        except SystemExit as e:                    # argparse exits on a usage error
+            code = e.code
+    return code, out.getvalue(), err.getvalue()
+
+
+class ReportTests(unittest.TestCase):
+    def test_a_hit_is_a_sentence_a_person_can_follow(self):
+        lines = render(scan(walk_files(project_data()), VARIABLE, 4))
+        self.assertEqual(lines[0], "Variable 4 is used in 2 places, in 1 file:")
+        self.assertIn("Map001.json", lines)
+        self.assertIn("  event 1 (Innkeeper) · page 1 · command 1 · Conditional Branch: tests it", lines)
+        self.assertIn("  event 1 (Innkeeper) · page 1 · command 2 · Control Variables: sets it", lines)
+
+    def test_nothing_found_says_where_it_looked(self):
+        lines = render(scan(walk_files(project_data()), SWITCH, 999))
+        self.assertEqual(lines[0], "Switch 999 was not found in any place that was searched.")
+        self.assertTrue(any(line.startswith("Looked at 16 commands in 5 command lists.") for line in lines))
+
+    def test_a_range_is_listed_apart_with_the_reason(self):
+        data = project_data()
+        data["Troops.json"][1]["pages"][0]["list"][0]["parameters"] = [1, 9, 0]
+        lines = render(scan(walk_files(data), SWITCH, 5))
+        text = "\n".join(lines)
+        self.assertIn("also inside a range of several IDs in 1 place", text)
+        self.assertIn("Control Switches: IDs 1 to 9", text)
+
+    def test_the_report_always_says_what_was_not_searched(self):
+        text = "\n".join(render(scan(walk_files(project_data()), SWITCH, 24)))
+        self.assertIn("Not searched, because they can hold an ID and are not read yet: 1 x Set Movement Route; "
+                      "the own movement of 3 event pages.", text)
+        self.assertIn("Not searched in this version: script literals", text)
+        self.assertNotIn("Movement Route (continued)", text)           # 505 only repeats the 205
+
+    def test_unknown_codes_and_problems_are_in_the_report(self):
+        data = project_data()
+        # (event 3 shares this page's command list in the fixture, so the code is seen twice)
+        data["Map001.json"]["events"][1]["pages"][1]["list"].insert(0, {"code": 9999, "indent": 0, "parameters": []})
+        data["CommonEvents.json"][1]["list"].append(7)
+        text = "\n".join(render(scan(walk_files(data), SWITCH, 24)))
+        self.assertIn("Commands this version does not know, so they were not looked at: 2 x code 9999.", text)
+        self.assertIn("Could not read: CommonEvents.json at 1/list/2: is not a command, so it was skipped", text)
+
+
+class CommandLineTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.project = write_project(Path(self._tmp.name) / "data")
+
+    def test_scan_a_switch(self):
+        code, out, err = run("scan", str(self.project), "--switch", "24")
+        self.assertEqual((code, err), (0, ""))
+        self.assertTrue(out.startswith("Switch 24 is used in 2 places, in 1 file:"))
+
+    def test_scan_a_variable_through_the_project_folder(self):
+        code, out, _ = run("scan", str(self.project.parent), "--variable", "4")
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("Variable 4 is used in 2 places, in 1 file:"))
+
+    def test_not_a_project_says_what_to_do_and_exits_2(self):
+        code, out, err = run("scan", str(self.project.parent / "nowhere"), "--switch", "1")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("does not look like an RPG Maker MZ project", err)
+
+    def test_numbers_start_at_one(self):
+        code, _, err = run("scan", str(self.project), "--switch", "0")
+        self.assertEqual(code, 2)
+        self.assertIn("starts at 1", err)
+
+    def test_one_of_switch_or_variable_is_required(self):
+        code, _, err = run("scan", str(self.project))
+        self.assertEqual(code, 2)
+        self.assertIn("--switch", err)
+        code, _, _ = run("scan", str(self.project), "--switch", "1", "--variable", "1")
+        self.assertEqual(code, 2)
+
+    def test_no_command_prints_help(self):
+        code, out, _ = run()
+        self.assertEqual(code, 0)
+        self.assertIn("scan", out)
+
+    def test_nothing_in_the_project_is_changed(self):
+        before = {p.name: p.read_bytes() for p in self.project.iterdir()}
+        run("scan", str(self.project), "--switch", "24")
+        self.assertEqual({p.name: p.read_bytes() for p in self.project.iterdir()}, before)
+
+    def test_a_console_that_cannot_show_a_name_does_not_crash(self):
+        data = project_data()
+        data["Map001.json"]["events"][1]["name"] = "ホテル"
+        write_project(self.project, data)
+        raw = io.BytesIO()
+        ascii_out = io.TextIOWrapper(raw, encoding="ascii", errors="strict")
+        with contextlib.redirect_stdout(ascii_out):
+            code = cli.main(["scan", str(self.project), "--switch", "24"])
+            ascii_out.flush()
+        self.assertEqual(code, 0)
+        self.assertIn(b"event 1 (???)", raw.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

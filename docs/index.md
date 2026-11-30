@@ -6,7 +6,8 @@ Every page of the documentation. The docs check fails if a page is missing here.
 
 | Page | What it covers |
 |---|---|
-| [Getting started](user-guide/getting-started.md) | What the tool is for and what to expect (it is not usable yet) |
+| [Getting started](user-guide/getting-started.md) | What the tool is for and what to expect |
+| [Find where a switch or variable is used](user-guide/find-where-used.md) | Ask "where is switch 10 used?" and read the answer |
 
 ## For developers
 

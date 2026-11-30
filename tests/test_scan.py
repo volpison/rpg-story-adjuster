@@ -1,0 +1,170 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from rpg_story_adjuster.model import Problem  # noqa: E402
+from rpg_story_adjuster.scan import SWITCH, VARIABLE, Hit, RangeHit, scan  # noqa: E402
+from rpg_story_adjuster.walker import walk_files  # noqa: E402
+from tests.fixtures import command, project_data, route_step  # noqa: E402
+
+
+def walk_of(*commands, extra=None):
+    """A walk of one map with one event page holding the commands (and a terminating command 0)."""
+    page = {"conditions": {}, "moveRoute": {"list": [{"code": 0, "parameters": []}]},
+            "list": list(commands) + [command(0, [])]}
+    data = {"Map001.json": {"events": [None, {"id": 1, "name": "E", "pages": [page]}]}}
+    data.update(extra or {})
+    return walk_files(data)
+
+
+def summary(result):
+    return [(h.code, h.use, h.slots) for h in result.hits]
+
+
+class SwitchTests(unittest.TestCase):
+    def test_control_switches_of_one_id_is_a_hit_that_sets_it(self):
+        r = scan(walk_of(command(121, [24, 24, 0])), SWITCH, 24)
+        self.assertEqual(summary(r), [(121, "set", (0, 1))])
+        self.assertEqual(r.ranges, ())
+
+    def test_a_range_that_contains_the_id_is_reported_apart(self):
+        r = scan(walk_of(command(121, [20, 30, 1])), SWITCH, 24)
+        self.assertEqual(r.hits, ())
+        self.assertEqual([(x.first, x.last, x.slots) for x in r.ranges], [(20, 30, (0, 1))])
+
+    def test_the_edges_of_a_range_count(self):
+        w = walk_of(command(121, [20, 30, 0]))
+        self.assertEqual(len(scan(w, SWITCH, 20).ranges), 1)
+        self.assertEqual(len(scan(w, SWITCH, 30).ranges), 1)
+        self.assertEqual(len(scan(w, SWITCH, 19).ranges) + len(scan(w, SWITCH, 31).ranges), 0)
+
+    def test_a_branch_tests_a_switch(self):
+        r = scan(walk_of(command(111, [0, 28, 0])), SWITCH, 28)
+        self.assertEqual(summary(r), [(111, "condition", (1,))])
+
+    def test_a_self_switch_branch_and_a_variable_branch_are_not_switches(self):
+        w = walk_of(command(111, [2, "A", 0]), command(111, [1, 28, 0, 5, 0]))
+        self.assertEqual(scan(w, SWITCH, 28).hits, ())
+
+    def test_a_switch_number_is_not_matched_in_the_variable_scan_and_back(self):
+        w = walk_of(command(121, [7, 7, 0]), command(122, [7, 7, 0, 0, 1]))
+        self.assertEqual([h.code for h in scan(w, SWITCH, 7).hits], [121])
+        self.assertEqual([h.code for h in scan(w, VARIABLE, 7).hits], [122])
+
+
+class VariableTests(unittest.TestCase):
+    def test_the_target_the_operand_and_the_branch(self):
+        w = walk_of(
+            command(122, [4, 4, 0, 0, 100]),                 # sets 4 to a constant
+            command(122, [9, 9, 0, 1, 4]),                   # sets 9 from variable 4
+            command(111, [1, 4, 0, 10, 1]),                  # tests 4 against a constant
+            command(111, [1, 9, 1, 4, 0]),                   # tests 9 against variable 4
+        )
+        r = scan(w, VARIABLE, 4)
+        self.assertEqual(summary(r), [(122, "set", (0, 1)), (122, "read", (4,)),
+                                      (111, "condition", (1,)), (111, "condition", (3,))])
+
+    def test_a_constant_that_equals_the_id_is_not_a_hit(self):
+        w = walk_of(command(122, [5, 5, 0, 0, 4]), command(111, [1, 5, 0, 4, 0]), command(125, [0, 0, 4]),
+                    command(126, [3, 0, 0, 4]), command(122, [5, 5, 0, 2, 4, 6]), command(122, [5, 5, 0, 3, 0, 4, 0]))
+        self.assertEqual(scan(w, VARIABLE, 4).hits, ())
+
+    def test_every_command_that_reads_a_variable_through_its_operand(self):
+        w = walk_of(command(125, [0, 1, 4]), command(126, [3, 0, 1, 4]), command(127, [3, 0, 1, 4, False]),
+                    command(311, [0, 1, 0, 1, 4, True]), command(317, [0, 1, 0, 0, 1, 4]),
+                    command(331, [0, 0, 1, 4, False]))
+        self.assertEqual([(h.code, h.slots) for h in scan(w, VARIABLE, 4).hits],
+                         [(125, (2,)), (126, (3,)), (127, (3,)), (311, (4,)), (317, (5,)), (331, (3,))])
+
+    def test_designation_by_variable(self):
+        w = walk_of(command(201, [1, 3, 4, 5, 0, 0]), command(203, [1, 1, 4, 5, 0]), command(301, [1, 4, True, False]),
+                    command(231, [1, "pic", 0, 1, 4, 5, 100, 100, 255, 0]), command(285, [8, 0, 1, 4, 5]))
+        r = scan(w, VARIABLE, 4)
+        self.assertEqual([(h.code, h.slots, h.use) for h in r.hits],
+                         [(201, (2,), "read"), (203, (2,), "read"), (301, (1,), "read"), (231, (4,), "read"),
+                          (285, (3,), "read")])
+
+    def test_commands_that_write_a_variable(self):
+        w = walk_of(command(103, [4, 6]), command(104, [4, 0]), command(285, [4, 0, 0, 1, 1]))
+        self.assertEqual([(h.code, h.use) for h in scan(w, VARIABLE, 4).hits],
+                         [(103, "set"), (104, "set"), (285, "set")])
+
+    def test_a_variable_range_and_one_variable_commands(self):
+        w = walk_of(command(122, [1, 10, 0, 0, 0]))
+        r = scan(w, VARIABLE, 4)
+        self.assertEqual((len(r.hits), len(r.ranges)), (0, 1))
+
+    def test_values_that_are_not_whole_numbers_are_never_a_match(self):
+        w = walk_of(command(121, [True, True, 0]), command(122, [4.0, 4.0, 0, 0, 1]),
+                    command(111, [0, "4", 0]), command(111, [1, True, 0, 1, 0]))
+        self.assertEqual(scan(w, SWITCH, 1).hits + scan(w, VARIABLE, 4).hits + scan(w, VARIABLE, 1).hits, ())
+
+
+class ResultTests(unittest.TestCase):
+    def test_hits_carry_where_they_are(self):
+        r = scan(walk_files(project_data()), SWITCH, 24)
+        first, second = r.hits          # event 1's second page, and event 3 (which shares that page's commands)
+        self.assertIsInstance(first, Hit)
+        self.assertEqual((first.file, first.label, first.index, first.command),
+                         ("Map001.json", "Map001.json · event 1 (Innkeeper) · page 2", 0, "Control Switches"))
+        self.assertEqual(first.path, ("events", 1, "pages", 1, "list", 0))
+        self.assertEqual(second.label, "Map001.json · event 3 · page 1")
+        self.assertEqual(r.files, ["Map001.json"])
+
+    def test_the_other_files_are_searched_too(self):
+        r = scan(walk_files(project_data()), SWITCH, 5)
+        self.assertEqual([(h.file, h.index) for h in r.hits], [("Troops.json", 0)])
+
+    def test_nothing_found_is_an_empty_result_not_an_error(self):
+        r = scan(walk_files(project_data()), SWITCH, 999)
+        self.assertEqual((r.hits, r.ranges), ((), ()))
+
+    def test_arguments_are_checked(self):
+        for kind, id_ in (("item", 1), (SWITCH, 0), (SWITCH, -1), (SWITCH, True), (VARIABLE, "1"), (VARIABLE, 1.0)):
+            with self.subTest(kind=kind, id_=id_):
+                with self.assertRaises(ValueError):
+                    scan(walk_files({}), kind, id_)
+
+    def test_scanning_does_not_change_the_walk(self):
+        w = walk_files(project_data())
+        before = [(l.path, tuple(l.records)) for l in w.lists]
+        scan(w, VARIABLE, 4)
+        self.assertEqual([(l.path, tuple(l.records)) for l in w.lists], before)
+
+
+class CoverageTests(unittest.TestCase):
+    def test_counts_and_gaps(self):
+        r = scan(walk_files(project_data()), VARIABLE, 1)
+        c = r.coverage
+        self.assertEqual((c.lists, c.commands), (5, 16))
+        self.assertEqual(c.gaps, {205: 1, 505: 2})          # the route command and its two editor lines
+        self.assertEqual(c.route_lists, 4)                  # one inside the 205, three of pages' own movement
+        self.assertEqual(c.autonomous_routes, 3)
+        self.assertEqual(c.unknown, {})
+
+    def test_plugin_commands_are_gaps(self):
+        c = scan(walk_of(command(357, ["Plugin", "Cmd", "", {}]), command(356, ["Foo 1"])), SWITCH, 1).coverage
+        self.assertEqual(c.gaps, {356: 1, 357: 1})
+
+    def test_unknown_codes_are_counted_and_known_harmless_ones_are_not(self):
+        w = walk_of(command(230, [60]), command(250, [{}]), command(9999, []), command(9999, []), command(777, []))
+        c = scan(w, SWITCH, 1).coverage
+        self.assertEqual(c.unknown, {777: 1, 9999: 2})
+
+    def test_movement_route_steps_are_not_read_as_event_commands(self):
+        # a route step whose code is the same number as a table command must not be scanned as one
+        route = {"list": [route_step(121, [24, 24, 0]), {"code": 0}], "repeat": False, "skippable": False, "wait": True}
+        r = scan(walk_of(command(205, [-1, route])), SWITCH, 24)
+        self.assertEqual(r.hits, ())
+
+    def test_problems_of_the_walk_are_carried_into_the_result(self):
+        w = walk_files({"Map001.json": {"events": [None, {"id": 1, "pages": [{"list": [5]}]}]}})
+        c = scan(w, SWITCH, 1).coverage
+        self.assertEqual(len(c.problems), 1)
+        self.assertIsInstance(c.problems[0], Problem)
+
+
+if __name__ == "__main__":
+    unittest.main()

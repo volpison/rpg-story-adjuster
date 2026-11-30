@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from typing import Callable, Sequence
 
 KINDS = ("switch", "variable", "switch_range", "variable_range", "script", "text")
+USES = ("set", "read", "condition", "script", "text")
 
 
 @dataclass(frozen=True)
@@ -35,16 +36,24 @@ class Role:
                 contain control codes such as \\V[n].
     index       the position in `parameters`.
     end_index   only for ranges: the position of the last ID.
+    use         what the command does with it: "set" (writes the switch or variable), "read" (reads it as a
+                value or an address), "condition" (tests it in a Conditional Branch); a script or a text
+                slot has the use "script" or "text".
     """
     kind: str
     index: int
     end_index: int | None = None
+    use: str = "read"
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
             raise ValueError(f"unknown role kind {self.kind!r}")
         if (self.end_index is not None) != self.kind.endswith("_range"):
             raise ValueError("end_index is for ranges, and only for ranges")
+        if self.kind in ("script", "text"):
+            object.__setattr__(self, "use", self.kind)
+        elif self.use not in ("set", "read", "condition"):
+            raise ValueError(f"unknown use {self.use!r} for a switch or variable")
 
 
 @dataclass(frozen=True)
@@ -73,9 +82,9 @@ def _is(params: Sequence, i: int, value: int) -> bool:
 # Roles of the parts that are shared by several commands
 # --------------------------------------------------------------------------------------------
 
-def _operand_variable(params: Sequence, type_slot: int, value_slot: int) -> tuple:
+def _operand_variable(params: Sequence, type_slot: int, value_slot: int, use: str = "read") -> tuple:
     """An operand that is "constant" (type 0) or "variable" (type 1): the value slot is a variable ID."""
-    return (Role("variable", value_slot),) if _is(params, type_slot, 1) else ()
+    return (Role("variable", value_slot, use=use),) if _is(params, type_slot, 1) else ()
 
 
 def _actor_variable(params: Sequence) -> tuple:
@@ -88,11 +97,11 @@ def _actor_variable(params: Sequence) -> tuple:
 # --------------------------------------------------------------------------------------------
 
 def _r121(p):  # Control Switches: [start, end, 0 ON | 1 OFF]
-    return (Role("switch_range", 0, 1),)
+    return (Role("switch_range", 0, 1, use="set"),)
 
 
 def _r122(p):  # Control Variables: [start, end, operation, operandType, operand ...]
-    roles = [Role("variable_range", 0, 1)]
+    roles = [Role("variable_range", 0, 1, use="set")]
     if _is(p, 3, 1):              # operand type 1: the operand at [4] is a variable ID
         roles.append(Role("variable", 4))
     elif _is(p, 3, 4):            # operand type 4: the operand at [4] is a script
@@ -103,9 +112,9 @@ def _r122(p):  # Control Variables: [start, end, operation, operandType, operand
 
 def _r111(p):  # Conditional Branch: [type, ...]
     if _is(p, 0, 0):              # [0, switchId, 0 ON | 1 OFF]
-        return (Role("switch", 1),)
+        return (Role("switch", 1, use="condition"),)
     if _is(p, 0, 1):              # [1, variableId, operandType, operand, comparison]
-        return (Role("variable", 1),) + _operand_variable(p, 2, 3)
+        return (Role("variable", 1, use="condition"),) + _operand_variable(p, 2, 3, use="condition")
     if _is(p, 0, 12):             # [12, script]
         return (Role("script", 1),)
     # self switch, timer, actor, enemy, character, gold, item, weapon, armor, button, vehicle: no switch or variable
@@ -137,7 +146,7 @@ def _r231_232(p):  # Show / Move Picture: [..., designation at 3, x at 4, y at 5
 
 
 def _r285(p):  # Get Location Info: [variable (the result), type, designation, x, y]; designation 1: x, y variables
-    roles = [Role("variable", 0)]
+    roles = [Role("variable", 0, use="set")]            # the variable that receives the result
     if _is(p, 2, 1):
         roles += [Role("variable", 3), Role("variable", 4)]
     return tuple(roles)
@@ -182,8 +191,8 @@ def _register(code: int, name: str, fn: Callable[[Sequence], tuple]) -> None:
 
 _register(101, "Show Text", _fixed(Role("text", 4)))            # [face, faceIndex, background, position, speaker name]
 _register(102, "Show Choices", _fixed(Role("text", 0)))         # [choices (a list of strings), ...]
-_register(103, "Input Number", _fixed(Role("variable", 0)))     # [variable, digits]
-_register(104, "Select Item", _fixed(Role("variable", 0)))      # [variable, item type]
+_register(103, "Input Number", _fixed(Role("variable", 0, use="set")))     # [variable, digits]
+_register(104, "Select Item", _fixed(Role("variable", 0, use="set")))      # [variable, item type]
 _register(111, "Conditional Branch", _r111)
 _register(121, "Control Switches", _r121)
 _register(122, "Control Variables", _r122)
@@ -224,6 +233,31 @@ KNOWN_GAPS = {
     356: "Plugin Command (MV style): the arguments are one free text string",
     357: "Plugin Command: arguments are only known from the plugin's own declaration",
 }
+
+
+# Command codes that cannot hold a switch, a variable or a script. Derived from the engine, not from memory:
+# of the 113 command handlers in `Game_Interpreter` (rmmz_objects.js), the ones that read or write a switch or
+# variable (directly, or through operateValue, iterateActorEx, picturePoint and operateVariable) or evaluate a
+# script are exactly those registered above plus the gaps; the other 79 are listed here. Added to them are the
+# structure codes that have no handler of their own (the end of a list and the ends and continuations of
+# blocks). A code that is in none of the table, KNOWN_GAPS and NO_ID is "unknown": a scan says it was not covered.
+NO_ID = frozenset({
+    0, 105, 108, 112, 113, 115, 117, 118, 119, 123, 124, 129, 132, 133, 134, 135, 136, 137, 138, 139, 140,
+    204, 206, 211, 212, 213, 214, 216, 217, 221, 222, 223, 224, 225, 230, 233, 234, 235, 236, 241, 242, 243,
+    244, 245, 246, 249, 250, 251, 261, 281, 282, 283, 284, 302, 303, 319, 320, 321, 322, 323, 324, 325, 333,
+    334, 335, 336, 337, 339, 340, 351, 352, 353, 354, 402, 403, 411, 413, 601, 602, 603,
+    404, 408, 412, 604, 605,
+})
+
+
+def coverage_of(code: int) -> str:
+    """How a command code is treated: "table" (roles are read), "gap" (can hold an ID, not read yet),
+    "no_id" (holds no switch, variable or script) or "unknown" (not known to the project: not covered)."""
+    if code in _REGISTRY:
+        return "table"
+    if code in KNOWN_GAPS:
+        return "gap"
+    return "no_id" if code in NO_ID else "unknown"
 
 
 def get(code: int) -> CommandSpec | None:

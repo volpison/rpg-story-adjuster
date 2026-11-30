@@ -1,0 +1,52 @@
+# Find where a switch or variable is used
+
+You can ask: **where is switch 10 used?** (or variable 10). The answer lists every event command in your project that sets, reads or tests it. This only reads your project; it never changes anything.
+
+## Before you start
+
+* You need Python 3.10 or newer.
+* Work on a copy of your project the first time. Nothing is written, but a copy costs nothing.
+* The project folder is the one that contains the `data` folder (or give the `data` folder itself).
+
+## Ask the question
+
+Open a terminal in the tool's folder and run one of these (replace the folder and the number):
+
+```
+python -m rpg_story_adjuster scan "C:\Games\MyProject" --switch 10
+python -m rpg_story_adjuster scan "C:\Games\MyProject" --variable 10
+```
+
+## Read the answer
+
+```
+Switch 24 is used in 2 places, in 1 file:
+
+Map001.json
+  event 1 (Airship event) · page 1 · command 11 · Control Switches: sets it
+  event 3 (Door) · page 2 · command 4 · Conditional Branch: tests it
+
+Looked at 2093 commands in 501 command lists.
+Not searched, because they can hold an ID and are not read yet: ...
+```
+
+* Each line says **where** (file, event, page and the command's number in that page, counted as the RPG Maker MZ editor counts) and **what the command does** with it: *sets it*, *reads it* (for example as the amount in Control Variables, or the place Transfer Player goes to) or *tests it* (Conditional Branch).
+* **A range:** Control Switches and Control Variables can change several IDs at once ("switches 10 to 15"). If your number is inside such a range, it is listed in its own section. One number cannot be edited to move just that ID, so these need care when you change IDs later.
+* **What was not searched:** the last lines always say what the report did not look at. **No result is not proof that nothing uses the number**, as long as that list is not empty.
+
+## What is not searched yet
+
+This version reads the event commands that hold an ID in a fixed place. It does **not** yet look in:
+
+* scripts (`$gameSwitches.value(10)`) and text codes in messages (`\S[10]`, `\V[10]`);
+* page conditions (the "Conditions" box of an event page), enemy action conditions and the switch that starts a common event;
+* movement routes (the route commands "Switch ON" and "Switch OFF");
+* plugin commands.
+
+Each of these is on the [roadmap](../../ROADMAP.md) and the report names the ones that apply to your project.
+
+## If something goes wrong
+
+* **"does not look like an RPG Maker MZ project"**: choose the folder that contains `data` (with `System.json` inside), or the `data` folder itself.
+* **"Could not read: …"** lines: one file or entry could not be read (for example a file that is not valid JSON). It was skipped and the rest was searched. The line names the file and the place.
+* **Strange characters instead of names**: your terminal cannot show some characters; the numbers and places are still right.
