@@ -243,5 +243,61 @@ class PlanInputTests(unittest.TestCase):
         self.assertIn("Movement Route (continued), the editor's copy of step 1: switch 70 -> 90", out)
 
 
+
+class ApplyCommandTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.project = write_project(Path(self._tmp.name) / "data")
+        self.before = {p.name: p.read_bytes() for p in self.project.iterdir()}
+
+    def files(self):
+        return {p.name: p.read_bytes() for p in self.project.iterdir() if p.is_file()}
+
+    def test_apply_then_undo(self):
+        code, out, err = run("apply", str(self.project), "--switch", "24:90")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("Done: 4 numbers changed in 1 file (Map001.json).", out)
+        self.assertIn("Checked after writing", out)
+        self.assertIn("Backup of the originals:", out)
+        self.assertNotEqual(self.files()["Map001.json"], self.before["Map001.json"])
+        code, out, err = run("undo", str(self.project))
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("Undone: operation", out)
+        self.assertEqual(self.files(), self.before)
+
+    def test_a_refused_plan_writes_nothing_and_exits_1(self):
+        code, out, _ = run("apply", str(self.project), "--switch", "24:28")
+        self.assertEqual(code, 1)
+        self.assertIn("This plan cannot be applied:", out)
+        self.assertEqual(self.files(), self.before)
+        self.assertFalse((self.project / ".story-adjuster").exists())
+
+    def test_unedited_uses_need_the_confirm_flag(self):
+        data = project_data()
+        data["Map001.json"]["events"][1]["pages"][1]["list"].insert(0, command(355, ["$gameSwitches.value(24)"]))
+        write_project(self.project, data)
+        before = self.files()
+        code, out, err = run("apply", str(self.project), "--switch", "24:90")
+        self.assertEqual(code, 1)
+        self.assertIn("needs your confirmation", err)
+        self.assertIn("--confirm", err)
+        self.assertEqual(self.files(), before)
+        code, out, err = run("apply", str(self.project), "--switch", "24:90", "--confirm")
+        self.assertEqual((code, err), (0, ""))
+
+    def test_undo_with_nothing_to_undo_exits_1(self):
+        code, out, err = run("undo", str(self.project))
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("nothing to undo", err)
+
+    def test_usage_mistakes_exit_2(self):
+        self.assertEqual(run("apply", str(self.project))[0], 2)
+        self.assertEqual(run("apply", str(self.project), "--switch", "x")[0], 2)
+        self.assertEqual(run("apply", str(self.project.parent / "nowhere"), "--switch", "1:2")[0], 2)
+        self.assertEqual(run("undo", str(self.project.parent / "nowhere"))[0], 2)
+        self.assertEqual(self.files(), self.before)
+
+
 if __name__ == "__main__":
     unittest.main()

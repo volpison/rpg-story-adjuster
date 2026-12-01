@@ -49,7 +49,7 @@ Variable[308] -= 100
 
 ## Status
 
-Early: you can already ask where a switch or variable is used (read-only, nothing in your game is changed): `python -m rpg_story_adjuster scan PROJECT --switch N`, see [Find where a switch or variable is used](docs/user-guide/find-where-used.md). Changing IDs comes next. The [roadmap](ROADMAP.md) has the phases and says what this project is not; all pages are listed in the [documentation index](docs/index.md). Run the tests with `python -m unittest discover -s tests`.
+Early: you can already ask where a switch or variable is used (read-only, nothing in your game is changed): `python -m rpg_story_adjuster scan PROJECT --switch N`, see [Find where a switch or variable is used](docs/user-guide/find-where-used.md). You can also give a switch or variable a new number, with a backup and undo: [Give a switch or variable a new number, and undo it](docs/user-guide/apply-and-undo.md). Work on a copy first. The [roadmap](ROADMAP.md) has the phases and says what this project is not; all pages are listed in the [documentation index](docs/index.md). Run the tests with `python -m unittest discover -s tests`.
 
 ## License
 

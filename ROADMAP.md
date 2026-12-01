@@ -19,7 +19,7 @@ A command-line tool (Python, no dependencies in the core) for the event logic of
 
 ## Now
 
-Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write; **Phase 1**, the read-only scanner (command slots, scripts, message codes, conditions and triggers, movement routes). Next: **Phase 2**, changing IDs.
+Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write; **Phase 1**, the read-only scanner (command slots, scripts, message codes, conditions and triggers, movement routes). **Phase 2**, changing IDs (plan, apply, undo, the rescan proof), waiting for the author's smoke test on a real copy; the optional label update in `System.json` is left for later. Next: **Phase 3**, structure.
 
 ## The road, in one picture
 
@@ -93,8 +93,8 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 - [x] Plan and preview (command line first), grouped by file; "this changes nothing yet" is explicit
 - [x] Conflict checks: refuse a **new ID that is already used**; a **range** that contains the old ID is reported and left unchanged (splitting it is Phase 5); warn about dynamic references to the old ID
 - [x] Batch: several old → new pairs in one plan (swaps and chains in one go)
-- [ ] `apply`: signature check (refuse if files changed since the scan), a project-local backup per operation, per-file write through the safe writer, rollback on failure, an Undo entry
-- [ ] **Rescan after apply**; fail loudly unless the old ID has zero hits, the new ID has exactly its old plus the moved hits, and every file the plan did not name has the same checksum as before
+- [x] `apply`: signature check (refuse if files changed since the scan), a project-local backup per operation, per-file write through the safe writer, rollback on failure, an Undo entry
+- [x] **Rescan after apply**; fail loudly unless the old ID has zero hits, the new ID has exactly its old plus the moved hits, and every file the plan did not name has the same checksum as before
 - [ ] Optional, off by default: update labels in `System.json`
 
 **Exit criteria:** dry-run on a real project is reviewable; apply and undo on a disposable copy leave the project loadable and the rescan check passes; the author's smoke test on a real copy passes.
