@@ -299,5 +299,27 @@ class ApplyCommandTests(unittest.TestCase):
         self.assertEqual(self.files(), self.before)
 
 
+class QuoteTests(unittest.TestCase):
+    def test_a_path_with_spaces_is_one_argument(self):
+        self.assertEqual(cli._quote("D:\\My Games\\Game Copy", windows=True), '"D:\\My Games\\Game Copy"')
+        self.assertEqual(cli._quote("D:\\Games\\Copy", windows=True), "D:\\Games\\Copy")
+        self.assertEqual(cli._quote("/home/me/Game Copy", windows=False), "'/home/me/Game Copy'")
+        self.assertEqual(cli._quote("/home/me/it's; rm", windows=False), "'/home/me/it'\"'\"'s; rm'")
+        self.assertEqual(cli._quote("/home/me/game", windows=False), "/home/me/game")
+
+    def test_the_undo_hint_can_be_pasted_back(self):
+        import shlex
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        project = write_project(Path(tmp.name) / "Game Copy" / "data")
+        _, out, _ = run("apply", str(project.parent), "--switch", "24:90")
+        hint = [line for line in out.splitlines() if line.startswith("To put everything back:")][0]
+        if sys.platform != "win32":
+            words = shlex.split(hint.split(": ", 1)[1])
+            self.assertEqual(words[-1], str(project.parent))
+            code, out2, _ = run(*words[3:])
+            self.assertEqual(code, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

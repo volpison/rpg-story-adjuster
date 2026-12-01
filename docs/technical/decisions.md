@@ -222,3 +222,13 @@ Checked: on a copy of the real sample, `apply --switch 25:150 --variable 8:151` 
 
 Not verified: a run on Windows (file locking, the editor holding a file open), and MZ's deployment with the backup folder in `data`.
 
+### Review follow-up on apply and undo (2026-12-01)
+
+* *One lock for apply and undo.* `.story-adjuster/lock` is created with exclusive creation (`O_CREAT|O_EXCL`) and removed on exit; a second run is refused with a plain message. Without it two applies built from the same original bytes could discard each other's edits. A crash leaves the file behind; the message says to delete it. Not verified on Windows.
+* *Re-check before every write.* Just before writing each file its checksum is compared with the plan's; a file saved by someone else in between rolls everything back.
+* *A rollback that fails is not "rolled-back".* The status is `rollback-failed` with `failed_files`; undo accepts it (and `applying`) and restores the files named there.
+* *Order by `sequence`,* a counter stored in the manifest, not by folder name (the random part of the name sorted wrongly within a second).
+* *Manifest fields are validated* (non-empty `files`, plain file names without paths, known status); a damaged one is a refusal, not a traceback.
+* *Files that could not be read are part of the inventory,* so confirming past them is not reported as a new file; their raw bytes are hashed before parsing so a later change is still caught.
+* *The undo command printed by `apply` is quoted* for the shell in use, so paths with spaces can be pasted.
+

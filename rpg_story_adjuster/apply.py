@@ -16,6 +16,10 @@ The order is fixed, and each step is a promise:
      If the check fails, everything is restored from the backup and the failure is reported loudly.
   7. The manifest says "applied". It is the Undo entry.
 
+Apply and undo take a lock file (`.story-adjuster/lock`, created exclusively) for the whole operation, so two
+runs of this tool on one project cannot interleave. The lock cannot stop another program (the editor): for
+that, the signature is checked once more right before each file is written.
+
 `undo_operation` restores the files of an applied operation from its backup, but only when each file is still
 exactly as the operation left it (or as it was before, after an interrupted run); otherwise it refuses, because
 restoring would erase changes made since.
@@ -26,8 +30,10 @@ when the manifest is updated.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import os
 import secrets
 from datetime import datetime
 from pathlib import Path
@@ -46,7 +52,11 @@ FILE_TYPE = "rpg-story-adjuster-operation"
 SCHEMA_VERSION = 1                       # what this version writes
 MIN_READER_VERSION = 1                   # the oldest schema this version can still read
 
+LOCK = "lock"
 APPLYING, APPLIED, ROLLED_BACK, UNDONE = "applying", "applied", "rolled-back", "undone"
+ROLLBACK_FAILED = "rollback-failed"       # some files could not be put back: undo can still finish the job
+_STATUSES = (APPLYING, APPLIED, ROLLED_BACK, UNDONE, ROLLBACK_FAILED)
+_UNDOABLE = (APPLIED, APPLYING, ROLLBACK_FAILED)
 
 
 class ApplyError(Exception):
@@ -61,6 +71,35 @@ def backups_folder(data: Path) -> Path:
     return Path(data).joinpath(*BACKUP_DIR)
 
 
+@contextlib.contextmanager
+def _locked(data: Path):
+    """One apply or undo at a time per project. The lock is a file created exclusively and removed at the end."""
+    lock = Path(data).joinpath(BACKUP_DIR[0], LOCK)
+    try:
+        lock.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise ApplyError(f"The backup could not be made ({e.strerror or e}), so nothing was changed. Check that "
+                         "the project folder is writable and has free space.") from None
+    try:
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        raise ApplyError(f"Another apply or undo is running on this project, or one stopped without finishing "
+                         f"(the file {lock} is left over). If you are sure nothing is running, delete that file "
+                         "and run the command again. Nothing was changed.") from None
+    except OSError as e:
+        raise ApplyError(f"The backup could not be made ({e.strerror or e}), so nothing was changed. Check that "
+                         "the project folder is writable and has free space.") from None
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(f"pid {os.getpid()} since {datetime.now().isoformat(timespec='seconds')}\n")
+        yield
+    finally:
+        try:
+            lock.unlink()
+        except OSError:
+            pass
+
+
 # --------------------------------------------------------------------------------------------
 # apply
 # --------------------------------------------------------------------------------------------
@@ -70,32 +109,58 @@ def apply_plan(project: Path, plan: Plan, *, confirm: bool = False, now: datetim
     """Apply `plan` to the project. Returns {"operation", "folder", "files", "numbers"} or raises ApplyError."""
     _refuse_unless_ready(plan, confirm)
     data = data_folder(Path(project))
+    with _locked(data):
+        return _apply_locked(data, plan, now or datetime.now(), writer)
+
+
+def _apply_locked(data: Path, plan: Plan, when: datetime, writer: Callable) -> dict:
     originals = _check_signatures(data, plan)
     changed = _patched_files(originals, plan)                 # {name: new bytes}, only files that really change
     if not changed:
         raise ApplyError("The files already hold the new numbers, so there is nothing to write.")
-    when = now or datetime.now()
     operation = when.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(2)
     folder = backups_folder(data) / operation
     manifest = {
         "file_type": FILE_TYPE, "schema_version": SCHEMA_VERSION, "min_reader_version": MIN_READER_VERSION,
         "tool_version": __version__, "operation": operation, "created": when.isoformat(timespec="seconds"),
-        "status": APPLYING, "pairs": [list(p) for p in plan.pairs], "numbers": len(plan.changes),
+        "sequence": _next_sequence(data), "status": APPLYING, "pairs": [list(p) for p in plan.pairs],
+        "numbers": len(plan.changes),
         "files": {name: {"before": _sha(originals[name]), "after": _sha(new)} for name, new in changed.items()},
     }
     _write_backup(folder, changed, originals, manifest)
     try:
         for name, new in changed.items():
+            _still(data / name, manifest["files"][name]["before"])    # the editor may have saved since the check
             writer(data / name, new)
         _verify(data, plan, originals, changed)
     except (OSError, ApplyError, ProjectError) as e:
         failed = _restore(data, folder, list(changed), manifest)    # a half-written file is restored as well
+        if failed:
+            _update_manifest(folder, status=ROLLBACK_FAILED, reason=str(e), failed_files=sorted(failed))
+            raise ApplyError(f"{e}\nSome files could NOT be put back ({', '.join(failed)}). Close the program that "
+                             f"has them open and run undo to finish putting them back, or copy them from "
+                             f"{folder} by hand.") from None
         _update_manifest(folder, status=ROLLED_BACK, reason=str(e))
-        suffix = ("Your files were put back as they were." if not failed else
-                  f"Some files could NOT be put back ({', '.join(failed)}). Copy them from {folder} by hand.")
-        raise ApplyError(f"{e}\n{suffix}") from None
+        raise ApplyError(f"{e}\nYour files were put back as they were.") from None
     _update_manifest(folder, status=APPLIED)
     return {"operation": operation, "folder": folder, "files": sorted(changed), "numbers": len(plan.changes)}
+
+
+def _still(path: Path, sha: str) -> None:
+    """Right before a write: the file must still be the one that was checked."""
+    try:
+        current = _sha(path.read_bytes())
+    except OSError as e:
+        raise ApplyError(f"{path.name} cannot be read just before it is written ({e.strerror or e}).") from None
+    if current != sha:
+        raise ApplyError(f"{path.name} changed while the change was being applied (the RPG Maker editor may have "
+                         "saved it).")
+
+
+def _next_sequence(data: Path) -> int:
+    """The order of operations, kept in the manifests (not read from the clock): one more than the highest."""
+    numbers = [m.get("sequence") for m in _manifests(data)]
+    return 1 + max([n for n in numbers if type(n) is int] or [0])
 
 
 def _refuse_unless_ready(plan: Plan, confirm: bool) -> None:
@@ -125,7 +190,8 @@ def _check_signatures(data: Path, plan: Plan) -> dict:
             raise ApplyError(f"{name} changed after the plan was made (the RPG Maker editor may have saved it). "
                              "Nothing was written. Close the editor and make the plan again.")
         originals[name] = raw
-    appeared = sorted(set(event_file_names(data)) - names)
+    known = names | {p.file for p in plan.coverage.problems}      # a file that could not be read is not new
+    appeared = sorted(set(event_file_names(data)) - known)
     if appeared:
         raise ApplyError(f"{', '.join(appeared)} appeared after the plan was made. Nothing was written. "
                          "Make the plan again.")
@@ -239,9 +305,8 @@ def _verify(data: Path, plan: Plan, originals: dict, changed: dict) -> None:
 # undo
 # --------------------------------------------------------------------------------------------
 
-def list_operations(project: Path) -> list:
-    """The operations in the project's backup folder, oldest first: [{"operation", "status", "created", ...}]."""
-    data = data_folder(Path(project))
+def _manifests(data: Path) -> list:
+    """Every readable manifest, oldest first (by the order kept in the manifest, then by name)."""
     root = backups_folder(data)
     out = []
     if root.is_dir():
@@ -249,11 +314,17 @@ def list_operations(project: Path) -> list:
             manifest = _read_manifest(folder)
             if manifest is not None:
                 out.append(dict(manifest, folder=folder))
+    out.sort(key=lambda m: (m["sequence"] if type(m.get("sequence")) is int else 0, m["operation"]))
     return out
 
 
+def list_operations(project: Path) -> list:
+    """The operations in the project's backup folder, oldest first: [{"operation", "status", "created", ...}]."""
+    return _manifests(data_folder(Path(project)))
+
+
 def _read_manifest(folder: Path) -> dict | None:
-    """The manifest, or None when there is none. A newer or foreign manifest is an ApplyError, not a guess."""
+    """The manifest, or None when there is none. A newer, foreign or malformed manifest is an ApplyError."""
     try:
         manifest = json.loads((folder / MANIFEST).read_bytes().decode("utf-8"))
     except OSError:
@@ -266,21 +337,53 @@ def _read_manifest(folder: Path) -> dict | None:
     if type(manifest.get("min_reader_version")) is not int or manifest["min_reader_version"] > SCHEMA_VERSION:
         raise ApplyError(f"{folder.name} was made by a newer version of this tool and cannot be read by this "
                          "one. Update the tool.")
+    _check_fields(folder.name, manifest)
     return manifest
+
+
+def _check_fields(name: str, manifest: dict) -> None:
+    """The fields undo relies on must be there and of the right kind; anything else is kept and ignored."""
+    def bad(what: str):
+        raise ApplyError(f"{name}: the manifest is damaged ({what}), so this backup cannot be used by this tool. "
+                         "The original files are in that folder.")
+    if not isinstance(manifest.get("operation"), str) or not manifest["operation"]:
+        bad("no operation name")
+    if manifest.get("status") not in _STATUSES:
+        bad("unknown status")
+    files = manifest.get("files")
+    if not isinstance(files, dict):
+        bad("no list of files")
+    for file_name, shas in files.items():
+        if not isinstance(file_name, str) or file_name != Path(file_name).name or file_name in ("", ".", ".."):
+            bad(f"{file_name!r} is not a plain file name")
+        if not (isinstance(shas, dict) and isinstance(shas.get("before"), str) and isinstance(shas.get("after"), str)):
+            bad(f"no checksums for {file_name}")
+    failed = manifest.get("failed_files", [])
+    if not (isinstance(failed, list) and all(isinstance(f, str) for f in failed)):
+        bad("the list of files that failed")
 
 
 def undo_operation(project: Path, operation: str | None = None, *, writer: Callable = write_atomic) -> dict:
     """Restore the files of an operation (the latest that is not undone, by default). Returns its manifest."""
     data = data_folder(Path(project))
-    operations = list_operations(data)
-    candidates = [o for o in operations if o.get("status") in (APPLIED, APPLYING)]
+    if not backups_folder(data).is_dir():
+        if operation is not None:
+            raise ApplyError(f"There is no operation {operation!r} in the backups of this project.")
+        raise ApplyError("There is nothing to undo: no applied operation was found in the backups of this project.")
+    with _locked(data):
+        return _undo_locked(data, operation, writer)
+
+
+def _undo_locked(data: Path, operation: str | None, writer: Callable) -> dict:
+    operations = _manifests(data)
+    candidates = [o for o in operations if o["status"] in _UNDOABLE]
     if operation is not None:
         picked = [o for o in operations if o["operation"] == operation]
         if not picked:
             raise ApplyError(f"There is no operation {operation!r} in the backups of this project.")
-        if picked[0].get("status") == UNDONE:
+        if picked[0]["status"] == UNDONE:
             raise ApplyError(f"Operation {operation} was already undone.")
-        if picked[0].get("status") == ROLLED_BACK:
+        if picked[0]["status"] == ROLLED_BACK:
             raise ApplyError(f"Operation {operation} was rolled back when it failed; nothing was left to undo.")
         chosen = picked[0]
     elif candidates:
@@ -288,16 +391,16 @@ def undo_operation(project: Path, operation: str | None = None, *, writer: Calla
     else:
         raise ApplyError("There is nothing to undo: no applied operation was found in the backups of this project.")
     folder = chosen["folder"]
-    plan_files = chosen.get("files", {})
+    broken = set(chosen.get("failed_files", []))            # a failed rollback may have left these half-written
     to_write = {}
-    for name, shas in sorted(plan_files.items()):
+    for name, shas in sorted(chosen["files"].items()):
         try:
             current = _sha((data / name).read_bytes())
         except OSError:
             raise ApplyError(f"{name} cannot be read, so the operation cannot be undone safely.") from None
         if current == shas["before"]:
             continue                                        # already as it was (an interrupted run)
-        if current != shas["after"]:
+        if current != shas["after"] and name not in broken:
             raise ApplyError(f"{name} was changed after the operation (by you, the editor or another change). "
                              "Undoing now would erase those changes, so nothing was undone. Undo the later "
                              "change first, or copy the file you want from the backup folder by hand.")
@@ -314,7 +417,8 @@ def undo_operation(project: Path, operation: str | None = None, *, writer: Calla
             writer(data / name, original)
             done.append(name)
     except OSError as e:
-        raise ApplyError(f"{str(e)}\nSome files may already be restored ({', '.join(done) or 'none'}). "
-                         "Run undo again once the problem is fixed.") from e
+        raise ApplyError(f"{str(e)}\nSome files may already be restored ({', '.join(done) or 'none'}); the others "
+                         "are not. Close the program that has them open and run undo again: files that are "
+                         "already restored are skipped.") from e
     _update_manifest(folder, status=UNDONE, undone=datetime.now().isoformat(timespec="seconds"))
     return dict(chosen, status=UNDONE, restored=sorted(to_write))

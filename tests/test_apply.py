@@ -323,5 +323,166 @@ class UndoTests(Base):
         self.assertEqual(sorted(snap.signatures), ["CommonEvents.json", "Map001.json", "System.json", "Troops.json"])
 
 
+class LockTests(Base):
+    def test_a_leftover_lock_stops_apply_and_undo_and_changes_nothing(self):
+        plan = plan_for(self.folder, (S, 24, 90))
+        lock = self.folder / ".story-adjuster" / "lock"
+        lock.parent.mkdir()
+        lock.write_text("pid 1\n", encoding="utf-8")
+        with self.assertRaisesRegex(ApplyError, "Another apply or undo is running"):
+            apply_plan(self.folder, plan)
+        self.nothing_changed()
+        self.assertTrue(lock.exists())                                 # not ours to remove
+        lock.unlink()
+        apply_plan(self.folder, plan, now=WHEN)
+        applied = files_of(self.folder)
+        lock.write_text("pid 1\n", encoding="utf-8")
+        with self.assertRaisesRegex(ApplyError, "Another apply or undo is running"):
+            undo_operation(self.folder)
+        self.assertEqual(files_of(self.folder), applied)
+        self.assertTrue(lock.exists())
+
+    def test_the_lock_is_removed_after_success_and_after_failure(self):
+        lock = self.folder / ".story-adjuster" / "lock"
+        apply_plan(self.folder, plan_for(self.folder, (S, 24, 90)), now=WHEN)
+        self.assertFalse(lock.exists())
+        undo_operation(self.folder)
+        self.assertFalse(lock.exists())
+        with self.assertRaises(ApplyError):
+            apply_plan(self.folder, plan_for(self.folder, (S, 24, 28)))
+        self.assertFalse(lock.exists())
+
+        def failing(path, data):
+            raise WriteError("no")
+        with self.assertRaises(ApplyError):
+            apply_plan(self.folder, plan_for(self.folder, (S, 24, 90)), now=WHEN, writer=failing)
+        self.assertFalse(lock.exists())
+
+    def test_a_second_apply_started_during_the_first_is_refused_and_loses_nothing(self):
+        plan_a = plan_for(self.folder, (S, 24, 90))
+        plan_b = plan_for(self.folder, (S, 24, 91))                    # built from the same original bytes
+        outcome = []
+
+        def writer(path, data):
+            try:
+                apply_plan(self.folder, plan_b, now=WHEN)
+            except ApplyError as e:
+                outcome.append(str(e))
+            write_atomic(path, data)
+
+        apply_plan(self.folder, plan_a, now=WHEN, writer=writer)
+        self.assertEqual(len(outcome), 1)
+        self.assertIn("Another apply or undo is running", outcome[0])
+        self.assertIn(b"[90,90,0]", (self.folder / "Map001.json").read_bytes())
+        self.assertEqual(len(list_operations(self.folder)), 1)
+
+    def test_a_file_saved_by_someone_else_between_two_writes_is_caught_before_it_is_overwritten(self):
+        data = self.data()
+        data["CommonEvents.json"][1]["list"].insert(0, command(121, [24, 24, 0]))
+        write_project(self.folder, data)
+        before = files_of(self.folder)
+        plan = plan_for(self.folder, (S, 24, 90))
+        editor_copy = before["Map001.json"].replace(b"Innkeeper", b"Barkeeper")
+        calls = []
+
+        def writer(path, content):
+            calls.append(path.name)
+            write_atomic(path, content)
+            if len(calls) == 1:                                        # the editor saves the other file now
+                (self.folder / ("Map001.json" if path.name == "CommonEvents.json" else "CommonEvents.json")
+                 ).write_bytes(editor_copy if path.name == "CommonEvents.json" else before["CommonEvents.json"] + b" ")
+
+        with self.assertRaisesRegex(ApplyError, "changed while the change was being applied"):
+            apply_plan(self.folder, plan, now=WHEN, writer=writer)
+        self.assertEqual(calls, ["CommonEvents.json"])                 # the second file was never overwritten
+        self.assertEqual((self.folder / "CommonEvents.json").read_bytes(), before["CommonEvents.json"])
+
+
+class FailedRollbackTests(Base):
+    def test_a_rollback_that_fails_stays_eligible_for_undo(self):
+        from unittest import mock
+        plan = plan_for(self.folder, (S, 24, 90))
+        real = write_atomic
+
+        def failing_in_data(path, data):
+            if Path(path).parent == self.folder:                       # the game files fail, the backup works
+                Path(path).write_bytes(data[: len(data) // 2])         # torn, and then it cannot be repaired
+                raise WriteError("locked")
+            real(path, data)
+
+        with mock.patch("rpg_story_adjuster.apply.write_atomic", failing_in_data):
+            with self.assertRaisesRegex(ApplyError, "(?s)locked.*could NOT be put back.*run undo"):
+                apply_plan(self.folder, plan, now=WHEN, writer=failing_in_data)
+        (op,) = list_operations(self.folder)
+        self.assertEqual((op["status"], op["failed_files"]), ("rollback-failed", ["Map001.json"]))
+        self.assertNotEqual((self.folder / "Map001.json").read_bytes(), self.before["Map001.json"])
+        done = undo_operation(self.folder)                              # the lock is gone: finish the job
+        self.assertEqual(done["restored"], ["Map001.json"])
+        self.assertEqual((self.folder / "Map001.json").read_bytes(), self.before["Map001.json"])
+        self.assertEqual(list_operations(self.folder)[0]["status"], UNDONE)
+
+
+class InventoryTests(Base):
+    def test_an_unreadable_file_can_be_confirmed_and_a_later_change_to_it_is_caught(self):
+        (self.folder / "Map002.json").write_bytes(b"{not json")
+        plan = plan_for(self.folder, (S, 24, 90))
+        self.assertTrue(plan.needs_confirmation)
+        with self.assertRaisesRegex(ApplyError, "needs your confirmation"):
+            apply_plan(self.folder, plan)
+        (self.folder / "Map002.json").write_bytes(b"{not json, but different")
+        with self.assertRaisesRegex(ApplyError, "Map002.json changed after the plan"):
+            apply_plan(self.folder, plan, confirm=True)
+        plan = plan_for(self.folder, (S, 24, 90))
+        apply_plan(self.folder, plan, confirm=True, now=WHEN)          # not "appeared": it was known
+        self.assertEqual((self.folder / "Map002.json").read_bytes(), b"{not json, but different")
+
+    def test_a_file_that_cannot_be_opened_is_not_new_either(self):
+        from rpg_story_adjuster.model import Problem
+        import dataclasses
+        plan = plan_for(self.folder, (S, 24, 90))
+        (self.folder / "Map003.json").write_bytes(b"{}")
+        coverage = dataclasses.replace(plan.coverage, problems=(Problem("Map003.json", (), "could not be opened"),))
+        apply_plan(self.folder, dataclasses.replace(plan, coverage=coverage), confirm=True, now=WHEN)
+
+
+class OrderTests(Base):
+    def test_the_order_does_not_depend_on_the_random_part_of_the_name(self):
+        from unittest import mock
+        with mock.patch("rpg_story_adjuster.apply.secrets.token_hex", side_effect=["ffff", "0000"]):
+            first = apply_plan(self.folder, plan_for(self.folder, (S, 24, 90)), now=WHEN)
+            second = apply_plan(self.folder, plan_for(self.folder, (S, 90, 91)), now=WHEN)
+        self.assertGreater(first["operation"], second["operation"])     # names sort the wrong way round
+        self.assertEqual([o["operation"] for o in list_operations(self.folder)],
+                         [first["operation"], second["operation"]])
+        self.assertEqual(undo_operation(self.folder)["operation"], second["operation"])
+
+
+class ManifestFieldTests(Base):
+    def broken(self, **changes):
+        result = apply_plan(self.folder, plan_for(self.folder, (S, 24, 90)), now=WHEN)
+        path = result["folder"] / "manifest.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        for key, value in changes.items():
+            if value is KeyError:
+                del manifest[key]
+            else:
+                manifest[key] = value
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def test_malformed_manifests_are_plain_refusals_not_tracebacks(self):
+        for changes in ({"files": []}, {"files": KeyError}, {"operation": KeyError}, {"operation": 5},
+                        {"status": "weird"}, {"status": KeyError}, {"files": {"Map001.json": {"before": 1}}},
+                        {"files": {"../outside.json": {"before": "a", "after": "b"}}},
+                        {"files": {"sub/Map001.json": {"before": "a", "after": "b"}}},
+                        {"failed_files": "Map001.json"}):
+            with self.subTest(changes=changes):
+                self.setUp()
+                self.broken(**changes)
+                with self.assertRaisesRegex(ApplyError, "manifest is damaged|not valid"):
+                    undo_operation(self.folder)
+                with self.assertRaisesRegex(ApplyError, "manifest is damaged|not valid"):
+                    undo_operation(self.folder, "anything")
+
+
 if __name__ == "__main__":
     unittest.main()

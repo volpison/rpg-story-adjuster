@@ -45,6 +45,9 @@ In your project's `data` folder: `data/.story-adjuster/backups/<date-time>-<code
 ## If something goes wrong
 
 * **"changed after the plan was made"**: the editor (or something else) saved a file. Close the editor and run the command again.
-* **"Some files could NOT be put back"**: copy the files from the backup folder named in the message into `data` by hand. This only happens if the disk fails during the rollback.
+* **"Some files could NOT be put back"**: the rollback itself failed (a locked file, a full disk). The operation is marked `rollback-failed`: close the programs that hold the files, then run `undo PROJECT`; it finishes the job. Or copy the files from the backup folder named in the message into `data` by hand.
 * **"was changed after the operation"** (undo): see Undo above.
-* A file locked by the game or the editor: close them and run the command again; nothing was changed.
+* **Undo stopped half way** because a later file was locked: it prints which files it put back. Close the program that holds the other file and run `undo` again; the files already restored are skipped.
+* **"Another apply or undo is running"**: only one can run at a time, so two runs cannot overwrite each other's work. Wait for the other one. If none is running (a crash left it behind), delete the file `data/.story-adjuster/lock` and run again.
+* A file locked by the game or the editor while applying: close them and run the command again; the files are put back first.
+* **"changed while the change was being applied"**: something saved a file between two writes; the files are put back. Close the editor and run again.

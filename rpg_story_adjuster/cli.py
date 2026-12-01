@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
+import shlex
+import subprocess
 import sys
 from pathlib import Path
 
@@ -115,6 +118,13 @@ def _plan(args) -> int:
     return 0 if plan.ok else 1
 
 
+def _quote(text: str, windows: bool | None = None) -> str:
+    """One shell argument, so that a path with spaces can be pasted back into a terminal."""
+    if windows is None:
+        windows = os.name == "nt"
+    return subprocess.list2cmdline([text]) if windows else shlex.quote(text)
+
+
 def _apply(args) -> int:
     pairs, error = _pairs(args)
     if error:
@@ -143,7 +153,7 @@ def _apply(args) -> int:
     print("Checked after writing: the files the plan did not name are unchanged, every old number lost its uses "
           "and every new number holds exactly the uses that moved to it.")
     print(f"Backup of the originals: {result['folder']}")
-    print(f"To put everything back: python -m rpg_story_adjuster undo {args.project}")
+    print(f"To put everything back: python -m rpg_story_adjuster undo {_quote(args.project)}")
     return 0
 
 
