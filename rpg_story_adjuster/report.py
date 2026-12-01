@@ -79,6 +79,19 @@ def render(result: ScanResult) -> list:
     return lines
 
 
+def _coverage_notes(cov) -> list:
+    """What a scan could not read or did not know (shared by the plan; the scan report words it its own way).
+    Plugin commands are not listed here: every plugin game has them and the scan report names them."""
+    notes = [f"Could not read: {problem}" for problem in cov.problems]
+    if cov.unknown:
+        notes.append("Commands this version does not know, so they were not looked at: "
+                     + ", ".join(f"{n} x code {c}" for c, n in cov.unknown.items()) + ".")
+    if cov.unknown_steps:
+        notes.append("Movement route steps this version does not know, so they were not looked at: "
+                     + ", ".join(f"{n} x step {c}" for c, n in cov.unknown_steps.items()) + ".")
+    return notes
+
+
 def _where(hit) -> str:
     return f"{'step' if hit.step else 'command'} {hit.index + 1}"
 
@@ -151,10 +164,19 @@ def render_plan(plan: Plan) -> list:
         for i in sorted(items, key=lambda i: (i.file, i.label, i.where)):
             lines.append(f"  {i.file} · {_place(i.label, i.file)} · {i.where} · {_NAME[i.kind].lower()} {i.old}: "
                          f"{i.detail}")
+    notes = _coverage_notes(plan.coverage)
+    if notes:
+        lines.append("")
+        lines.append("The search behind this plan was not complete, so uses of an old number may be missing:")
+        lines.extend(f"  {n}" for n in notes)
     if plan.needs_confirmation:
         lines.append("")
-        lines.append("Applying this plan would leave the uses listed above on the old number, so it will ask "
-                     "you to confirm first.")
+        reasons = []
+        if any(i.category != "computed" for i in plan.left):
+            reasons.append("would leave the uses listed above on the old number")
+        if plan.incomplete:
+            reasons.append("was built from an incomplete search")
+        lines.append(f"Applying this plan {' and '.join(reasons)}, so it will ask you to confirm first.")
     for w in plan.warnings:
         lines.append("")
         lines.append(f"Note: {w}")

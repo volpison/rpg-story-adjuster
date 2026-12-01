@@ -86,8 +86,31 @@ class SnapshotTests(unittest.TestCase):
         import hashlib
         folder = write_project(self.root / "data")
         snap = read_snapshot(folder)
-        self.assertEqual(sorted(snap.signatures), ["CommonEvents.json", "Map001.json", "Troops.json"])
+        self.assertEqual(sorted(snap.signatures), ["CommonEvents.json", "Map001.json", "System.json", "Troops.json"])
         self.assertEqual(snap.signatures["Map001.json"], hashlib.sha256((folder / "Map001.json").read_bytes()).hexdigest())
+
+    def test_a_changed_system_json_changes_the_signatures_because_the_limits_come_from_it(self):
+        folder = write_project(self.root / "data")
+        before = read_snapshot(folder).signatures
+        (folder / "System.json").write_bytes(b'{"switches":[null,"a"]}')
+        after = read_snapshot(folder).signatures
+        self.assertNotEqual(before["System.json"], after["System.json"])
+        self.assertEqual({k: v for k, v in before.items() if k != "System.json"},
+                         {k: v for k, v in after.items() if k != "System.json"})
+
+    def test_a_file_that_is_not_json_has_a_problem_and_no_signature(self):
+        folder = write_project(self.root / "data")
+        (folder / "Map002.json").write_bytes(b"{not json")
+        snap = read_snapshot(folder)
+        self.assertNotIn("Map002.json", snap.signatures)
+        self.assertEqual([p.file for p in snap.walk.problems], ["Map002.json"])
+
+    def test_a_missing_system_json_is_not_an_error_for_the_snapshot(self):
+        folder = write_project(self.root / "data")
+        (folder / "System.json").unlink()
+        # data_folder needs System.json to recognise a project, so this is a ProjectError, not a crash
+        with self.assertRaises(ProjectError):
+            read_snapshot(folder)
 
     def test_limits_come_from_system_json_and_are_empty_when_it_does_not_say(self):
         folder = write_project(self.root / "data")

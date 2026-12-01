@@ -21,7 +21,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from rpg_story_adjuster.model import Path, Walk
-from rpg_story_adjuster.scan import SWITCH, VARIABLE, ScanResult, scan
+from rpg_story_adjuster.patch import MAX_INT
+from rpg_story_adjuster.scan import SWITCH, VARIABLE, Coverage, ScanResult, scan
 
 _NAME = {SWITCH: "switch", VARIABLE: "variable"}
 _PLURAL = {SWITCH: "switches", VARIABLE: "variables"}
@@ -64,14 +65,22 @@ class Plan:
     conflicts: tuple = ()       # plain sentences: why the plan cannot be applied
     warnings: tuple = ()
     signatures: dict = field(default_factory=dict)       # file -> sha256 at the time of the scan
+    coverage: Coverage = Coverage()                      # what the scan could not read or did not know
 
     @property
     def ok(self) -> bool:
         return not self.conflicts and bool(self.pairs)
 
     @property
+    def incomplete(self) -> bool:
+        """The search itself had holes: a file that could not be read, or a command or route step the project
+        does not know. Uses of an old number may exist there, so applying needs confirmation too."""
+        c = self.coverage
+        return bool(c.problems or c.unknown or c.unknown_steps)
+
+    @property
     def needs_confirmation(self) -> bool:
-        return any(item.category != "computed" for item in self.left)
+        return self.incomplete or any(item.category != "computed" for item in self.left)
 
     @property
     def files(self) -> list:
@@ -94,8 +103,10 @@ def make_plan(walk: Walk, pairs, limits: dict | None = None, signatures: dict | 
         return scans[(kind, number)]
 
     changes, left, warnings = [], [], []
+    coverage = Coverage()
     for kind, old, new in pairs:
         result = scanned(kind, old)
+        coverage = result.coverage                         # the same walk for every scan, so the same holes
         found = _changes_of(result, kind, old, new)
         left.extend(_left_of(result, kind, old))
         if not found and not _left_of(result, kind, old):
@@ -118,9 +129,10 @@ def make_plan(walk: Walk, pairs, limits: dict | None = None, signatures: dict | 
                         "listed and cannot be checked by reading.")
     if conflicts:
         return Plan(pairs, left=tuple(left), conflicts=tuple(conflicts), warnings=tuple(warnings),
-                    signatures=dict(signatures or {}))
+                    signatures=dict(signatures or {}), coverage=coverage)
+    changes.extend(_editor_copies(walk, changes, warnings))
     return Plan(pairs, tuple(sorted(changes, key=lambda c: (c.file, c.path))), tuple(left), (), tuple(warnings),
-                dict(signatures or {}))
+                dict(signatures or {}), coverage)
 
 
 # --------------------------------------------------------------------------------------------
@@ -142,6 +154,10 @@ def _check_pairs(pairs: tuple, limits: dict) -> list:
             continue
         if old == new:
             out.append(f"{_label(kind, old)} to {new}: the old and the new number are the same.")
+        if new > MAX_INT:
+            out.append(f"{_label(kind, old)} to {new}: the number is too large; the game cannot read numbers "
+                       f"above {MAX_INT} exactly.")
+            continue
         top = limits.get(kind)
         if top is not None and new > top:
             out.append(f"{_label(kind, old)} to {new}: the game has only {top} {_PLURAL[kind]}, so {new} would be "
@@ -156,6 +172,39 @@ def _check_pairs(pairs: tuple, limits: dict) -> list:
                 role = "old" if index == 1 else "new"
                 out.append(f"{_label(kind, number)} appears {count} times as the {role} number; "
                            "each number can be moved once.")
+    return out
+
+
+def _editor_copies(walk: Walk, changes: list, warnings: list) -> list:
+    """The editor's copies of changed route steps. A Switch ON / OFF step inside a Set Movement Route (205)
+    is also written as a 505 line (`[step]`, the same code and parameters) after the 205: the Nth step is the
+    record N + 1 places after the 205. The engine ignores the 505 lines, but the editor shows them, so they
+    must change together with the step. A 505 that is not the copy of its step is left alone and warned about.
+    A page's own movement has no 505 lines."""
+    lists = {(l.file, l.path): l for l in walk.lists}
+    out = []
+    for c in changes:
+        route_path = c.path[:-3]                      # ... (position of the 205, "parameters", 1, "list")
+        if not c.where.startswith("step") or len(route_path) < 4 or route_path[-3:] != ("parameters", 1, "list"):
+            continue
+        position, step_number, slot = route_path[-4], c.path[-3], c.path[-1]
+        route, owner = lists.get((c.file, route_path)), lists.get((c.file, route_path[:-4]))
+        step = route.records[step_number] if route is not None and step_number < len(route.records) else None
+        copy = None
+        if owner is not None and step is not None:
+            index = position + 1 + step_number
+            if index < len(owner.records):
+                copy = owner.records[index]
+        if (copy is not None and copy.code == 505 and copy.params and isinstance(copy.params[0], dict)
+                and copy.params[0].get("code") == step.code and copy.params[0].get("parameters") == step.parameters):
+            out.append(Change(c.file, route_path[:-4] + (copy.index, "parameters", 0, "parameters", slot), c.label,
+                              f"command {copy.index + 1}",
+                              f"Movement Route (continued), the editor's copy of step {step_number + 1}",
+                              c.kind, c.old, c.new))
+        else:
+            warnings.append(f"{c.file}, {c.label}, {c.where}: the editor's copy of this route step (command 505) "
+                            "was not found where expected, so it was not planned. Open the event in the "
+                            "editor and check the route after applying.")
     return out
 
 

@@ -11,7 +11,7 @@ from rpg_story_adjuster import cli  # noqa: E402
 from rpg_story_adjuster.report import render  # noqa: E402
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan  # noqa: E402
 from rpg_story_adjuster.walker import walk_files  # noqa: E402
-from tests.fixtures import project_data, write_project  # noqa: E402
+from tests.fixtures import command, project_data, route_step, write_project  # noqa: E402
 
 
 def run(*argv):
@@ -198,6 +198,49 @@ class PlanCommandTests(unittest.TestCase):
         code, _, err = run("plan", str(self.project.parent / "nowhere"), "--switch", "1:2")
         self.assertEqual(code, 2)
         self.assertIn("does not look like an RPG Maker MZ project", err)
+
+
+class PlanInputTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.project = write_project(Path(self._tmp.name) / "data")
+
+    def test_odd_digits_and_huge_numbers_are_a_command_mistake_not_a_traceback(self):
+        for value in ("\u00b2:47", "10:\u0664\u0667", "1" * 5000 + ":2", "10:" + "9" * 5000, ":", "1:", ":1", "-1:2"):
+            with self.subTest(value=value[:12]):
+                code, out, err = run("plan", str(self.project), "--switch", value)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("OLD:NEW", err)
+
+    def test_a_number_beyond_what_the_game_can_read_is_refused_not_planned(self):
+        code, out, _ = run("plan", str(self.project), "--switch", "24:9007199254740992")
+        self.assertEqual(code, 1)
+        self.assertIn("too large", out)
+
+    def test_an_unreadable_map_is_said_in_the_plan_and_needs_confirmation(self):
+        (self.project / "Map002.json").write_bytes(b"{not json")
+        code, out, _ = run("plan", str(self.project), "--switch", "24:90")
+        self.assertEqual(code, 0)
+        self.assertIn("The search behind this plan was not complete", out)
+        self.assertIn("Could not read: Map002.json", out)
+        self.assertEqual(out.count("Could not read: Map002.json"), 1)
+        self.assertIn("was built from an incomplete search, so it will ask you to confirm first.", out)
+
+    def test_a_valid_project_has_no_search_warning(self):
+        _, out, _ = run("plan", str(self.project), "--switch", "24:90")
+        self.assertNotIn("not complete", out)
+        self.assertNotIn("Could not read", out)
+        self.assertNotIn("confirm", out)
+
+    def test_the_route_copies_are_in_the_preview(self):
+        data = project_data()
+        data["Map001.json"]["events"][1]["pages"][0]["list"][2]["parameters"][1]["list"].insert(0, route_step(27, [70]))
+        data["Map001.json"]["events"][1]["pages"][0]["list"].insert(3, command(505, [route_step(27, [70])], 1))
+        write_project(self.project, data)
+        _, out, _ = run("plan", str(self.project), "--switch", "70:90")
+        self.assertIn("Switch ON (movement route step): switch 70 -> 90", out)
+        self.assertIn("Movement Route (continued), the editor's copy of step 1: switch 70 -> 90", out)
 
 
 if __name__ == "__main__":

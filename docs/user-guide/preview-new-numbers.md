@@ -42,9 +42,17 @@ The preview refuses, and says why, when:
 
 * **the new number is already used** somewhere (a command, a condition, a range, a script or a message). Choose a free number. A number that your own plan moves away counts as free, except for uses this tool cannot edit (see below);
 * **the game does not have that many switches or variables.** The game ignores a write above its last switch or variable, so the change would silently do nothing. Add more in the editor (Database, System 1) first;
-* the same number appears twice, a number is changed to itself, or a number is not a whole number from 1.
+* the same number appears twice, a number is changed to itself, a number is not a whole number from 1, or it is too large for the game to read.
 
 The exit code is 1 when the plan cannot be applied, 2 for a mistake in the command, and 0 otherwise.
+
+## When the search was not complete
+
+If a data file could not be read (for example a map that is not valid JSON) or contains a command this version does not know, the preview says so under "The search behind this plan was not complete". Uses of the old number may be hiding there, so a plan like this will also ask you to confirm before it is applied.
+
+## Movement routes
+
+A "Switch ON" or "Switch OFF" step of a Set Movement Route is stored twice in the file: in the route, and again as the editor's own copy (a "Movement Route (continued)" line). The game only uses the route, but the preview lists both so that the editor still shows the new number after the change.
 
 ## Uses this tool cannot edit yet
 

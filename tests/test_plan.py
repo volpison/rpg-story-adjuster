@@ -153,5 +153,99 @@ class PathTests(unittest.TestCase):
         self.assertGreater(total, 6)
 
 
+class EditorCopyTests(unittest.TestCase):
+    """A Switch ON / OFF step inside a Set Movement Route is also written as a 505 line; both must change."""
+
+    def route(self):
+        return {"list": [route_step(1), route_step(27, [10]), route_step(28, [10]), {"code": 0}], "repeat": False,
+                "skippable": False, "wait": True}
+
+    def data(self, copies=True):
+        route = self.route()
+        cmds = [command(205, [-1, route])]
+        if copies:
+            cmds += [command(505, [route["list"][0]]), command(505, [route["list"][1]]),
+                     command(505, [route["list"][2]])]
+        return {"Map001.json": {"events": [None, {"id": 1, "name": "E", "pages": [
+            {"conditions": {}, "moveRoute": {"list": [route_step(27, [10]), {"code": 0}]},
+             "list": cmds + [command(0, [])]}]}]}}
+
+    def resolve(self, data, path):
+        for step in path:
+            data = data[step]
+        return data
+
+    def test_the_copies_change_with_the_steps_and_only_the_real_ones(self):
+        data = self.data()
+        plan = make_plan(walk_files(data), [(S, 10, 47)])
+        self.assertTrue(plan.ok)
+        # two steps in the 205, their two 505 copies, and the page's own movement step (no copy)
+        self.assertEqual(len(plan.changes), 5)
+        for c in plan.changes:
+            self.assertEqual(self.resolve(data["Map001.json"], c.path), 10, c)
+        copies = [c for c in plan.changes if "editor's copy" in c.what]
+        self.assertEqual(sorted(c.where for c in copies), ["command 3", "command 4"])
+        self.assertEqual(plan.warnings, ())
+
+    def test_applying_all_the_planned_changes_keeps_the_copies_equal_to_the_steps(self):
+        import copy
+        data = self.data()
+        plan = make_plan(walk_files(data), [(S, 10, 47)])
+        changed = copy.deepcopy(data)
+        for c in plan.changes:
+            holder = self.resolve(changed["Map001.json"], c.path[:-1])
+            holder[c.path[-1]] = c.new
+        page = changed["Map001.json"]["events"][1]["pages"][0]
+        steps = page["list"][0]["parameters"][1]["list"]
+        copies = [r["parameters"][0] for r in page["list"] if r["code"] == 505]
+        self.assertEqual(steps[:3], copies)
+
+    def test_a_505_that_is_not_the_copy_is_left_and_warned_about(self):
+        data = self.data()
+        data["Map001.json"]["events"][1]["pages"][0]["list"][2]["parameters"] = [route_step(27, [99])]
+        plan = make_plan(walk_files(data), [(S, 10, 47)])
+        self.assertEqual(len([c for c in plan.changes if "editor's copy" in c.what]), 1)
+        self.assertEqual(len(plan.warnings), 1)
+        self.assertIn("editor's copy", plan.warnings[0])
+
+    def test_without_505_lines_there_is_a_warning_not_a_crash(self):
+        plan = make_plan(walk_files(self.data(copies=False)), [(S, 10, 47)])
+        self.assertTrue(plan.ok)
+        self.assertEqual(len(plan.warnings), 2)
+
+    def test_a_pages_own_movement_needs_no_copy(self):
+        data = self.data(copies=False)
+        data["Map001.json"]["events"][1]["pages"][0]["list"] = [command(0, [])]
+        plan = make_plan(walk_files(data), [(S, 10, 47)])
+        self.assertEqual((len(plan.changes), plan.warnings), (1, ()))
+
+
+class CoverageTests(unittest.TestCase):
+    def test_the_holes_of_the_search_travel_with_the_plan(self):
+        w = walk_files({"Map001.json": {"events": [None, {"id": 1, "pages": [
+            {"conditions": {}, "list": [command(121, [10, 10, 0]), command(9999, []), 5]}]}]}})
+        plan = make_plan(w, [(S, 10, 47)])
+        self.assertTrue(plan.ok)
+        self.assertEqual(plan.coverage.unknown, {9999: 1})
+        self.assertEqual(len(plan.coverage.problems), 1)
+        self.assertTrue(plan.incomplete)
+        self.assertTrue(plan.needs_confirmation)
+
+    def test_a_complete_search_is_not_incomplete(self):
+        plan = make_plan(walk_of(command(121, [10, 10, 0])), [(S, 10, 47)])
+        self.assertFalse(plan.incomplete)
+        self.assertFalse(plan.needs_confirmation)
+
+
+class LimitTests(unittest.TestCase):
+    def test_the_patcher_maximum_is_enforced_even_when_the_game_does_not_say(self):
+        from rpg_story_adjuster.patch import MAX_INT
+        w = walk_of(command(121, [10, 10, 0]))
+        self.assertFalse(make_plan(w, [(S, 10, MAX_INT + 1)]).ok)
+        self.assertIn("too large", make_plan(w, [(S, 10, MAX_INT + 1)]).conflicts[0])
+        self.assertTrue(make_plan(w, [(S, 10, MAX_INT)]).ok)
+        self.assertFalse(make_plan(w, [(S, 10, 201)], limits={"switch": 200}).ok)
+
+
 if __name__ == "__main__":
     unittest.main()

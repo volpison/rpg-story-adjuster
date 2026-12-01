@@ -44,16 +44,26 @@ def event_file_names(folder: Path) -> list:
 def load_files(folder: Path) -> tuple:
     """Parse every event file. Returns ({name: value}, [Problem]); a file that cannot be read is a
     Problem and is left out, the others are still returned."""
+    files, problems, _ = _load(folder)
+    return files, problems
+
+
+def _load(folder: Path) -> tuple:
+    """Like load_files, and the sha256 of the very bytes that were parsed ({name: hex}). Each file is read
+    once, so what was parsed and what was hashed cannot differ."""
     files: dict = {}
     problems: list = []
+    signatures: dict = {}
     for name in event_file_names(folder):
         try:
-            files[name] = json.loads((Path(folder) / name).read_bytes().decode("utf-8-sig"))
+            raw = (Path(folder) / name).read_bytes()
+            files[name] = json.loads(raw.decode("utf-8-sig"))
+            signatures[name] = hashlib.sha256(raw).hexdigest()
         except OSError as e:
             problems.append(Problem(name, (), f"could not be opened ({e.strerror or e}), so it was not read"))
         except ValueError as e:
             problems.append(Problem(name, (), f"is not valid JSON ({e}), so it was not read"))
-    return files, problems
+    return files, problems, signatures
 
 
 def walk_project(project: Path) -> Walk:
@@ -66,34 +76,47 @@ def walk_project(project: Path) -> Walk:
 
 @dataclass(frozen=True)
 class Snapshot:
-    """What a plan is built on: the walk, the checksum of every file that was read, and the game's own limits.
-    `signatures` lets apply refuse to write when a file changed after it was read."""
+    """What a plan is built on: the walk, the checksum of every file the plan depends on, and the game's own
+    limits. `signatures` covers every event file that was read (maps, CommonEvents, Troops, Enemies) and
+    System.json (the limits come from it), so apply can refuse to write when any of them changed since."""
     walk: Walk
-    signatures: dict = field(default_factory=dict)       # file name -> sha256 of its bytes
+    signatures: dict = field(default_factory=dict)       # file name -> sha256 of the bytes that were read
     limits: dict = field(default_factory=dict)           # "switch" / "variable" -> the highest valid number
 
 
 def read_snapshot(project: Path) -> Snapshot:
     """Read the project once and keep the evidence a plan needs. Reads only."""
     folder = data_folder(project)
-    files, problems = load_files(folder)
+    files, problems, signatures = _load(folder)
     walk = walk_files(files)
     walk = Walk(walk.lists, tuple(problems) + walk.problems, walk.slots)
-    signatures = {name: hashlib.sha256((folder / name).read_bytes()).hexdigest() for name in sorted(files)}
-    return Snapshot(walk, signatures, system_limits(folder))
+    limits, system_signature = _system(folder)
+    if system_signature:
+        signatures["System.json"] = system_signature
+    return Snapshot(walk, dict(sorted(signatures.items())), limits)
 
 
 def system_limits(folder: Path) -> dict:
     """The highest switch and variable number the game has (the engine ignores a write above it). Empty for a
     System.json that does not say."""
+    return _system(folder)[0]
+
+
+def _system(folder: Path) -> tuple:
+    """(limits, sha256 of the System.json bytes that were read, or "" when it could not be read)."""
     try:
-        data = json.loads((Path(folder) / "System.json").read_bytes().decode("utf-8-sig"))
-    except (OSError, ValueError):
-        return {}
+        raw = (Path(folder) / "System.json").read_bytes()
+    except OSError:
+        return {}, ""
+    signature = hashlib.sha256(raw).hexdigest()
+    try:
+        data = json.loads(raw.decode("utf-8-sig"))
+    except ValueError:
+        return {}, signature
     limits = {}
     if isinstance(data, dict):
         for key, kind in (("switches", "switch"), ("variables", "variable")):
             names = data.get(key)
             if isinstance(names, list) and names:
                 limits[kind] = len(names) - 1            # the list starts with null at position 0
-    return limits
+    return limits, signature

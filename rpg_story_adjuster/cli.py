@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -10,6 +11,8 @@ from rpg_story_adjuster.plan import make_plan
 from rpg_story_adjuster.project import ProjectError, read_snapshot, walk_project
 from rpg_story_adjuster.report import render, render_plan
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
+
+_PLAIN_NUMBER = re.compile(r"[0-9]+")            # ASCII digits only: str.isdigit() accepts "\u00b2"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -38,9 +41,12 @@ def _pairs(args) -> tuple:
     for kind, values in ((SWITCH, args.switch), (VARIABLE, args.variable)):
         for value in values:
             old, _, new = value.partition(":")
-            if not (old.isdigit() and new.isdigit()):
+            try:
+                if not (_PLAIN_NUMBER.fullmatch(old) and _PLAIN_NUMBER.fullmatch(new)):
+                    raise ValueError(value)
+                pairs.append((kind, int(old), int(new)))
+            except ValueError:                                  # also a number with thousands of digits
                 return None, f"{value!r} is not OLD:NEW with two whole numbers, for example 10:47."
-            pairs.append((kind, int(old), int(new)))
     if not pairs:
         return None, "Give at least one --switch OLD:NEW or --variable OLD:NEW."
     return pairs, None
