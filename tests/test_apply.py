@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sys
 import tempfile
@@ -389,13 +390,13 @@ class LockTests(Base):
             calls.append(path.name)
             write_atomic(path, content)
             if len(calls) == 1:                                        # the editor saves the other file now
-                (self.folder / ("Map001.json" if path.name == "CommonEvents.json" else "CommonEvents.json")
-                 ).write_bytes(editor_copy if path.name == "CommonEvents.json" else before["CommonEvents.json"] + b" ")
+                (self.folder / "Map001.json").write_bytes(editor_copy)
 
         with self.assertRaisesRegex(ApplyError, "changed while the change was being applied"):
             apply_plan(self.folder, plan, now=WHEN, writer=writer)
         self.assertEqual(calls, ["CommonEvents.json"])                 # the second file was never overwritten
         self.assertEqual((self.folder / "CommonEvents.json").read_bytes(), before["CommonEvents.json"])
+        self.assertEqual((self.folder / "Map001.json").read_bytes(), editor_copy)   # and the editor's save survives
 
 
 class FailedRollbackTests(Base):
@@ -420,6 +421,37 @@ class FailedRollbackTests(Base):
         self.assertEqual(done["restored"], ["Map001.json"])
         self.assertEqual((self.folder / "Map001.json").read_bytes(), self.before["Map001.json"])
         self.assertEqual(list_operations(self.folder)[0]["status"], UNDONE)
+
+
+    def failing_rollback(self):
+        from unittest import mock
+        plan = plan_for(self.folder, (S, 24, 90))
+        real = write_atomic
+
+        def failing_in_data(path, data):
+            if Path(path).parent == self.folder:
+                Path(path).write_bytes(data[: len(data) // 2])
+                raise WriteError("locked")
+            real(path, data)
+
+        with mock.patch("rpg_story_adjuster.apply.write_atomic", failing_in_data):
+            with self.assertRaises(ApplyError):
+                apply_plan(self.folder, plan, now=WHEN, writer=failing_in_data)
+
+    def test_the_checksum_left_by_the_failed_rollback_is_recorded(self):
+        self.failing_rollback()
+        (op,) = list_operations(self.folder)
+        torn = (self.folder / "Map001.json").read_bytes()
+        self.assertEqual(op["residual"], {"Map001.json": hashlib.sha256(torn).hexdigest()})
+
+    def test_an_edit_made_after_a_failed_rollback_is_not_erased_by_undo(self):
+        self.failing_rollback()
+        edited = b"the user's own work"
+        (self.folder / "Map001.json").write_bytes(edited)
+        with self.assertRaisesRegex(ApplyError, "unknown state|changed after"):
+            undo_operation(self.folder)
+        self.assertEqual((self.folder / "Map001.json").read_bytes(), edited)
+        self.assertEqual(list_operations(self.folder)[0]["status"], "rollback-failed")
 
 
 class InventoryTests(Base):

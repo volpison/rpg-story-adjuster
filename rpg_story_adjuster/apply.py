@@ -128,15 +128,18 @@ def _apply_locked(data: Path, plan: Plan, when: datetime, writer: Callable) -> d
         "files": {name: {"before": _sha(originals[name]), "after": _sha(new)} for name, new in changed.items()},
     }
     _write_backup(folder, changed, originals, manifest)
+    attempted = []                                              # only files this run may have touched are restored
     try:
         for name, new in changed.items():
             _still(data / name, manifest["files"][name]["before"])    # the editor may have saved since the check
+            attempted.append(name)                                  # from here on a half-written file is ours
             writer(data / name, new)
         _verify(data, plan, originals, changed)
     except (OSError, ApplyError, ProjectError) as e:
-        failed = _restore(data, folder, list(changed), manifest)    # a half-written file is restored as well
+        failed = _restore(data, folder, attempted, manifest)
         if failed:
-            _update_manifest(folder, status=ROLLBACK_FAILED, reason=str(e), failed_files=sorted(failed))
+            _update_manifest(folder, status=ROLLBACK_FAILED, reason=str(e), failed_files=sorted(failed),
+                             residual={name: _residual(data / name) for name in sorted(failed)})
             raise ApplyError(f"{e}\nSome files could NOT be put back ({', '.join(failed)}). Close the program that "
                              f"has them open and run undo to finish putting them back, or copy them from "
                              f"{folder} by hand.") from None
@@ -144,6 +147,14 @@ def _apply_locked(data: Path, plan: Plan, when: datetime, writer: Callable) -> d
         raise ApplyError(f"{e}\nYour files were put back as they were.") from None
     _update_manifest(folder, status=APPLIED)
     return {"operation": operation, "folder": folder, "files": sorted(changed), "numbers": len(plan.changes)}
+
+
+def _residual(path: Path) -> str | None:
+    """The checksum of what a failed rollback left in a file (None when it cannot even be read)."""
+    try:
+        return _sha(path.read_bytes())
+    except OSError:
+        return None
 
 
 def _still(path: Path, sha: str) -> None:
@@ -361,6 +372,10 @@ def _check_fields(name: str, manifest: dict) -> None:
     failed = manifest.get("failed_files", [])
     if not (isinstance(failed, list) and all(isinstance(f, str) for f in failed)):
         bad("the list of files that failed")
+    residual = manifest.get("residual", {})
+    if not (isinstance(residual, dict) and all(isinstance(k, str) and (v is None or isinstance(v, str))
+                                               for k, v in residual.items())):
+        bad("the checksums left by a failed rollback")
 
 
 def undo_operation(project: Path, operation: str | None = None, *, writer: Callable = write_atomic) -> dict:
@@ -392,6 +407,7 @@ def _undo_locked(data: Path, operation: str | None, writer: Callable) -> dict:
         raise ApplyError("There is nothing to undo: no applied operation was found in the backups of this project.")
     folder = chosen["folder"]
     broken = set(chosen.get("failed_files", []))            # a failed rollback may have left these half-written
+    residual = chosen.get("residual", {})                   # what exactly it left, as a checksum
     to_write = {}
     for name, shas in sorted(chosen["files"].items()):
         try:
@@ -400,6 +416,10 @@ def _undo_locked(data: Path, operation: str | None, writer: Callable) -> dict:
             raise ApplyError(f"{name} cannot be read, so the operation cannot be undone safely.") from None
         if current == shas["before"]:
             continue                                        # already as it was (an interrupted run)
+        if name in broken and current != shas["after"] and current != residual.get(name):
+            raise ApplyError(f"{name} was left in an unknown state by a rollback that failed, or was changed "
+                             f"after that, so undo cannot tell whether restoring it would erase your work. "
+                             f"Copy the file from the backup folder {folder} by hand if you want the original.")
         if current != shas["after"] and name not in broken:
             raise ApplyError(f"{name} was changed after the operation (by you, the editor or another change). "
                              "Undoing now would erase those changes, so nothing was undone. Undo the later "

@@ -231,4 +231,6 @@ Not verified: a run on Windows (file locking, the editor holding a file open), a
 * *Manifest fields are validated* (non-empty `files`, plain file names without paths, known status); a damaged one is a refusal, not a traceback.
 * *Files that could not be read are part of the inventory,* so confirming past them is not reported as a new file; their raw bytes are hashed before parsing so a later change is still caught.
 * *The undo command printed by `apply` is quoted* for the shell in use, so paths with spaces can be pasted.
+* *Rollback only touches files this run attempted.* A file rejected by the re-check (saved by the editor) was never written by us, so it is not restored over. The list is built after the check passes and before the write.
+* *Failed-rollback recovery is bound to the contents left behind.* The manifest records `residual`, the checksum of each file after the failed rollback. Undo restores a file only if it still has that checksum (or the "after" one); a later edit, or an unreadable residual, is refused with a pointer to the backup folder.
 
