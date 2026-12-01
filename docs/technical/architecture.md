@@ -46,7 +46,9 @@ Modules appear with their phase. Present:
 * `commands/table.py` also holds the movement route steps (`ROUTE_STEPS`: Switch ON, Switch OFF, Script); route step codes are a separate number space from command codes.
 * `scan.py`: where is switch or variable N used. Reads each command's slots through the table's roles; reports hits, ranges that contain the ID, and coverage (what was not looked at). Pure.
 * `report.py`: a scan result as lines of text. Pure.
-* `cli.py` and `__main__.py`: the command line (`python -m rpg_story_adjuster scan PROJECT --switch N`). Thin; read-only.
+* `plan.py`: a plan to give numbers new numbers: the `Change`s (each a JSON path to one whole number, ready for `IntPatch`), what is `Left` (ranges, scripts, messages it cannot edit), the conflicts, the file signatures. Pure; changes nothing.
+* `project.py` also has `read_snapshot` (the walk, the sha256 of the very bytes parsed for every event file read plus `System.json`, which the limits come from, and the game's switch and variable limits). Each file is read once, so what was parsed and what was hashed cannot differ.
+* `cli.py` and `__main__.py`: the command line (`scan PROJECT --switch N`, `plan PROJECT --switch OLD:NEW`). Thin; read-only.
 
 Planned: `plan` and `apply` (reassign, with backup, signature check, rollback and rescan), `printer` and `parser` (readable form), `cli`.
 

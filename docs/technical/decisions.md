@@ -173,3 +173,26 @@ Decisions:
 
 Checked: on the real project there are 193 routes (one end step each: 193 steps of code 0, counted independently), all step codes are within 0 to 45 and the project has no Switch ON, Switch OFF or Script step, so the scan finds nothing new there and says so. The step paths are covered by unit tests only, from the engine code above.
 
+## 2026-11-30: phase 2, the plan (first of two pull requests)
+
+What: `plan.make_plan(walk, pairs, limits, signatures)` turns the scans of the old and the new numbers into a `Plan`: the `Change`s, the uses it `Left` alone, the conflicts, the warnings and the file signatures. `plan` on the command line prints it. Nothing writes.
+
+Decided with the author (before the code):
+* *Unedited uses need confirmation.* When the old number is also in a range, a script or a message (which this version cannot edit), apply will refuse unless the person confirms; the plan says so. Computed numbers (`value(x)`) are a warning only.
+* *Backups go inside the project's data folder* (a `.story-adjuster/backups/<date-time>/` folder with only the changed files), so a backup travels with the game copy. Apply and undo are the second pull request.
+* *Two pull requests:* the plan first (read-only, testable on a real game), then apply, backup, rollback, undo and the rescan proof.
+
+Decisions in the plan:
+* *Pairs are checked as a whole* (no number twice as old or new, none to itself, whole numbers from 1) before any scan.
+* *A new number must exist.* `Game_Switches.setValue` and `Game_Variables.setValue` ignore an ID at or above the length of `$dataSystem.switches` / `variables`. A plan to a number above the last would silently do nothing, so it is refused when `System.json` says how many there are (and not checked when it does not).
+* *A new number must be free.* Any use blocks it. A number the same plan moves away is free for the uses the plan edits, so swaps and chains work; a range, script or message that names it is not edited and would silently change meaning, so it still blocks. A range that contains a new number blocks it for the same reason.
+* *All changes come from the original scan.* Each path is changed once, from its old value, so a swap needs no ordering.
+* *A change is a path to one whole number,* the same kind of path `IntPatch` takes. A Control Switches range of one has two numbers (both change).
+* *Signatures* (sha256 of the bytes that were parsed, for every event file read and for `System.json`, whose limits the plan used) travel with the plan so apply can refuse to write when any of them changed after the scan. Each file is read once; hashing and parsing use the same buffer.
+* *The holes of the search stay visible.* The plan carries the scan's coverage. A file that could not be read, or a command or route step the project does not know, is printed in the plan and makes it need confirmation, like the uses it cannot edit. Plugin commands are not listed (every plugin game has them; the scan report names them).
+* *The editor's copies of route steps change with the steps.* A Switch ON / OFF step in a Set Movement Route also exists as a 505 line. The engine ignores the 505 lines, but the editor shows them, so the plan also emits their paths (this keeps the rule recorded above: both places change together). They are not scan hits, so scan counts do not change. A 505 line that is not the copy of its step is left alone and warned about. A page's own movement has no 505 lines.
+* *Numbers above the patcher's maximum are refused* even when `System.json` does not say how many switches there are, so every plan is one `IntPatch` can write.
+* *Command line numbers are ASCII digits only,* and a number with thousands of digits is a command mistake (exit 2), not a traceback.
+
+Checked: on the real project, for 238 numbers (switches and variables 1 to 119) the plan has exactly as many changes as the scan has slots, and all 272 planned paths point at an integer equal to the old number in the file's own JSON. The unit tests assert the same for every kind of place (command slots, route steps, conditions, common event triggers, enemy actions). Not yet checked: applying them (the second pull request).
+

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from rpg_story_adjuster.commands import table
 from rpg_story_adjuster.model import Problem
+from rpg_story_adjuster.plan import Plan
 from rpg_story_adjuster.scan import NOT_SEARCHED, ScanResult
 
 _USE = {"set": "sets it", "read": "reads it", "condition": "tests it"}
@@ -78,6 +79,19 @@ def render(result: ScanResult) -> list:
     return lines
 
 
+def _coverage_notes(cov) -> list:
+    """What a scan could not read or did not know (shared by the plan; the scan report words it its own way).
+    Plugin commands are not listed here: every plugin game has them and the scan report names them."""
+    notes = [f"Could not read: {problem}" for problem in cov.problems]
+    if cov.unknown:
+        notes.append("Commands this version does not know, so they were not looked at: "
+                     + ", ".join(f"{n} x code {c}" for c, n in cov.unknown.items()) + ".")
+    if cov.unknown_steps:
+        notes.append("Movement route steps this version does not know, so they were not looked at: "
+                     + ", ".join(f"{n} x step {c}" for c, n in cov.unknown_steps.items()) + ".")
+    return notes
+
+
 def _where(hit) -> str:
     return f"{'step' if hit.step else 'command'} {hit.index + 1}"
 
@@ -100,3 +114,70 @@ def _place(label: str, file: str) -> str:
 
 def problems_text(problems) -> list:
     return [str(p) for p in problems if isinstance(p, Problem)]
+
+
+_LEFT_HEADS = {
+    "range": "Ranges that contain an old number (one number cannot be edited to move just that ID)",
+    "script": "Scripts that name an old number (not edited by this version)",
+    "message": "Messages that show an old variable with \\V[n] (not edited by this version)",
+    "computed": "Numbers built by a script, which may or may not be an old number (not checked)",
+}
+
+
+def render_plan(plan: Plan) -> list:
+    """A plan as text. Always says that nothing was changed."""
+    lines = []
+    pairs = ", ".join(f"{k} {o} -> {n}" for k, o, n in plan.pairs) or "(none)"
+    lines.append(f"Plan: {pairs}")
+    lines.append("This is a preview. Nothing in your project was changed.")
+    if plan.conflicts:
+        lines.append("")
+        lines.append("This plan cannot be applied:")
+        lines.extend(f"  {c}" for c in plan.conflicts)
+    if plan.changes:
+        lines.append("")
+        files = plan.files
+        places = []                                   # one line per place; a range of one has two numbers
+        for c in plan.changes:
+            key = (c.file, c.label, c.where, c.what, c.kind, c.old, c.new)
+            if key not in places:
+                places.append(key)
+        lines.append(f"{len(places)} {'place' if len(places) == 1 else 'places'} would change "
+                     f"({len(plan.changes)} {'number' if len(plan.changes) == 1 else 'numbers'}), "
+                     f"in {len(files)} {'file' if len(files) == 1 else 'files'}:")
+        current = None
+        for file, label, where, what, kind, old, new in places:
+            if file != current:
+                current = file
+                lines.append("")
+                lines.append(file)
+            lines.append(f"  {_place(label, file)} · {where} · {what}: {_NAME[kind].lower()} {old} -> {new}")
+    elif not plan.conflicts:
+        lines.append("")
+        lines.append("No numbers would change.")
+    for category, head in _LEFT_HEADS.items():
+        items = [i for i in plan.left if i.category == category]
+        if not items:
+            continue
+        lines.append("")
+        lines.append(f"{head}: {len(items)}")
+        for i in sorted(items, key=lambda i: (i.file, i.label, i.where)):
+            lines.append(f"  {i.file} · {_place(i.label, i.file)} · {i.where} · {_NAME[i.kind].lower()} {i.old}: "
+                         f"{i.detail}")
+    notes = _coverage_notes(plan.coverage)
+    if notes:
+        lines.append("")
+        lines.append("The search behind this plan was not complete, so uses of an old number may be missing:")
+        lines.extend(f"  {n}" for n in notes)
+    if plan.needs_confirmation:
+        lines.append("")
+        reasons = []
+        if any(i.category != "computed" for i in plan.left):
+            reasons.append("would leave the uses listed above on the old number")
+        if plan.incomplete:
+            reasons.append("was built from an incomplete search")
+        lines.append(f"Applying this plan {' and '.join(reasons)}, so it will ask you to confirm first.")
+    for w in plan.warnings:
+        lines.append("")
+        lines.append(f"Note: {w}")
+    return lines

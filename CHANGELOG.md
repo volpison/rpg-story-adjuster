@@ -5,6 +5,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Added
+- `python -m rpg_story_adjuster plan PROJECT --switch 10:47` (or `--variable`, several pairs allowed) previews giving a switch or variable a new number. It shows every place that would change, refuses a new number that is already used or that the game does not have, and lists the uses it cannot edit (ranges, scripts, messages). **It changes nothing in your project**; applying a plan comes in a later version. See [Preview giving a switch or variable a new number](docs/user-guide/preview-new-numbers.md).
 - `python -m rpg_story_adjuster scan PROJECT --switch N` (or `--variable N`) finds where a switch or variable is used in event commands: file, event, page, command, and whether the command sets, reads or tests it. It never changes your project and always says what it did not search (plugin commands are not searched yet). It also lists the conditions that start things: event page conditions (switch 1, switch 2, variable), troop page switches, common event trigger switches and enemy action switches. It also finds scripts that name the number (`$gameSwitches.value(10)`) and message texts that show a variable (`\V[10]`), and lists numbers that a script computes (`value(x)`) apart, as "may or may not be this one". It also reads movement routes: the Switch ON and Switch OFF steps of a Set Movement Route and of an event's own movement, and scripts inside them. See [Find where a switch or variable is used](docs/user-guide/find-where-used.md).
 
 <!--

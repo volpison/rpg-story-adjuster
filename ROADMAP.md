@@ -90,9 +90,9 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 
 **Goal:** the concrete request: every `Set Switch 10` and `If Switch 10` becomes 47. Numbers only: it uses `IntPatch` and nothing else.
 
-- [ ] Plan and preview (command line first), grouped by file; "this changes nothing yet" is explicit
-- [ ] Conflict checks: refuse a **new ID that is already used**; a **range** that contains the old ID is reported and left unchanged (splitting it is Phase 5); warn about dynamic references to the old ID
-- [ ] Batch: several old → new pairs in one plan (swaps and chains in one go)
+- [x] Plan and preview (command line first), grouped by file; "this changes nothing yet" is explicit
+- [x] Conflict checks: refuse a **new ID that is already used**; a **range** that contains the old ID is reported and left unchanged (splitting it is Phase 5); warn about dynamic references to the old ID
+- [x] Batch: several old → new pairs in one plan (swaps and chains in one go)
 - [ ] `apply`: signature check (refuse if files changed since the scan), a project-local backup per operation, per-file write through the safe writer, rollback on failure, an Undo entry
 - [ ] **Rescan after apply**; fail loudly unless the old ID has zero hits, the new ID has exactly its old plus the moved hits, and every file the plan did not name has the same checksum as before
 - [ ] Optional, off by default: update labels in `System.json`
