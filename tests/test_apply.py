@@ -454,6 +454,65 @@ class FailedRollbackTests(Base):
         self.assertEqual(list_operations(self.folder)[0]["status"], "rollback-failed")
 
 
+    def test_undo_after_a_failed_rollback_leaves_files_the_run_never_wrote_alone(self):
+        data = self.data()
+        data["CommonEvents.json"][1]["list"].insert(0, command(121, [24, 24, 0]))
+        write_project(self.folder, data)
+        before = files_of(self.folder)
+        plan = plan_for(self.folder, (S, 24, 90))
+        editor_copy = before["Map001.json"].replace(b"Innkeeper", b"Barkeeper")
+        calls = []
+
+        def writer(path, content):
+            calls.append(path.name)
+            write_atomic(path, content)
+            if len(calls) == 1:
+                (self.folder / "Map001.json").write_bytes(editor_copy)    # saved by the editor, never ours
+
+        from unittest import mock
+        real = write_atomic
+
+        def breaking_restore(path, content):
+            if Path(path) == self.folder / "CommonEvents.json" and content == before["CommonEvents.json"]:
+                raise WriteError("locked")
+            real(path, content)
+
+        with mock.patch("rpg_story_adjuster.apply.write_atomic", breaking_restore):
+            with self.assertRaisesRegex(ApplyError, "could NOT be put back"):
+                apply_plan(self.folder, plan, now=WHEN, writer=writer)
+        done = undo_operation(self.folder)
+        self.assertEqual(done["restored"], ["CommonEvents.json"])
+        self.assertEqual((self.folder / "CommonEvents.json").read_bytes(), before["CommonEvents.json"])
+        self.assertEqual((self.folder / "Map001.json").read_bytes(), editor_copy)
+
+    def test_when_the_note_for_undo_cannot_be_saved_the_message_says_so(self):
+        from unittest import mock
+        plan = plan_for(self.folder, (S, 24, 90))
+        real = write_atomic
+
+        def failing(path, data):
+            if Path(path).parent == self.folder:
+                Path(path).write_bytes(data[: len(data) // 2])
+                raise WriteError("locked")
+            real(path, data)
+
+        with mock.patch("rpg_story_adjuster.apply.write_atomic", failing), \
+                mock.patch("rpg_story_adjuster.apply._update_manifest", return_value=False):
+            with self.assertRaisesRegex(ApplyError, "could not be saved either.*by hand"):
+                apply_plan(self.folder, plan, now=WHEN, writer=failing)
+
+
+class LockWriteTests(Base):
+    def test_a_lock_that_cannot_be_written_is_a_plain_refusal_and_leaves_nothing_behind(self):
+        from unittest import mock
+        plan = plan_for(self.folder, (S, 24, 90))
+        with mock.patch("rpg_story_adjuster.apply.os.fdopen", side_effect=OSError(28, "No space left on device")):
+            with self.assertRaisesRegex(ApplyError, "lock file could not be written"):
+                apply_plan(self.folder, plan)
+        self.assertFalse((self.folder / ".story-adjuster" / "lock").exists())
+        self.nothing_changed()
+
+
 class InventoryTests(Base):
     def test_an_unreadable_file_can_be_confirmed_and_a_later_change_to_it_is_caught(self):
         (self.folder / "Map002.json").write_bytes(b"{not json")

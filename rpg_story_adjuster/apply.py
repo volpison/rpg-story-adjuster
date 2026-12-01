@@ -92,6 +92,15 @@ def _locked(data: Path):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(f"pid {os.getpid()} since {datetime.now().isoformat(timespec='seconds')}\n")
+    except OSError as e:
+        try:
+            lock.unlink()
+        except OSError:
+            pass
+        raise ApplyError(f"The lock file could not be written ({e.strerror or e}), so nothing was changed. "
+                         f"Check free space and that the project folder is writable; if {lock} is still there, "
+                         "delete it.") from None
+    try:
         yield
     finally:
         try:
@@ -138,11 +147,16 @@ def _apply_locked(data: Path, plan: Plan, when: datetime, writer: Callable) -> d
     except (OSError, ApplyError, ProjectError) as e:
         failed = _restore(data, folder, attempted, manifest)
         if failed:
-            _update_manifest(folder, status=ROLLBACK_FAILED, reason=str(e), failed_files=sorted(failed),
-                             residual={name: _residual(data / name) for name in sorted(failed)})
-            raise ApplyError(f"{e}\nSome files could NOT be put back ({', '.join(failed)}). Close the program that "
-                             f"has them open and run undo to finish putting them back, or copy them from "
-                             f"{folder} by hand.") from None
+            saved = _update_manifest(folder, status=ROLLBACK_FAILED, reason=str(e), failed_files=sorted(failed),
+                                     residual={name: _residual(data / name) for name in sorted(failed)})
+            if saved:
+                how = ("Close the program that has them open and run undo to finish putting them back, or copy "
+                       f"them from {folder} by hand (save a copy of any file you changed yourself first).")
+            else:
+                how = (f"The note that lets undo finish the job could not be saved either, so undo may refuse. "
+                       f"Copy the originals from {folder} into the data folder by hand (save a copy of any file "
+                       "you changed yourself first).")
+            raise ApplyError(f"{e}\nSome files could NOT be put back ({', '.join(failed)}). {how}") from None
         _update_manifest(folder, status=ROLLED_BACK, reason=str(e))
         raise ApplyError(f"{e}\nYour files were put back as they were.") from None
     _update_manifest(folder, status=APPLIED)
@@ -247,14 +261,16 @@ def _manifest_bytes(manifest: dict) -> bytes:
     return (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
-def _update_manifest(folder: Path, **fields) -> None:
-    """Rewrite the manifest with some fields changed, keeping every other field (also unknown ones)."""
+def _update_manifest(folder: Path, **fields) -> bool:
+    """Rewrite the manifest with some fields changed, keeping every other field (also unknown ones).
+    Returns False when that was not possible (the backup files themselves are what matter)."""
     try:
         manifest = json.loads((folder / MANIFEST).read_bytes().decode("utf-8"))
         manifest.update(fields)
         write_atomic(folder / MANIFEST, _manifest_bytes(manifest))
     except (OSError, ValueError):
-        pass                                            # the backup files themselves are what matter
+        return False
+    return True
 
 
 def _restore(data: Path, folder: Path, names: list, manifest: dict) -> list:
@@ -409,7 +425,10 @@ def _undo_locked(data: Path, operation: str | None, writer: Callable) -> dict:
     broken = set(chosen.get("failed_files", []))            # a failed rollback may have left these half-written
     residual = chosen.get("residual", {})                   # what exactly it left, as a checksum
     to_write = {}
-    for name, shas in sorted(chosen["files"].items()):
+    files = chosen["files"]
+    if chosen["status"] == ROLLBACK_FAILED and broken:      # the other files were never touched by the run: leave them
+        files = {n: s for n, s in files.items() if n in broken}
+    for name, shas in sorted(files.items()):
         try:
             current = _sha((data / name).read_bytes())
         except OSError:
@@ -419,7 +438,7 @@ def _undo_locked(data: Path, operation: str | None, writer: Callable) -> dict:
         if name in broken and current != shas["after"] and current != residual.get(name):
             raise ApplyError(f"{name} was left in an unknown state by a rollback that failed, or was changed "
                              f"after that, so undo cannot tell whether restoring it would erase your work. "
-                             f"Copy the file from the backup folder {folder} by hand if you want the original.")
+                             f"Save a copy of the file as it is now, then copy the original from the backup folder {folder}.")
         if current != shas["after"] and name not in broken:
             raise ApplyError(f"{name} was changed after the operation (by you, the editor or another change). "
                              "Undoing now would erase those changes, so nothing was undone. Undo the later "
