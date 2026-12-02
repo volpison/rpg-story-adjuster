@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -498,7 +499,7 @@ class FailedRollbackTests(Base):
 
         with mock.patch("rpg_story_adjuster.apply.write_atomic", failing), \
                 mock.patch("rpg_story_adjuster.apply._update_manifest", return_value=False):
-            with self.assertRaisesRegex(ApplyError, "could not be saved either.*by hand"):
+            with self.assertRaisesRegex(ApplyError, "could not be saved either.*Copy only the files named above \\(Map001.json\\).*Do not copy the other"):
                 apply_plan(self.folder, plan, now=WHEN, writer=failing)
 
 
@@ -511,6 +512,17 @@ class LockWriteTests(Base):
                 apply_plan(self.folder, plan)
         self.assertFalse((self.folder / ".story-adjuster" / "lock").exists())
         self.nothing_changed()
+
+    def test_the_descriptor_is_closed_when_no_file_object_took_it_over(self):
+        from unittest import mock
+        plan = plan_for(self.folder, (S, 24, 90))
+        closed = []
+        real_close = os.close
+        with mock.patch("rpg_story_adjuster.apply.os.fdopen", side_effect=OSError(28, "full")), \
+                mock.patch("rpg_story_adjuster.apply.os.close", side_effect=lambda fd: (closed.append(fd), real_close(fd))):
+            with self.assertRaises(ApplyError):
+                apply_plan(self.folder, plan)
+        self.assertEqual(len(closed), 1)                      # on Windows an open lock cannot be deleted
 
 
 class InventoryTests(Base):

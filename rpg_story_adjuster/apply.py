@@ -90,7 +90,12 @@ def _locked(data: Path):
         raise ApplyError(f"The backup could not be made ({e.strerror or e}), so nothing was changed. Check that "
                          "the project folder is writable and has free space.") from None
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
+        try:
+            f = os.fdopen(fd, "w", encoding="utf-8")
+        except OSError:
+            os.close(fd)                                    # no file object owns it yet: close it ourselves
+            raise
+        with f:                                             # from here the file object closes it, also on errors
             f.write(f"pid {os.getpid()} since {datetime.now().isoformat(timespec='seconds')}\n")
     except OSError as e:
         try:
@@ -151,11 +156,12 @@ def _apply_locked(data: Path, plan: Plan, when: datetime, writer: Callable) -> d
                                      residual={name: _residual(data / name) for name in sorted(failed)})
             if saved:
                 how = ("Close the program that has them open and run undo to finish putting them back, or copy "
-                       f"them from {folder} by hand (save a copy of any file you changed yourself first).")
+                       f"only these files from {folder} by hand (save a copy of any file you changed yourself first).")
             else:
                 how = (f"The note that lets undo finish the job could not be saved either, so undo may refuse. "
-                       f"Copy the originals from {folder} into the data folder by hand (save a copy of any file "
-                       "you changed yourself first).")
+                       f"Copy only the files named above ({', '.join(failed)}) from {folder} into the data "
+                       "folder by hand. Do not copy the other backup files: they can be older than your "
+                       "current copies. Save a copy of any file you changed yourself first.")
             raise ApplyError(f"{e}\nSome files could NOT be put back ({', '.join(failed)}). {how}") from None
         _update_manifest(folder, status=ROLLED_BACK, reason=str(e))
         raise ApplyError(f"{e}\nYour files were put back as they were.") from None

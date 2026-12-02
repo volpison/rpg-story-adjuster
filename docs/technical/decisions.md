@@ -233,4 +233,6 @@ Not verified: a run on Windows (file locking, the editor holding a file open), a
 * *The undo command printed by `apply` is quoted* for the shell in use, so paths with spaces can be pasted.
 * *Rollback only touches files this run attempted.* A file rejected by the re-check (saved by the editor) was never written by us, so it is not restored over. The list is built after the check passes and before the write.
 * *Failed-rollback recovery is bound to the contents left behind.* The manifest records `residual`, the checksum of each file after the failed rollback. Undo restores a file only if it still has that checksum (or the "after" one); a later edit, or an unreadable residual, is refused with a pointer to the backup folder.
+* *Manual recovery names only the failed files,* in the message and the guide: the backup also holds files the run never wrote, whose backup copy can be older than what the user has now.
+* *The lock's descriptor is closed when `os.fdopen` fails* (no file object owns it, and on Windows an open lock cannot be deleted). Found by the Windows CI run.
 
