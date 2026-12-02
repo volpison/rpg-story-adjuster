@@ -40,7 +40,7 @@ Puts back the files of the last apply, byte for byte, from its backup. Use `--op
 
 In your project's `data` folder: `data/.story-adjuster/backups/<date-time>-<code>/`. It holds a copy of each changed file and a small `manifest.json`. It is kept after an undo.
 
-**Before you deploy or release the game, delete the `.story-adjuster` folder** (or leave it out of the release), so the backups do not ship with the game.
+The RPG Maker MZ editor ignores this folder. **Before you deploy or release the game, delete the `.story-adjuster` folder** (or leave it out of the release), so the backups do not ship with the game.
 
 ## If something goes wrong
 
