@@ -1,0 +1,10 @@
+#! rpg-story-text 1
+file "Troops.json"
+troop 1 "Slimes"
+  page 1
+    raw 121 [5, 5, 1]
+  end page
+  page 2
+  end page
+end troop
+end file

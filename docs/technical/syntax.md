@@ -173,6 +173,9 @@ raw list
 end raw list
 ```
 
+  A record whose keys are not exactly `code`, `indent`, `parameters` in that order (a missing `parameters`, another order) cannot be said as `CODE INDENT PARAMS`; its line is the record as one JSON object, `{"code":121,"parameters":[1],"indent":0}`, so that nothing is invented or reordered. A list is also printed as a `raw list` when any friendly or `raw` line could not read back exactly (an absent `parameters` key, a stored indent that is not where the structure puts it).
+* A text line whose text cannot be on one line (a line break, a tab or another control character, U+2028, U+2029, U+0085, a lone surrogate) is printed as a `raw` line instead of `|text|`. In JSON strings, U+2028, U+2029 and U+0085 are written as `\uXXXX` and a lone surrogate as an escape, so the file is always valid UTF-8.
+
 ## Decisions and what was left out
 
 * **Text lines between pipes (decided).** Left out: a JSON string per line (every backslash doubled; 11% of dialogue lines become noise) and a pipe-prefix with a visible end marker (a second symbol to learn, and it still needs rules for when to write it).

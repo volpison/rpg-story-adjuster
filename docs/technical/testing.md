@@ -13,6 +13,10 @@ node scripts/version.mjs check         # every version file says the same
 
 The tests mirror the package. Pure rules (the table, the scanner, the printer, the parser, the planner) get the most tests because they are fast and need no disk. The boundary is tested on small projects built in a temporary folder.
 
+## Golden files
+
+`tests/golden/corpus/*.txt` is the printed text of the corpus. A change to the printer shows as a diff there. To accept a deliberate change: `UPDATE_GOLDEN=1 python -m unittest tests.test_printer`, then read the diff of `tests/golden` before committing it. The same tests print every list of the corpus and read it back with `tests/mini_reader.py`, a stand-in for the parser.
+
 ## Fixtures must have the real shape
 
 A test that passes against a shape the code invented proves nothing. Fixtures use the parameter shapes MZ itself defines, copied from:
