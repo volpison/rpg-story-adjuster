@@ -92,13 +92,14 @@ Read-only first (ChatGPT's recommendation, and it is right): pick a file, event 
 
 ## Round-trip contracts
 
-These are tests, and each phase of the roadmap names the ones it must pass. "Corpus" means the redacted fixtures in the repository, plus, for the project's author, the command that checks a whole real project locally (the maps hold game text and are not committed).
+These are tests, and each phase of the roadmap names the ones it must pass. "Corpus" means the hand-made project in `tests/corpus.py` (every block shape, and the shapes the rules must refuse), plus, for the project's author, `check`, which runs the same gates on a whole real project locally (real maps hold game text and are not committed).
 
 | Level | Contract | Proved by |
 |---|---|---|
 | R0 | A file nobody edited is not written, and its bytes are unchanged. | apply on a project with no plan; checksums |
-| R1 | The compact serialisation of a page's command list equals the bytes in the file. | corpus test (161 of 161 on the ten real maps) |
-| R2 | `lower(lift(list)) == list`, and `indent` is derived, not stored. | corpus test |
+| R1 | The compact serialisation of a page's command list equals the bytes in the file. | `check` and the corpus test (51,415 of 51,415 lists on a real 366-file game) |
+| R2 | `lower(lift(list))` equals the list as the file holds it (value, kind and key order), and `indent` is derived, not stored. | `check` and the corpus test |
+| R2b | A `ListPatch` that replaces each list by its own lowered form leaves the file's bytes identical. | `check` and the corpus test |
 | R3 | `parse(print(blocks)) == blocks`; the printer is deterministic; the parser refuses what it cannot read with certainty (broken branch, bad indent, unknown keyword) and never returns a partial list. | corpus test plus a table of bad inputs |
 | R4 | After an edit, only the intended values changed, and the rescan agrees. | the patch proofs and the rescan |
 | R5 | The result opens in RPG Maker MZ and plays the same. | the author's smoke test (cannot be run in this repository's CI) |
