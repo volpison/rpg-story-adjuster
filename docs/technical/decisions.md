@@ -275,3 +275,13 @@ Checked: on the real sample, for each of the 501 command lists, `ListPatch` with
 Not done: nothing yet applies a `ListPatch` to a project; that comes with `apply-text`, with the same backup, signature check and rollback as `apply`.
 * *A replacement nested beyond Python's recursion limit is a refusal* ("nested too deeply"), not a `RecursionError`; one nested past the reader's limit (64 levels) is refused by the proof as before. Found by CodeRabbit.
 
+## 2026-12-02: keys beyond code, indent and parameters are kept (a fix to lift / lower)
+
+What: a second real game (366 data files, 24,500 command lists, 875,984 commands) showed 831 commands with an extra key, `"collapsed": true`, which an editor plugin writes on folded blocks (Conditional Branch, Else, When [choice], Loop). `lift` built its check from the same three fields it kept, so it could not see the loss: an edit would have silently dropped the key. Found by comparing a patch of an unchanged list with the file, which was not byte-identical.
+
+Decisions:
+* *`Record` carries `extra` (the keys beyond the three, in file order) and `source` (the dict as the file has it).* Nodes keep `extra` for the records the tree is built from (a command, a block opener, a section); `lower` writes it after the three standard keys.
+* *`lift` checks itself against the file's own dicts,* strictly (value, kind and key order, `same_json`), not against what it kept. Anything that does not come back, such as another key order, or extra keys on a continuation line or an end, keeps the whole list raw.
+* *A raw node holds its dict (`source`) and lowers to it,* so a raw list is lossless whatever its shape was.
+* *The gates compare with the file.* R2 is `lower(lift(list))` equal to the list as the file's JSON holds it, not to the walker's records: a record the walker skipped (a command without an indent, say) cannot hide behind a check made on the records. On both real samples no list is kept raw, none differs, and none has a skipped record.
+
