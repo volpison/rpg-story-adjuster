@@ -19,6 +19,7 @@ Every page of the documentation. The docs check fails if a page is missing here.
 | [Contributing](contributing.md) | How changes are made, what CI does, how a release is made and where the version lives |
 | [Architecture](technical/architecture.md) | The layers, the folders and how to add a command to the table |
 | [The pipeline](technical/pipeline.md) | The design of the whole chain from MZ JSON to readable text and back, and what the real maps showed |
+| [The readable text: syntax](technical/syntax.md) | What the printed text of an event list looks like, and why, from real lists |
 | [Tests](technical/testing.md) | How the project is tested, why fixtures must have the real MZ shape, and what CI checks |
 | [Decision log](technical/decisions.md) | What was decided, and why |
 
