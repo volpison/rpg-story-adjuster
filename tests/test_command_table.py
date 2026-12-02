@@ -251,11 +251,11 @@ class CoverageTests(unittest.TestCase):
         """Of the 113 command handlers in the engine's Game_Interpreter: 26 touch a switch or variable (all in
         the table), 78 touch nothing (NO_ID), 205 runs a movement route (its steps are in ROUTE_STEPS), 2 are
         gaps (356, 357), and 5 are registered for text, script or input (101, 102, 103, 104, 355).
-        26 + 78 + 1 + 2 + 5 = 112 + 1 for 205 counted in NO_ID = 113. The codes 401, 405 and 655 have no handler
+        26 + 78 + 1 + 2 + 5 = 112 + 1 for 205 counted in NO_ID = 113. The codes 401, 405, 655 and 657 have no handler
         of their own (the engine reads them as part of 101, 105 and 355), nor has 505."""
         touching = set(table.codes()) - {101, 102, 103, 104, 355, 401, 405, 655}
         self.assertEqual(len(touching), 26)
-        no_id_with_handler = table.NO_ID - {0, 404, 408, 412, 604, 605, 505}
+        no_id_with_handler = table.NO_ID - {0, 404, 408, 412, 604, 605, 505, 657}
         self.assertEqual(len(no_id_with_handler), 80)          # 79 that touch nothing, and 205 (the route)
         self.assertIn(205, no_id_with_handler)
 

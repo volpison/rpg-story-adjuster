@@ -240,3 +240,20 @@ Not verified: a run on Windows (file locking, the editor holding a file open), a
 
 What: apply and undo (pull request 13) ran on the author's real game on Windows, with a good result, and the editor was opened afterwards. The editor ignores the backup folder inside `data`. That closes the exit criterion "the author's smoke test on a real copy"; the optional `System.json` label update stays open on purpose. Still not verified: MZ's deployment with the folder present (the guide says to delete it before releasing).
 
+## 2026-12-01: phase 3, block rules and lift / lower (first of the phase's pull requests)
+
+What: the block rules in the command table (`CONTINUATIONS`, `BlockRule`, `block_rule`) and `blocks.py` (`lift`, `lower`). No file is read or written here; the span reader's list ranges, `ListPatch`, the corpus and the `check` command are the next pull requests of the phase.
+
+Decisions:
+* *Block rules are a function of the parameters,* like the ID roles: Conditional Branch (with an optional Else), Loop, Show Choices (one "When" per choice, plus "When Cancel" when the cancel type is Branch, -2) and Battle Processing (a block only when Can Escape or Can Lose is true: If Win, then If Escape and If Lose as set). Show Text, Show Scrolling Text, Comment, Script, Plugin Command, Set Movement Route and Shop Processing carry continuation lines of the same indent.
+* *Every body ends with a code 0 line.* Measured on the real sample: not only an empty branch has the empty line, every branch, choice answer and loop body ends with one, and so does the top of the list. This corrects the first reading of the pipeline page ("an empty body holds a code 0 line"). `lower` writes the line; the tree has no node for it.
+* *Indent is derived,* except in `Raw`, which keeps the indent it had.
+* *`lift` never guesses.* It lowers what it built and compares with the records; any difference, or any structure error, keeps the whole list as raw nodes. This is coarse (one odd command makes its whole list raw) and safe; the corpus check reports how many lists fall back, so the coarseness can be measured before it is made finer.
+* *A code the table does not know is a `Raw` node,* also inside a good list. It is a plain command otherwise, so a plugin-heavy list still lifts.
+* *Code 657 (the editor's copy of a plugin command's arguments) joins `NO_ID`,* like 505: the engine has no handler for it. Before this a search of a project with plugin commands called itself incomplete because of it.
+
+Checked: on the real sample (maps, common events and troops: 501 command lists) every list lifts without falling back to raw and lowers to exactly the records; the blocks met there are Conditional Branch with and without Else, Battle Processing with If Win and If Escape, Show Choices with two choices and no cancel branch, and the continuation lines of Show Text, Comment, Script and Set Movement Route. Unit tests cover every rule, nested blocks, raw nodes and 12 kinds of broken lists.
+
+Not verified against real data (not in the sample): Loop, "When Cancel" and "If Lose". They follow the engine's and editor's behaviour as written down here; the corpus check on other projects will say.
+
+
