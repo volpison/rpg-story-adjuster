@@ -39,11 +39,11 @@ Measured while writing this page, so the plan rests on data, not on the brainsto
 | Bytes: strict reader with a byte range per scalar | `span.py` | present; will also report the range of each *list* |
 | Patch one number, prove nothing else changed | `patch.py` (`IntPatch`) | present |
 | Write a file safely (temporary file, replace) | `jsonio.py` | present |
-| Command table: ID roles, text, script | `commands/table.py` | present; gains block rules |
+| Command table: ID roles, text, script, block rules | `commands/table.py` | present |
 | Records and where they came from | `model.py` | planned |
 | Every command list of a project, with a location | `walker.py` | planned |
 | Find an ID | `scan.py` | planned |
-| Records ⇄ blocks (lift, lower) | `blocks.py` | planned |
+| Records ⇄ blocks (lift, lower) | `blocks.py` | present |
 | Replace one page's list, prove the rest unchanged | `patch.py` (`ListPatch`) | planned |
 | Plan, apply, undo | `plan.py`, `apply.py` | planned |
 | Blocks → text | `printer.py` | planned |
@@ -62,6 +62,8 @@ A frozen record: `code`, `indent`, `parameters` (as read), and a `Location` (fil
 `lift(records) -> blocks` and `lower(blocks) -> records`. Node kinds follow the commands that have structure: a plain command, a text (101 with its 401 lines), a script (355 with 655), a comment (108 with 408), a branch (111, Else, End), choices (102 with its When branches and End), a loop (112, 413), battle processing (301 with its result branches), and *raw*. Each node keeps the records it came from, so the text can be traced back to the file (the explorer needs this). Strings and numbers a node holds are the ones in the file; defaults are never added.
 
 Gate: `lower(lift(list)) == list` for every command list of the corpus, and the derived `indent` equals the stored one.
+
+How it is built (see the decision log, 2026-12-01): the nodes are `Command` (with its continuation lines), `Block` (an opener with its head body, its sections and its end), `Section` and `Raw`. Every body, the top of the list included, ends with a code 0 line at its own indent (the empty line the editor shows); `lower` writes it, so an empty body is just no nodes. `lift` checks itself by lowering what it built; a list that does not follow the table's block rules comes back as one list of `Raw` nodes (`Lifted.raw`), which lowers to exactly what it was. So R2 holds for every list by construction, and the number that matters is how many lists fall back to raw.
 
 ### Patching a page's command list (`ListPatch`)
 

@@ -244,7 +244,7 @@ NO_ID = frozenset({
     204, 206, 211, 212, 213, 214, 216, 217, 221, 222, 223, 224, 225, 230, 233, 234, 235, 236, 241, 242, 243,
     244, 245, 246, 249, 250, 251, 261, 281, 282, 283, 284, 302, 303, 319, 320, 321, 322, 323, 324, 325, 333,
     334, 335, 336, 337, 339, 340, 351, 352, 353, 354, 402, 403, 411, 413, 601, 602, 603,
-    404, 408, 412, 604, 605,
+    404, 408, 412, 604, 605, 657,
     # Set Movement Route holds no ID itself: the walker reads its route (parameters[1].list) as a route list,
     # whose steps are in ROUTE_STEPS. 505 only repeats those steps for the editor; the engine ignores it.
     205, 505,
@@ -288,3 +288,72 @@ def roles_for(code: int, params: Sequence) -> tuple:
 
 def codes() -> list:
     return sorted(_REGISTRY)
+
+
+# --------------------------------------------------------------------------------------------
+# Block rules: which commands open a block, and what the block looks like
+# --------------------------------------------------------------------------------------------
+# Like the ID roles, the shape of a block can depend on the parameters, so the rule is a function of them
+# (Battle Processing has branches only when "Can Escape" or "Can Lose" is set). A rule says what the
+# records of one block are, in order; `blocks.py` reads it and checks the file against it, and a list
+# that does not follow the rules is kept as raw nodes instead of being guessed at.
+
+# A command followed by lines that continue it, each with the same indent: Show Text and its lines, a
+# comment and its lines, a script and its lines, a movement route and its (display-only) steps, a shop and
+# its goods. Parameters of every line are kept as they are.
+CONTINUATIONS = {101: 401, 105: 405, 108: 408, 205: 505, 302: 605, 355: 655, 357: 657}
+
+
+@dataclass(frozen=True)
+class Section:
+    """A part of a block that opens with its own record (Else, When [choice], If Win ...)."""
+    code: int
+    optional: bool = False              # True: the block may or may not have it (Else)
+
+
+@dataclass(frozen=True)
+class BlockRule:
+    """The records of a block, at the opener's indent unless said otherwise.
+
+    head_body   the opener is followed by a body at indent + 1 (a branch, a loop) before the first section.
+    sections    the records that open the next bodies, in order.
+    closer      the record that ends the block.
+    Every body (the head body and the body of each section) is one indent deeper and ends with a code 0
+    line, as the editor writes it (so an empty body is just that line).
+    """
+    head_body: bool
+    sections: tuple
+    closer: int
+
+
+def _flag(params: Sequence, i: int) -> bool:
+    return i < len(params) and params[i] is True
+
+
+def block_rule(code: int, params: Sequence) -> BlockRule | None:
+    """The block rule of a command, or None when this command opens no block (also when its parameters are
+    too odd to say, in which case the structure around it will not match and the list is kept raw)."""
+    if not isinstance(params, (list, tuple)):
+        return None
+    if code == 111:                                         # Conditional Branch, with an optional Else
+        return BlockRule(True, (Section(411, optional=True),), 412)
+    if code == 112:                                         # Loop
+        return BlockRule(True, (), 413)
+    if code == 102:                                         # Show Choices: [choices, cancelType, ...]
+        if not params or not isinstance(params[0], list):
+            return None
+        sections = [Section(402) for _ in params[0]]        # one "When [choice]" per choice
+        if len(params) > 1 and type(params[1]) is int and params[1] == -2:
+            sections.append(Section(403))                   # cancel type "Branch": "When Cancel"
+        return BlockRule(False, tuple(sections), 404)
+    if code == 301:                                         # Battle Processing: [designation, troop, canEscape, canLose]
+        if not (_flag(params, 2) or _flag(params, 3)):
+            return None                                     # no branches at all: a plain command
+        sections = [Section(601)]
+        if _flag(params, 2):
+            sections.append(Section(602))
+        if _flag(params, 3):
+            sections.append(Section(603))
+        return BlockRule(False, tuple(sections), 604)
+    return None
+

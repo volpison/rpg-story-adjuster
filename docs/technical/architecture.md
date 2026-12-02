@@ -49,6 +49,7 @@ Modules appear with their phase. Present:
 * `plan.py`: a plan to give numbers new numbers: the `Change`s (each a JSON path to one whole number, ready for `IntPatch`), what is `Left` (ranges, scripts, messages it cannot edit), the conflicts, the file signatures. Pure; changes nothing.
 * `project.py` also has `read_snapshot` (the walk, the sha256 of the very bytes parsed for every event file read plus `System.json`, which the limits come from, and the game's switch and variable limits). Each file is read once, so what was parsed and what was hashed cannot differ.
 * `apply.py`: the only module that writes to a game project. `apply_plan` (signature check, in-memory patch with proof, backup inside the data folder, per-file atomic write, rollback on failure, rescan check) and `undo_operation` (restore from the backup, only when the files are still as the operation left them). The backup's `manifest.json` is a versioned data format. A lock file allows one apply or undo at a time.
+* `blocks.py`: command lists as blocks. `lift` (records to a tree of `Command`, `Block`, `Section` and `Raw` nodes, by the block rules of the command table) and `lower` (back to records, with the indent derived). A list that does not follow the rules is kept as raw nodes, never repaired. Pure; reads and writes nothing.
 * `cli.py` and `__main__.py`: the command line (`scan`, `plan` read only; `apply` and `undo` write through `apply.py`). Thin.
 
 Planned: `plan` and `apply` (reassign, with backup, signature check, rollback and rescan), `printer` and `parser` (readable form), `cli`.
