@@ -300,3 +300,21 @@ Decisions:
 
 Checked on two real games (local only): game 1 (12 files, 501 command lists): all pass. Game 2 (365 event files, 24,500 command lists, 875,984 commands, 26,915 routes): all pass, none kept raw, no unknown commands; in the report Loop (1,682), plugin command lines (7,517), folded blocks (831) and shop lines (196) were exercised; "When Cancel", Battle Processing and scrolling text did not occur there (the corpus covers them).
 
+## 2026-12-02: phase 4, the syntax of the readable text (version 1)
+
+What: [the syntax page](syntax.md) fixes the text of an event list, from the real lists of two games. No code changes.
+
+Decided by the author (asked with examples, three questions):
+* *Text lines are written between pipes* (`|text|`, the text being everything between the first and last pipe). Measured: 17% of the second game's Show Text lines end with a space and 11% contain a backslash code, so a JSON string per line (doubled backslashes) and a plain prefix (trailing spaces lost by an editor) were both worse. Left out: a JSON string per line; a pipe prefix with a visible end marker.
+* *Blocks are closed with keywords* (`end if`, `end choices`, ...); indentation is cosmetic. Left out: indentation as structure; braces.
+* *One text file per data file,* with headings for events and pages. Left out: a file per event; one file for the project.
+
+Taken from the data and the rules, not asked:
+* *A friendly form only when it reads back exactly,* otherwise `raw`. A list that does not lift is a `raw list` of records with their stored indent.
+* *Extra keys (`"collapsed"`) are a JSON object after `@` at the end of the line.*
+* *No names from `System.json`* and *no comments written by the printer,* so that the text depends only on the list.
+* *Page conditions and the rest of a page are outside the text* in version 1; a text edit cannot touch them.
+* *The version is in the first line;* a change to an existing form is a new version.
+
+Not decided here (left to the printer pull requests, family by family): the words for the condition kinds other than switch, variable and script; the names of Game Data types; the other families after Common Event and Script.
+

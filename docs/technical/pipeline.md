@@ -71,7 +71,7 @@ An edit that changes the number of commands cannot be a patch of numbers. `ListP
 
 ### The readable text (the DSL)
 
-The syntax is decided in its own change, with real lists as examples and golden tests; what is fixed now are the rules it must obey (all four brainstorms agree on most of them):
+The syntax is decided on [its own page](syntax.md), from real lists; the rules it had to obey (all four brainstorms agreed on most of them) are:
 
 * One command per line; blocks by indentation or braces (one of them, chosen once). The printer always produces the canonical form; the parser accepts only what the printer could have produced, plus a defined set of whitespace and comment freedoms.
 * **Dialogue and script lines cannot collide with the syntax.** Message text that contains `if`, `else`, `{` or `//` must never be read as a command. Every dialogue line carries a prefix (Gemini's `|`), or the text is a quoted string.

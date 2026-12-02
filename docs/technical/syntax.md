@@ -1,0 +1,189 @@
+# The readable text: syntax, version 1
+
+This page fixes the text that the printer (phase 4) will produce and the parser (phase 5) will read. It is the decision the roadmap asks for "in its own pull request, from real lists". The rules it must obey are on [the pipeline page](pipeline.md#the-readable-text-the-dsl); this page says what they became. The choices marked **decided** were made by the author on 2026-12-02; the rest follow from them and from the data below, and are open to comment until the printer is built.
+
+The text is a *view* of the command lists. Nothing here changes a project; reading the text back and writing it into a project is phase 5.
+
+## What the real lists showed
+
+Measured on two real games (12 files and 365 event files; 25,000 command lists, 880,000 commands). The games are not committed and their text is not quoted here.
+
+* **79 different command codes occur.** The ten most frequent are Show Text lines, Show Text, Common Event, Conditional Branch (with its End), Control Switches, Wait, Play SE, Show Picture and Comment. A format that covers a dozen families well and prints everything else as `raw` covers almost all of a real project; the rest follows by frequency.
+* **Dialogue lines are not clean text.** 17% of the second game's Show Text lines *end with a space* (word wrap), 11% contain a backslash message code such as `\C[2]` or `\V[3]`, and 320 lines *start like a command* (`if`, `show`, `end` ...). So a line cannot be quoted as JSON (every backslash would be doubled, 11% of the lines would be noise) and cannot be plain text after a prefix (an editor that trims trailing spaces would silently change 17% of the lines).
+* **Comments and scripts have the same shape,** with leading spaces (indented code), empty lines (336 empty Script lines) and lines that start with `//` or `|`.
+* **Plugin commands are common** (9,398 in the second game, 32 different parameter shapes for Plugin Command alone). Their parameters are an object whose keys differ per plugin.
+* **An editor plugin adds keys to commands** (`"collapsed": true` on folded blocks, 831 times). The text must carry them or the edit would unfold the author's blocks.
+* **Loops, Else, "When Cancel" and "If Lose" all occur** in some real game, so the block forms below were checked against real shapes, not only invented ones.
+
+## The shape of a text file
+
+```
+#! rpg-story-text 1
+file "Map014.json"
+event 12 "EV012"
+  page 1
+    set switch 321 = OFF
+    ...
+  end page
+end event
+end file
+```
+
+* **One text file per data file** (decided): `Map014.json` becomes `Map014.txt`. A map has `event N "name"` with `page N` inside; `CommonEvents.json` has `common event N "name"` with the commands directly; `Troops.json` has `troop N "name"` with pages. The file's own name and the numbers are in the headings so that the parser knows which list each block of text replaces. A project's data files that hold no event lists are not printed.
+* **The first line** is `#! rpg-story-text 1`: the format name and its version. A text without it, or with a higher version, is refused.
+* **One command per line.** Keywords are lowercase ASCII, in the words of the RPG Maker MZ editor. Indentation (two spaces in the canonical form) is cosmetic: the parser ignores leading whitespace on every line except inside a text line (below).
+* **Blocks are closed with a keyword** (decided): `if ... else ... end if`, `loop ... end loop`, `show choices ... end choices`, `battle ... end battle`. This mirrors the editor's own "Branch End" lines, an empty body is just two keywords in a row, and nothing depends on tabs or spaces. A body's trailing empty line (code 0 in the file) is not written; the parser derives it.
+* **Page conditions, move routes of the page and everything outside the command list are not part of the text** in version 1: only the command list of each page (or common event or troop page) is. They are untouched by a text edit.
+* **Freedoms the parser allows:** blank lines; lines whose first non-blank character is `#` (comments, ignored; the printer writes none); any indentation; LF or CRLF line ends; spaces after the last `|` of a text line. Everything else must be exactly what the printer would have written, and anything else is refused with its line and column.
+* **Deterministic:** the same blocks always give the same text, byte for byte. The printer always writes LF.
+
+## Words and numbers
+
+* **Numbers** are decimal integers, with a leading `-` where the engine allows it. IDs are written as the engine stores them (`switch 321`), never as names from `System.json`; a name annotation may come later as a view-only option.
+* **Strings** inside a command line are JSON strings (`"Narrator"`), with accents written as they are (not `é`) and `"` and `\` escaped, so any text survives.
+* **Named values** (position, background, comparison, operator) are written as the editor's words (`bottom`, `window`, `<=`). If a stored number has no word (a value outside the engine's list, from a plugin), the number is written instead; a command whose shape the printer cannot read exactly is printed as `raw`.
+* **Arguments are named, and every parameter is printed**, even when it equals MZ's default. The text never drops or invents a value.
+* **The rule that keeps this honest:** a command is printed in its friendly form only if the parser would read that line back to exactly the same parameters. Anything else (a parameter of another type, a list of another length, an older MV shape) is printed as `raw`. So a project with odd commands still round-trips; it is only less pretty.
+
+## Text lines (decided)
+
+Show Text, Show Scrolling Text, Comment, Script and Plugin Command lines are written one per line between pipes, under the line that opens them:
+
+```
+show text face="" index=0 background=window position=bottom speaker="Narrator"
+  |Hello, traveller. |
+  |The \C[2]road\C[0] is long. |
+  ||
+comment
+  |a note for the next writer|
+script
+  |var x = 1;|
+  |    x += 1;|
+```
+
+* The text of a line is **everything between the first and the last `|` of the line**. It may contain pipes, spaces at both ends, backslashes and anything that looks like a command; none of it is read as syntax. An empty line is `||`.
+* A trailing or leading space is therefore visible and cannot be lost by an editor that trims lines.
+* A line is printed this way only if it is a string without line breaks or control characters. Otherwise the whole command prints as `raw` (none occurred in the two games).
+* Lines that start with `|` after indentation always belong to the command above them; a `|` line with no such command is an error.
+
+## The families, in order of frequency
+
+Examples use values of the same shapes as the real lists, with invented text.
+
+**Control Switches and Variables**
+
+```
+set switch 321 = OFF
+set switch 10..12 = ON
+set variable 74 = 0
+set variable 72 = random 1..4
+set variable 5 += variable 6
+set variable 1301 = game data type=7 param1=2 param2=0
+set variable 9 = script "$gameParty.gold()"
+```
+
+A range is `A..B`. The operators are `=`, `+=`, `-=`, `*=`, `/=`, `%=`. Game Data prints its three numbers by name until the printer gives the types words.
+
+**Conditional Branch, Loop, Break, Label, Jump, Common Event, Wait**
+
+```
+if switch 71 is OFF
+  set variable 74 = 5
+else
+  call common event 80
+end if
+if variable 71 <= 0
+  ...
+end if
+if script "$gameActors.actor(25).name() == \"A\""
+  ...
+end if
+loop
+  break loop
+end loop
+label "LoopStart"
+jump to label "EndLoop"
+wait 25
+```
+
+`else` is present only when the file has an Else. The other condition kinds (actor, item, gold, button, and so on) get their words in the printer pull request; until then they print as `raw` (a `raw` opener keeps its block: see below).
+
+**Show Choices**
+
+```
+show choices ["Yes", "No"] cancel=disallow default=1 position=right background=window
+  when 0
+    ...
+  when 1
+    ...
+end choices
+show choices ["A", "B"] cancel=branch default=0 position=right background=window
+  when 0
+  when 1
+  when cancel
+end choices
+```
+
+`when N` is printed only if the file's name for that answer equals the choice text; otherwise the command is `raw`. `when cancel` exists only with `cancel=branch`.
+
+**Battle Processing** (the branches exist only with escape or lose set)
+
+```
+battle troop=21 can_escape=false can_lose=false
+battle troop=21 can_escape=true can_lose=true
+  if win
+  if escape
+  if lose
+end battle
+```
+
+**Plugin Command** (the arguments are an object; the editor's display lines follow as text lines)
+
+```
+plugin command "PluginName" "CommandName" "Label" {"index":2,"visible":true}
+  |index = 2|
+  |visible = true|
+```
+
+**Folded blocks and other extra keys.** A key beyond code, indent and parameters is written as a JSON object at the end of the line, after `@`:
+
+```
+if switch 5 is ON @{"collapsed":true}
+else @{"collapsed":true}
+```
+
+## raw
+
+Anything the printer has no friendly form for prints as one line: the code, then the parameters as JSON, then any extra keys.
+
+```
+raw 9001 ["from a plugin", {"nested": [1, 2.5, null, true]}]
+raw 111 [14, "x"] @{"collapsed":true}
+```
+
+* A `raw` line holds one command. Its indent is derived from where it is, like every other line.
+* A `raw` command that opens a block in the table (a Conditional Branch whose condition kind has no words yet) is written with its block keywords as usual (`end if`); only its first line is `raw`.
+* A command list that could not be lifted into blocks (it does not follow the table's block rules) is printed as a `raw list`, one record per line with its code, its stored indent and its parameters, and parses back to exactly the same records:
+
+```
+raw list
+  111 0 [0, 1, 0]
+  121 1 [1, 1, 0]
+  0 1 []
+end raw list
+```
+
+## Decisions and what was left out
+
+* **Text lines between pipes (decided).** Left out: a JSON string per line (every backslash doubled; 11% of dialogue lines become noise) and a pipe-prefix with a visible end marker (a second symbol to learn, and it still needs rules for when to write it).
+* **Closing keywords (decided).** Left out: indentation as structure (an editor changing tabs and spaces would silently change the meaning; empty bodies need a placeholder) and braces (foreign to people who think in the editor's words).
+* **One text file per data file (decided).** Left out: one file per event (thousands of files for the second game) and one file for the whole project (a multi-megabyte file in which every edit looks like a change in one place).
+* **No names from `System.json` in version 1.** They change when the database changes, and a text must not change when nothing in the lists did.
+* **No comments written by the printer,** so that the text of a list is a function of the list alone.
+* **Friendly form only when it reads back exactly.** The alternative, printing every command in friendly form and repairing odd ones on the way back, would break "never lose, never guess".
+
+## What the printer pull requests must do with this page
+
+1. Print only `raw` nodes first (every command, every list), with the header, headings and `raw list`; golden tests for the corpus.
+2. Add one family at a time in the order above, each with a golden test taken from real shapes and a test that `print` never produces a friendly form that the table's shape check would refuse.
+3. Keep this page in step: a change to the text of an existing form is a new version of the format (`#! rpg-story-text 2`), with the old version still readable.
