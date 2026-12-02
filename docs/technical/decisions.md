@@ -273,4 +273,5 @@ Decisions:
 Checked: on the real sample, for each of the 501 command lists, `ListPatch` with `lower(lift(list))` leaves the file's bytes identical, and with one more command at the top changes the file (and the proof passes). Unit tests cover shorter and longer lists, UTF-8, a stale old list, a path that is not a list, overlapping patches, bad new values, a byte order mark, and a proof that fails when the second reading differs.
 
 Not done: nothing yet applies a `ListPatch` to a project; that comes with `apply-text`, with the same backup, signature check and rollback as `apply`.
+* *A replacement nested beyond Python's recursion limit is a refusal* ("nested too deeply"), not a `RecursionError`; one nested past the reader's limit (64 levels) is refused by the proof as before. Found by CodeRabbit.
 

@@ -115,14 +115,16 @@ def patch_lists(raw: bytes, patches: Sequence[ListPatch]) -> bytes:
         span = containers.get(p.path)
         if span is None or span.kind != "array":
             raise PatchError(f"{_where(p.path)} is not a list in the file (it changed since it was read?).")
-        if not _same(_value_at(before, p.path), p.old):
+        if not same_json(_value_at(before, p.path), p.old):
             raise PatchError(f"The list at {_where(p.path)} is not the one that was read: the file changed. "
                              "Read it again.")
         expected[p.path] = p.new
-        if _same(p.old, p.new):
-            continue                                        # nothing to change: keep every byte as it is
         try:
+            if same_json(p.old, p.new):
+                continue                                    # nothing to change: keep every byte as it is
             text = json.dumps(p.new, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+        except RecursionError:                              # a list nested beyond what Python (or the reader) takes
+            raise PatchError(f"The new list for {_where(p.path)} is nested too deeply to be written.") from None
         except (TypeError, ValueError) as e:
             raise PatchError(f"The new list for {_where(p.path)} cannot be written as JSON ({e}).") from None
         edits.append((span.start, span.end, text))
@@ -148,14 +150,14 @@ def _value_at(value: Any, path: Path) -> Any:
     return value
 
 
-def _same(a: Any, b: Any) -> bool:
+def same_json(a: Any, b: Any) -> bool:
     """Equal in value and in kind all the way down (1 is not 1.0 and not true; key order counts)."""
     if type(a) is not type(b):
         return False
     if isinstance(a, dict):
-        return list(a) == list(b) and all(_same(a[k], b[k]) for k in a)
+        return list(a) == list(b) and all(same_json(a[k], b[k]) for k in a)
     if isinstance(a, list):
-        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
+        return len(a) == len(b) and all(same_json(x, y) for x, y in zip(a, b))
     return a == b
 
 
@@ -165,7 +167,7 @@ def _where(path: Path) -> str:
 
 def _check_only_patched_changed(before, after, path: Path, new_values: dict) -> None:
     if path in new_values:
-        if not _same(after, new_values[path]):
+        if not same_json(after, new_values[path]):
             raise PatchError(f"After the change {_where(path)} is {after!r}, not {new_values[path]!r}.")
         return
     if type(before) is not type(after):

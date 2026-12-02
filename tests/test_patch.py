@@ -217,6 +217,22 @@ class ListPatchTests(unittest.TestCase):
                 with self.assertRaisesRegex(PatchError, "cannot be written"):
                     patch_lists(MAP_LAYOUT, [ListPatch(LIST, self.OLD, bad)])
 
+    def test_a_new_list_nested_beyond_the_limit_is_a_refusal_not_a_crash(self):
+        for depth in (100, 5000, 300000):                   # past the reader's limit, then past Python's recursion limit
+            deep = []
+            for _ in range(depth):
+                deep = [deep]
+            for old, raw in (([], b'{"list":[]}'), (self.OLD, MAP_LAYOUT)):
+                with self.subTest(depth=depth, old=len(old)):
+                    path = ("list",) if raw is not MAP_LAYOUT else LIST
+                    with self.assertRaisesRegex(PatchError, "nested too deeply|nesting deeper"):
+                        patch_lists(raw, [ListPatch(path, old, deep)])
+        shallow = []
+        for _ in range(10):
+            shallow = [shallow]
+        out = patch_lists(b'{"list":[]}', [ListPatch(("list",), [], shallow)])     # an ordinary list still works
+        self.assertEqual(out, b'{"list":[[[[[[[[[[[]]]]]]]]]]]}')
+
     def test_two_patches_on_the_same_place_or_one_inside_the_other_are_refused(self):
         with self.assertRaisesRegex(PatchError, "one holds the other"):
             patch_lists(MAP_LAYOUT, [ListPatch(LIST, self.OLD, []), ListPatch(LIST, self.OLD, [])])
