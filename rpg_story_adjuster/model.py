@@ -23,6 +23,8 @@ class Record:
     parameters: list | None             # None when the file has no "parameters" entry (route steps may omit it)
     index: int                          # position in its list
     path: Path                          # where this record sits in its file
+    extra: tuple = ()                   # (key, value) for every key beyond code, indent and parameters, in file order
+    source: Any = field(default=None, compare=False, repr=False)   # the dict as the file has it (key order too)
 
     @property
     def params(self) -> list:

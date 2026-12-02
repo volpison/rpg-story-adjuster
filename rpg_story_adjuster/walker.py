@@ -127,7 +127,8 @@ class _Collector:
                 return None
         else:
             indent = None
-        return Record(code, indent, params, index, path)
+        extra = tuple((k, v) for k, v in item.items() if k not in ("code", "indent", "parameters"))
+        return Record(code, indent, params, index, path, extra, item)
 
     def _route_of(self, record: Record) -> Any:
         """The list of route steps of a Set Movement Route command, or None when its shape is not that."""

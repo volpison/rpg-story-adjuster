@@ -173,5 +173,105 @@ class ProjectTests(unittest.TestCase):
                 self.assertEqual(blocks.lower(blocks.lift(cl.records)), as_dicts(cl.records))
 
 
+def from_file(*dicts):
+    """Records built the way the walker builds them: from the dicts of the file, keys in file order."""
+    out = []
+    for i, d in enumerate(dicts):
+        extra = tuple((k, v) for k, v in d.items() if k not in ("code", "indent", "parameters"))
+        out.append(Record(d["code"], d["indent"], d.get("parameters"), i, ("list", i), extra, d))
+    return out
+
+
+class ExtraKeyTests(unittest.TestCase):
+    """The second sample game has "collapsed": true on folded blocks (an editor plugin). Nothing may be lost."""
+
+    FILE = [
+        {"code": 111, "indent": 0, "parameters": [0, 5, 0], "collapsed": True},
+        {"code": 121, "indent": 1, "parameters": [7, 7, 0], "note": {"a": [1, 2]}},
+        {"code": 0, "indent": 1, "parameters": []},
+        {"code": 411, "indent": 0, "parameters": [], "collapsed": True},
+        {"code": 0, "indent": 1, "parameters": []},
+        {"code": 412, "indent": 0, "parameters": []},
+        {"code": 102, "indent": 0, "parameters": [["a", "b"], -1, 0, 2, 0]},
+        {"code": 402, "indent": 0, "parameters": [0, "a"], "collapsed": True},
+        {"code": 0, "indent": 1, "parameters": []},
+        {"code": 402, "indent": 0, "parameters": [1, "b"]},
+        {"code": 0, "indent": 1, "parameters": []},
+        {"code": 404, "indent": 0, "parameters": []},
+        {"code": 0, "indent": 0, "parameters": []},
+    ]
+
+    def test_extra_keys_on_openers_sections_and_plain_commands_come_back(self):
+        lifted = blocks.lift(from_file(*self.FILE))
+        self.assertFalse(lifted.raw)
+        self.assertEqual(blocks.lower(lifted), self.FILE)
+        self.assertEqual(list(blocks.lower(lifted)[0]), ["code", "indent", "parameters", "collapsed"])
+        branch, choices = lifted.nodes
+        self.assertEqual(branch.extra, (("collapsed", True),))
+        self.assertEqual(branch.head[0].extra, (("note", {"a": [1, 2]}),))
+        self.assertEqual(branch.sections[0].extra, (("collapsed", True),))
+        self.assertEqual(choices.sections[0].extra, (("collapsed", True),))
+        self.assertEqual(choices.sections[1].extra, ())
+
+    def test_a_move_of_the_tree_keeps_the_extra_keys(self):
+        lifted = blocks.lift(from_file(*self.FILE))
+        branch = lifted.nodes[0]
+        new_head = branch.head + (blocks.Command(121, [8, 8, 0]),)
+        moved = blocks.Lifted((blocks.Block(branch.code, branch.parameters, new_head, branch.sections, branch.end,
+                                            branch.extra),) + lifted.nodes[1:])
+        out = blocks.lower(moved)
+        self.assertEqual(out[0], self.FILE[0])
+        self.assertEqual(out[2], {"code": 121, "indent": 1, "parameters": [8, 8, 0]})
+
+    def test_extra_keys_where_the_tree_keeps_none_make_the_list_raw_but_lossless(self):
+        for where in (2, 5):                                     # an empty line and an end
+            with self.subTest(where=where):
+                file = [dict(d) for d in self.FILE]
+                file[where]["collapsed"] = True
+                lifted = blocks.lift(from_file(*file))
+                self.assertTrue(lifted.raw)
+                self.assertEqual(blocks.lower(lifted), file)
+        file = [{"code": 108, "indent": 0, "parameters": ["a"]},
+                {"code": 408, "indent": 0, "parameters": ["b"], "collapsed": True}, {"code": 0, "indent": 0, "parameters": []}]
+        lifted = blocks.lift(from_file(*file))
+        self.assertTrue(lifted.raw)
+        self.assertEqual(blocks.lower(lifted), file)
+
+    def test_another_key_order_is_kept_exactly_by_keeping_the_list_raw(self):
+        file = [{"code": 121, "parameters": [1, 1, 0], "indent": 0}, {"code": 0, "indent": 0, "parameters": []}]
+        lifted = blocks.lift(from_file(*file))
+        self.assertTrue(lifted.raw)
+        out = blocks.lower(lifted)
+        self.assertEqual(out, file)
+        self.assertEqual(list(out[0]), ["code", "parameters", "indent"])
+
+    def test_a_raw_node_inside_a_good_list_keeps_its_own_keys(self):
+        file = [{"code": 9999, "indent": 0, "parameters": [1], "tag": "x"}, {"code": 0, "indent": 0, "parameters": []}]
+        lifted = blocks.lift(from_file(*file))
+        self.assertFalse(lifted.raw)
+        self.assertEqual(blocks.lower(lifted), file)
+
+    def test_every_list_of_the_walker_matches_the_file_strictly(self):
+        import json, tempfile
+        from rpg_story_adjuster.patch import same_json
+        from rpg_story_adjuster.project import read_snapshot
+        from tests.fixtures import MAP_LAYOUT, write_project
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = write_project(Path(tmp) / "data")
+            text = (folder / "Map001.json").read_bytes().replace(
+                b'{"code":111,"indent":0,"parameters":[1,4,0,10,1]}',
+                b'{"code":111,"indent":0,"parameters":[1,4,0,10,1],"collapsed":true}')
+            self.assertIn(b"collapsed", text)
+            (folder / "Map001.json").write_bytes(text)
+            value = json.loads(text.decode("utf-8"))
+            for cl in read_snapshot(folder).walk.lists:
+                if cl.kind != "commands" or cl.file != "Map001.json":
+                    continue
+                v = value
+                for k in cl.path:
+                    v = v[k]
+                self.assertTrue(same_json(blocks.lower(blocks.lift(cl.records)), v), cl.label)
+
+
 if __name__ == "__main__":
     unittest.main()
