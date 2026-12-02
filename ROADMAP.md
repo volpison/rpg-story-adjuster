@@ -19,7 +19,7 @@ A command-line tool (Python, no dependencies in the core) for the event logic of
 
 ## Now
 
-Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write; **Phase 1**, the read-only scanner (command slots, scripts, message codes, conditions and triggers, movement routes). **Phase 2**, changing IDs (plan, apply, undo, the rescan proof), waiting for the author's smoke test on a real copy; the optional label update in `System.json` is left for later. Next: **Phase 3**, structure.
+Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write; **Phase 1**, the read-only scanner (command slots, scripts, message codes, conditions and triggers, movement routes). **Phase 2**, changing IDs (plan, apply, undo, the rescan proof), smoke-tested by the author on a real game; the optional label update in `System.json` is left for later. Next: **Phase 3**, structure.
 
 ## The road, in one picture
 

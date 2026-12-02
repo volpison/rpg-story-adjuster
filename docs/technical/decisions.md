@@ -211,7 +211,7 @@ The order of `apply_plan`, each step a promise (and a test):
 
 Decisions:
 * *The check after writing rolls back.* The roadmap said "fail loudly"; putting the files back as well leaves the project as it was, with the reason, and the backup stays for inspection.
-* *Backup inside the data folder,* as the author chose: `.story-adjuster/backups/<date-time>-<code>/`. Known risk, written in the user guide: a deployment of the game may copy it, so the guide says to delete the folder before releasing. Not verified against MZ's deployment.
+* *Backup inside the data folder,* as the author chose: `.story-adjuster/backups/<date-time>-<code>/`. Known risk, written in the user guide: a deployment of the game may copy it, so the guide says to delete the folder before releasing. Verified by the author on 2026-12-01: the RPG Maker MZ editor ignores `data/.story-adjuster` (the game was opened and a map edited and saved with the folder present). Not verified against MZ's deployment.
 * *The manifest is a versioned data format* (CONVENTIONS section 3): `file_type`, `schema_version` 1, `min_reader_version` 1. A newer or foreign manifest is refused with a plain message; unknown fields are kept when the manifest is updated. Status: `applying` (written before the first write, so a crashed run can be undone), `applied`, `rolled-back`, `undone`.
 * *Undo only restores what the operation left.* A file whose checksum is neither "after" (what the operation wrote) nor "before" (an interrupted run already restored it) was changed since; undo refuses and changes nothing, because restoring would erase that work. The backup copy is checked against its recorded checksum before use. Undo takes the latest applied operation, or `--operation`.
 * *Confirmation is a flag, `--confirm`,* for the two cases the author chose: uses the plan cannot edit, and an incomplete search.
@@ -236,6 +236,10 @@ Not verified: a run on Windows (file locking, the editor holding a file open), a
 * *Manual recovery names only the failed files,* in the message and the guide: the backup also holds files the run never wrote, whose backup copy can be older than what the user has now.
 * *The lock's descriptor is closed when `os.fdopen` fails* (no file object owns it, and on Windows an open lock cannot be deleted). Found by the Windows CI run.
 
+## 2026-12-01: phase 2 closed out
+
+What: apply and undo (pull request 13) ran on the author's real game on Windows, with a good result, and the editor was opened afterwards. The editor ignores the backup folder inside `data`. That closes the exit criterion "the author's smoke test on a real copy"; the optional `System.json` label update stays open on purpose. Still not verified: MZ's deployment with the folder present (the guide says to delete it before releasing).
+
 ## 2026-12-01: phase 3, block rules and lift / lower (first of the phase's pull requests)
 
 What: the block rules in the command table (`CONTINUATIONS`, `BlockRule`, `block_rule`) and `blocks.py` (`lift`, `lower`). No file is read or written here; the span reader's list ranges, `ListPatch`, the corpus and the `check` command are the next pull requests of the phase.
@@ -251,4 +255,5 @@ Decisions:
 Checked: on the real sample (maps, common events and troops: 501 command lists) every list lifts without falling back to raw and lowers to exactly the records; the blocks met there are Conditional Branch with and without Else, Battle Processing with If Win and If Escape, Show Choices with two choices and no cancel branch, and the continuation lines of Show Text, Comment, Script and Set Movement Route. Unit tests cover every rule, nested blocks, raw nodes and 12 kinds of broken lists.
 
 Not verified against real data (not in the sample): Loop, "When Cancel" and "If Lose". They follow the engine's and editor's behaviour as written down here; the corpus check on other projects will say.
+
 
