@@ -34,7 +34,7 @@ scripts/              the docs check and the version script (Node, no dependenci
 Modules appear with their phase. Present:
 
 * `commands/table.py`: the command table.
-* `span.py`: a strict JSON reader that also returns the byte range of every scalar. Pure.
+* `span.py`: a strict JSON reader that also returns the byte range of every scalar, and on request of every object and array. Pure.
 * `patch.py`: `patch_ints(raw, patches)` replaces whole numbers in a file's bytes and, before returning, re-parses and proves that only the patched values changed. Pure.
 * `jsonio.py`: the boundary. Reads a file's bytes and writes them back through a temporary file in the same folder, so a crash or a locked file never leaves half a file.
 

@@ -1,8 +1,9 @@
 """A JSON reader that remembers where every value sits in the file.
 
 Pure: bytes in, data out. `parse_with_spans(raw)` returns the value (the same one `json.loads` gives) and,
-for every scalar, a `Span` with the byte range of its text. The patcher (patch.py) uses the ranges to change
-a number without touching any other byte of the file.
+for every scalar, a `Span` with the byte range of its text (and, on request, of every object and array). The
+patcher (patch.py) uses the ranges to change a number, or replace one list, without touching any other byte of
+the file.
 
 Strict on purpose: a file this reader does not fully understand is refused with `SpanParseError`, so nothing is
 ever patched from a guess. Refused: duplicate keys (a path would be ambiguous), control characters and bad
@@ -36,8 +37,12 @@ class Span(NamedTuple):
 Path = tuple        # of str (object keys) and int (array positions)
 
 
-def parse_with_spans(raw: bytes) -> tuple[Any, dict[Path, Span]]:
-    """Parse `raw`. Returns (value, {path: Span}) with one entry per scalar."""
+def parse_with_spans(raw: bytes, containers: dict | None = None) -> tuple[Any, dict[Path, Span]]:
+    """Parse `raw`. Returns (value, {path: Span}) with one entry per scalar.
+
+    If a dict is passed as `containers`, it is filled with one entry per object and array too: the Span of
+    `{...}` or `[...]` (start is the opening bracket, end is one past the closing one, kind "object" or
+    "array"). That is what lets a whole command list be replaced (patch.py, `ListPatch`)."""
     spans: dict[Path, Span] = {}
     pos = len(BOM) if raw.startswith(BOM) else 0
 
@@ -84,6 +89,8 @@ def parse_with_spans(raw: bytes) -> tuple[Any, dict[Path, Span]]:
             skip_ws()
             if peek() == b"}":
                 pos += 1
+                if containers is not None:
+                    containers[path] = Span(start, pos, "object")
                 return result
             while True:
                 skip_ws()
@@ -99,6 +106,8 @@ def parse_with_spans(raw: bytes) -> tuple[Any, dict[Path, Span]]:
                 sep = peek()
                 pos += 1
                 if sep == b"}":
+                    if containers is not None:
+                        containers[path] = Span(start, pos, "object")
                     return result
                 if sep != b",":
                     raise fail("expected ',' or '}'", pos - 1)
@@ -109,6 +118,8 @@ def parse_with_spans(raw: bytes) -> tuple[Any, dict[Path, Span]]:
             skip_ws()
             if peek() == b"]":
                 pos += 1
+                if containers is not None:
+                    containers[path] = Span(start, pos, "array")
                 return items
             while True:
                 items.append(read_value(path + (len(items),), depth + 1))
@@ -116,6 +127,8 @@ def parse_with_spans(raw: bytes) -> tuple[Any, dict[Path, Span]]:
                 sep = peek()
                 pos += 1
                 if sep == b"]":
+                    if containers is not None:
+                        containers[path] = Span(start, pos, "array")
                     return items
                 if sep != b",":
                     raise fail("expected ',' or ']'", pos - 1)
