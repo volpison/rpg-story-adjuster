@@ -256,4 +256,22 @@ Checked: on the real sample (maps, common events and troops: 501 command lists) 
 
 Not verified against real data (not in the sample): Loop, "When Cancel" and "If Lose". They follow the engine's and editor's behaviour as written down here; the corpus check on other projects will say.
 
+## 2026-12-01: phase 3, list ranges and `ListPatch` (second of the phase's pull requests)
+
+What: `parse_with_spans(raw, containers)` also reports the byte range of every object and array when asked; `patch.py` gains `ListPatch(path, old, new)` and `patch_lists`. Nothing writes to a project: `patch_lists` is bytes in, bytes out, like `patch_ints`.
+
+Decisions:
+* *Containers are opt-in.* The existing callers get the same result and cost as before; a dict passed as `containers` is filled with `{...}` and `[...]` ranges (the opening bracket to one past the closing one).
+* *A list is replaced by its compact serialisation* (no spaces, UTF-8 not escaped): the layout MZ writes, so the new bytes look like the old ones. Measured on the real sample: all 694 lists (command lists and movement route lists, in maps, common events and troops) equal that serialisation byte for byte, which is gate R1.
+* *The patch is refused unless the file's list is the one the plan saw.* The comparison is by value and by kind all the way down, with key order (0 is not false, 1 is not 1.0), so a changed file is caught before any byte is produced.
+* *A patch that changes nothing changes no byte,* even when the file's layout of that list is not compact. This is the exit criterion "a `ListPatch` that changes nothing leaves the bytes identical". When a list does change, the whole list gets the compact layout; a file with a different layout inside that one list gets a layout change there and nowhere else.
+* *The proof is the one `patch_ints` has:* the result is parsed again, and every value outside the replaced lists is the same, with the same kind and the same key order. The shared check now compares a replaced value with `_same` (value and kind), which is the old integer check for integers.
+* *Two patches that overlap are refused* (the same list twice, or a list inside another).
+* *A list that cannot be written* (NaN, a value that is not JSON, a lone surrogate) is refused with the reason, not written.
+* *Floats come back by value, not by text.* A list is rebuilt from values, so `1.50` inside an edited list becomes `1.5`. The proof is by value, as everywhere here; numbers outside the replaced lists keep their text. MZ's command lists hold floats rarely (picture and audio parameters are whole numbers).
+
+Checked: on the real sample, for each of the 501 command lists, `ListPatch` with `lower(lift(list))` leaves the file's bytes identical, and with one more command at the top changes the file (and the proof passes). Unit tests cover shorter and longer lists, UTF-8, a stale old list, a path that is not a list, overlapping patches, bad new values, a byte order mark, and a proof that fails when the second reading differs.
+
+Not done: nothing yet applies a `ListPatch` to a project; that comes with `apply-text`, with the same backup, signature check and rollback as `apply`.
+* *A replacement nested beyond Python's recursion limit is a refusal* ("nested too deeply"), not a `RecursionError`; one nested past the reader's limit (64 levels) is refused by the proof as before. Found by CodeRabbit.
 

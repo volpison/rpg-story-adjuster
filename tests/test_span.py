@@ -112,5 +112,41 @@ class RefusalTests(unittest.TestCase):
             parse_with_spans(b'{"a":@}')
 
 
+class ContainerTests(unittest.TestCase):
+    def test_arrays_and_objects_report_their_byte_ranges_on_request(self):
+        raw = b'{"a":[1, 2],"b":{},"c":[],"d":{"e":[{"f":null}]}}'
+        containers = {}
+        value, spans = parse_with_spans(raw, containers)
+        text = {path: raw[s.start:s.end] for path, s in containers.items()}
+        self.assertEqual(text[()], raw)
+        self.assertEqual(text[("a",)], b"[1, 2]")
+        self.assertEqual(text[("b",)], b"{}")
+        self.assertEqual(text[("c",)], b"[]")
+        self.assertEqual(text[("d", "e")], b'[{"f":null}]')
+        self.assertEqual(text[("d", "e", 0)], b'{"f":null}')
+        self.assertEqual({s.kind for s in containers.values()}, {"array", "object"})
+        self.assertEqual(containers[("a",)].kind, "array")
+        self.assertNotIn(("a", 0), containers)               # scalars stay in `spans`
+        self.assertEqual(value, json.loads(raw))
+
+    def test_without_the_argument_nothing_changes(self):
+        self.assertEqual(parse_with_spans(MAP_LAYOUT)[1], parse_with_spans(MAP_LAYOUT, {})[1])
+
+    def test_ranges_count_from_the_first_byte_after_a_bom(self):
+        raw = BOM + b'{"a":[1]}'
+        containers = {}
+        parse_with_spans(raw, containers)
+        self.assertEqual(raw[containers[("a",)].start:containers[("a",)].end], b"[1]")
+        self.assertEqual(containers[()].start, len(BOM))
+
+    def test_every_list_of_the_sample_map_is_its_compact_serialisation(self):
+        containers = {}
+        value, _ = parse_with_spans(MAP_LAYOUT, containers)
+        span = containers[("events", 1, "pages", 0, "list")]
+        text = MAP_LAYOUT[span.start:span.end]
+        self.assertEqual(text, json.dumps(value["events"][1]["pages"][0]["list"], separators=(",", ":"),
+                                          ensure_ascii=False).encode("utf-8"))                   # gate R1
+
+
 if __name__ == "__main__":
     unittest.main()

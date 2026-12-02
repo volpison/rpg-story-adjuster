@@ -108,10 +108,10 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 **Goal:** prove on raw data that command lists can be lifted into blocks and lowered back, and that a single page's list can be replaced, *before* any text format exists. This is the "raw passthrough first" idea of the brainstorms, with the gates made measurable.
 
 - [ ] **The corpus:** redacted fixtures cut from real maps, common events and troops (structure and IDs kept, dialogue text replaced), committed; plus a command (`check`) that runs the same gates on a whole real project locally. More real material is wanted: Common Events, Troops and a plugin-heavy project
-- [ ] The span reader also reports the byte range of every **list**
+- [x] The span reader also reports the byte range of every **list**
 - [x] **Block rules in the command table** (opener, middle, closer, continuation), as a function of the parameters: Battle Processing has branches only when Can Escape or Can Lose is set
 - [x] `lift` and `lower`, with a *raw* node for everything unknown. Indent is derived, never stored
-- [ ] `ListPatch`: replace one page's list; refuse if the file's list is not the one the plan saw; prove everything outside it unchanged
+- [x] `ListPatch`: replace one page's list; refuse if the file's list is not the one the plan saw; prove everything outside it unchanged
 - [ ] Gates R1 and R2 of [the pipeline page](docs/technical/pipeline.md#round-trip-contracts) on the whole corpus, in CI
 
 **Exit criteria:** R1 and R2 pass on every list of the corpus, including lists made only of raw nodes; a `ListPatch` that changes nothing leaves the bytes identical.

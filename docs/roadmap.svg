@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 470" width="1400" height="470" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
 <title id="t">RPG Story Adjuster roadmap</title>
-<desc id="d">2 of 8 phases done. Phase 0, foundations: done, 3 of 3 steps. Phase 1, read: done, 10 of 10 steps. Phase 2, reassign: now, 5 of 6 steps. Phase 3, structure: later, 2 of 6 steps. Phase 4, read the story: later, 0 of 4 steps. Phase 5, write the story: later, 0 of 5 steps. Phase 6, explore: later, 0 of 5 steps. Phase 7, later: later, 0 of 4 steps.</desc>
+<desc id="d">2 of 8 phases done. Phase 0, foundations: done, 3 of 3 steps. Phase 1, read: done, 10 of 10 steps. Phase 2, reassign: now, 5 of 6 steps. Phase 3, structure: later, 4 of 6 steps. Phase 4, read the story: later, 0 of 4 steps. Phase 5, write the story: later, 0 of 5 steps. Phase 6, explore: later, 0 of 5 steps. Phase 7, later: later, 0 of 4 steps.</desc>
 <rect width="1400" height="470" fill="#FAFAF7"/>
 <text x="28" y="48" font-size="28" font-weight="700" fill="#1F2933">RPG Story Adjuster: the road</text>
 <text x="28" y="76" font-size="15" fill="#52606D">Drawn from ROADMAP.md by scripts/make_roadmap_svg.py; a tick in the roadmap moves the picture.</text>
@@ -50,7 +50,7 @@
 <text x="547" y="240" font-size="13" fill="#1F2933">page lists, blocks</text>
 <text x="547" y="260" font-size="13" fill="#1F2933">(lift and lower),</text>
 <text x="547" y="280" font-size="13" fill="#1F2933">the corpus gates</text>
-<text x="547" y="406" font-size="12" font-weight="600" fill="#52606D">2 of 6 steps</text>
+<text x="547" y="406" font-size="12" font-weight="600" fill="#52606D">4 of 6 steps</text>
 <line x1="782.5" y1="134" x2="782.5" y2="150" stroke="#7B8794" stroke-width="2"/>
 <circle cx="782.5" cy="134" r="7" fill="#7B8794"/>
 <rect x="704" y="150" width="157" height="270" rx="12" fill="#F1F1EE" stroke="#7B8794" stroke-width="2"/>

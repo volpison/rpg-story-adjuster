@@ -36,7 +36,7 @@ Measured while writing this page, so the plan rests on data, not on the brainsto
 
 | Layer | Module | State |
 |---|---|---|
-| Bytes: strict reader with a byte range per scalar | `span.py` | present; will also report the range of each *list* |
+| Bytes: strict reader with a byte range per scalar and, on request, per list and object | `span.py` | present |
 | Patch one number, prove nothing else changed | `patch.py` (`IntPatch`) | present |
 | Write a file safely (temporary file, replace) | `jsonio.py` | present |
 | Command table: ID roles, text, script, block rules | `commands/table.py` | present |
@@ -44,7 +44,7 @@ Measured while writing this page, so the plan rests on data, not on the brainsto
 | Every command list of a project, with a location | `walker.py` | planned |
 | Find an ID | `scan.py` | planned |
 | Records ⇄ blocks (lift, lower) | `blocks.py` | present |
-| Replace one page's list, prove the rest unchanged | `patch.py` (`ListPatch`) | planned |
+| Replace one page's list, prove the rest unchanged | `patch.py` (`ListPatch`, `patch_lists`) | present |
 | Plan, apply, undo | `plan.py`, `apply.py` | planned |
 | Blocks → text | `printer.py` | planned |
 | Text → blocks | `parser.py` | planned |

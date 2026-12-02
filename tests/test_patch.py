@@ -5,7 +5,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from rpg_story_adjuster.patch import MAX_INT, IntPatch, PatchError, _check_only_patched_changed, patch_ints  # noqa: E402
+from rpg_story_adjuster.patch import (MAX_INT, IntPatch, ListPatch, PatchError,  # noqa: E402
+                                       _check_only_patched_changed, patch_ints, patch_lists)
 from rpg_story_adjuster.span import BOM  # noqa: E402
 from tests.fixtures import BRANCH_VAR, LIST, MAP_LAYOUT, SET_TARGET, SWITCH_RANGE  # noqa: E402
 
@@ -151,6 +152,118 @@ class ProofTests(unittest.TestCase):
     def test_catches_a_list_length_change(self):
         with self.assertRaisesRegex(PatchError, "length"):
             self.check([1, 2], [1, 2, 3])
+
+
+class ListPatchTests(unittest.TestCase):
+    OLD = [{"code": 111, "indent": 0, "parameters": [1, 4, 0, 10, 1]},
+           {"code": 122, "indent": 1, "parameters": [4, 4, 0, 3, 0, 17, 0]},
+           {"code": 401, "indent": 1, "parameters": ["Line \"one\" \u00e9"]},
+           {"code": 121, "indent": 1, "parameters": [24, 24, 0]},
+           {"code": 0, "indent": 0, "parameters": []}]
+
+    def test_the_old_list_is_what_the_file_has(self):
+        import json
+        self.assertEqual(json.loads(MAP_LAYOUT.decode("utf-8"))["events"][1]["pages"][0]["list"], self.OLD)
+
+    def test_a_patch_that_changes_nothing_leaves_the_bytes_identical(self):
+        self.assertEqual(patch_lists(MAP_LAYOUT, [ListPatch(LIST, self.OLD, list(self.OLD))]), MAP_LAYOUT)
+        self.assertEqual(patch_lists(MAP_LAYOUT, []), MAP_LAYOUT)
+
+    def test_a_list_with_fewer_and_with_more_commands(self):
+        shorter = [self.OLD[0], self.OLD[4]]
+        out = patch_lists(MAP_LAYOUT, [ListPatch(LIST, self.OLD, shorter)])
+        self.assertIn(b'"list":[{"code":111,"indent":0,"parameters":[1,4,0,10,1]},{"code":0,"indent":0,"parameters":[]}]', out)
+        longer = self.OLD[:4] + [{"code": 123, "indent": 1, "parameters": ["A", 0]}] + self.OLD[4:]
+        out = patch_lists(MAP_LAYOUT, [ListPatch(LIST, self.OLD, longer)])
+        self.assertIn(b'{"code":123,"indent":1,"parameters":["A",0]}', out)
+
+    def test_everything_outside_the_list_is_byte_identical(self):
+        new = [dict(self.OLD[0]), self.OLD[4]]
+        out = patch_lists(MAP_LAYOUT, [ListPatch(LIST, self.OLD, new)])
+        head = MAP_LAYOUT[:MAP_LAYOUT.index(b'"list":[') + len(b'"list":')]
+        tail = MAP_LAYOUT[MAP_LAYOUT.index(b'}],"x":4,"y":7}'):]
+        self.assertTrue(out.startswith(head))
+        self.assertTrue(out.endswith(tail))
+
+    def test_text_comes_out_as_utf8_not_escaped(self):
+        new = self.OLD[:2] + [{"code": 401, "indent": 1, "parameters": ["Caf\u00e9 \u2603 \"x\" \\n"]}] + self.OLD[4:]
+        out = patch_lists(MAP_LAYOUT, [ListPatch(LIST, self.OLD, new)])
+        self.assertIn('"Caf\u00e9 \u2603 \\"x\\" \\\\n"'.encode("utf-8"), out)
+
+    def test_refused_when_the_file_is_not_the_one_that_was_read(self):
+        stale = [dict(self.OLD[0], indent=1)] + self.OLD[1:]
+        with self.assertRaisesRegex(PatchError, "file changed"):
+            patch_lists(MAP_LAYOUT, [ListPatch(LIST, stale, [])])
+        flipped = [dict(c) for c in self.OLD]
+        flipped[3] = {"code": 121, "indent": 1, "parameters": [24, 24, False]}     # 0 is not false
+        with self.assertRaisesRegex(PatchError, "file changed"):
+            patch_lists(MAP_LAYOUT, [ListPatch(LIST, flipped, [])])
+
+    def test_refused_when_the_path_is_not_a_list(self):
+        for path in (LIST + (0,), LIST + (0, "code"), ("events", 9, "pages"), ("nothing",)):
+            with self.subTest(path=path):
+                with self.assertRaisesRegex(PatchError, "not a list in the file"):
+                    patch_lists(MAP_LAYOUT, [ListPatch(path, self.OLD, [])])
+
+    def test_refused_when_a_value_is_not_a_list(self):
+        with self.assertRaisesRegex(PatchError, "not a list"):
+            patch_lists(MAP_LAYOUT, [ListPatch(LIST, self.OLD, "x")])
+        with self.assertRaisesRegex(PatchError, "not a list"):
+            patch_lists(MAP_LAYOUT, [ListPatch(LIST, None, [])])
+
+    def test_refused_when_the_new_list_cannot_be_written(self):
+        for bad in ([{"code": float("nan")}], [{"code": object()}], [{"code": "\ud800"}]):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(PatchError, "cannot be written"):
+                    patch_lists(MAP_LAYOUT, [ListPatch(LIST, self.OLD, bad)])
+
+    def test_a_new_list_nested_beyond_the_limit_is_a_refusal_not_a_crash(self):
+        for depth in (100, 5000, 300000):                   # past the reader's limit, then past Python's recursion limit
+            deep = []
+            for _ in range(depth):
+                deep = [deep]
+            for old, raw in (([], b'{"list":[]}'), (self.OLD, MAP_LAYOUT)):
+                with self.subTest(depth=depth, old=len(old)):
+                    path = ("list",) if raw is not MAP_LAYOUT else LIST
+                    with self.assertRaisesRegex(PatchError, "nested too deeply|nesting deeper"):
+                        patch_lists(raw, [ListPatch(path, old, deep)])
+        shallow = []
+        for _ in range(10):
+            shallow = [shallow]
+        out = patch_lists(b'{"list":[]}', [ListPatch(("list",), [], shallow)])     # an ordinary list still works
+        self.assertEqual(out, b'{"list":[[[[[[[[[[[]]]]]]]]]]]}')
+
+    def test_two_patches_on_the_same_place_or_one_inside_the_other_are_refused(self):
+        with self.assertRaisesRegex(PatchError, "one holds the other"):
+            patch_lists(MAP_LAYOUT, [ListPatch(LIST, self.OLD, []), ListPatch(LIST, self.OLD, [])])
+        with self.assertRaisesRegex(PatchError, "one holds the other"):
+            patch_lists(MAP_LAYOUT, [ListPatch(LIST, self.OLD, []), ListPatch(("events", 1, "pages"), [], [])])
+
+    def test_two_lists_in_one_file(self):
+        raw = b'{"a":{"list":[1, 2]},"b":{"list":[3]},"n":1.50}'
+        out = patch_lists(raw, [ListPatch(("a", "list"), [1, 2], [9]), ListPatch(("b", "list"), [3], [4, 5])])
+        self.assertEqual(out, b'{"a":{"list":[9]},"b":{"list":[4,5]},"n":1.50}')
+
+    def test_the_file_must_be_json_and_a_bom_is_kept(self):
+        with self.assertRaisesRegex(PatchError, "cannot be read as JSON"):
+            patch_lists(b"{not json", [ListPatch(("a",), [], [])])
+        raw = BOM + b'{"list":[1]}'
+        self.assertEqual(patch_lists(raw, [ListPatch(("list",), [1], [2])]), BOM + b'{"list":[2]}')
+
+    def test_the_proof_catches_a_change_outside_the_list(self):
+        with mock.patch("rpg_story_adjuster.patch.parse_with_spans") as parser:
+            from rpg_story_adjuster.span import parse_with_spans as real
+            calls = []
+
+            def fake(raw, containers=None):
+                calls.append(1)
+                value, spans = real(raw, containers)
+                if len(calls) == 2:
+                    value["autoplayBgm"] = False                   # what the second reading "sees"
+                return value, spans
+            parser.side_effect = fake
+            with self.assertRaisesRegex(PatchError, "would alter"):
+                patch_lists(MAP_LAYOUT, [ListPatch(LIST, self.OLD, [self.OLD[4]])])
 
 
 if __name__ == "__main__":
