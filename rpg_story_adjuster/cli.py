@@ -1,4 +1,4 @@
-"""The command line. Thin: reads arguments, calls the library, prints. `scan` and `plan` change nothing;
+"""The command line. Thin: reads arguments, calls the library, prints. `scan`, `plan` and `check` change nothing;
 `apply` and `undo` are the only commands that write, and they do it through `apply.py`."""
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from pathlib import Path
 
 from rpg_story_adjuster import __version__
 from rpg_story_adjuster.apply import ApplyError, apply_plan, undo_operation
+from rpg_story_adjuster.check import GATES, check_project
 from rpg_story_adjuster.plan import make_plan
 from rpg_story_adjuster.project import ProjectError, read_snapshot, walk_project
 from rpg_story_adjuster.report import render, render_plan
@@ -48,6 +49,9 @@ def build_parser() -> argparse.ArgumentParser:
     apply_parser.add_argument("--confirm", action="store_true",
                               help="go ahead although some uses of the old numbers cannot be edited, or the "
                                    "search was not complete (the plan says which)")
+    check_parser = sub.add_parser("check", help="test that every command list of the project survives being read as "
+                                  "blocks and written back exactly (read-only)")
+    check_parser.add_argument("project", help="the project folder (or its data folder)")
     undo_parser = sub.add_parser("undo", help="put back the files of the last apply, from its backup")
     undo_parser.add_argument("project", help="the project folder (or its data folder)")
     undo_parser.add_argument("--operation", metavar="ID", help="undo this operation instead of the latest one")
@@ -88,6 +92,8 @@ def main(argv: list | None = None) -> int:
         return _apply(args)
     if args.command == "undo":
         return _undo(args)
+    if args.command == "check":
+        return _check(args)
     kind, number = (SWITCH, args.switch) if args.switch is not None else (VARIABLE, args.variable)
     if number < 1:
         print("A switch or variable number starts at 1.", file=sys.stderr)
@@ -116,6 +122,46 @@ def _plan(args) -> int:
     for line in render_plan(plan):
         print(line)
     return 0 if plan.ok else 1
+
+
+def _check(args) -> int:
+    print("Checking every command list; this can take a few minutes for a big project...", flush=True)
+    try:
+        report = check_project(Path(args.project))
+    except ProjectError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    print(f"Checked {report.files} files: {report.command_lists} command lists ({report.commands} commands) "
+          f"and {report.route_lists} movement routes. Nothing was changed.")
+    for gate, meaning in GATES.items():
+        count = report.failed(gate)
+        print(f"  {gate}: {'pass' if not count else f'{count} FAILED'}  ({meaning})")
+    for failure in report.failures[:10]:
+        print(f"    {failure.gate} · {failure.where}: {failure.detail}")
+    if len(report.failures) > 10:
+        print(f"    ... and {len(report.failures) - 10} more")
+    for problem in report.problems[:10]:
+        print(f"  Problem: {problem}")
+    if len(report.problems) > 10:
+        print(f"  ... and {len(report.problems) - 10} more problems")
+    if report.raw_lists or report.raw_commands:
+        bits = []
+        if report.raw_lists:
+            bits.append(f"{len(report.raw_lists)} lists that the block rules do not describe (kept exactly as they are)")
+        if report.raw_commands:
+            bits.append(f"{sum(report.raw_commands.values())} commands the tool does not know "
+                        f"(codes {', '.join(str(c) for c in report.raw_commands)})")
+        print("  Not understood, but kept exactly: " + "; ".join(bits) + ".")
+    if report.seen:
+        print("  Block shapes in this project: " + ", ".join(f"{n} x {c}" for n, c in sorted(report.seen.items())) + ".")
+    if report.not_seen:
+        print("  Not in this project, so not exercised: " + ", ".join(report.not_seen) + ".")
+    if report.ok:
+        print("All gates pass.")
+        return 0
+    print("Some gates failed. Do not edit this project's event lists with this version; "
+          "send the lines above so it can be fixed.")
+    return 1
 
 
 def _quote(text: str, windows: bool | None = None) -> str:

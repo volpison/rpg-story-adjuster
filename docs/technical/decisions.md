@@ -285,3 +285,18 @@ Decisions:
 * *A raw node holds its dict (`source`) and lowers to it,* so a raw list is lossless whatever its shape was.
 * *The gates compare with the file.* R2 is `lower(lift(list))` equal to the list as the file's JSON holds it, not to the walker's records: a record the walker skipped (a command without an indent, say) cannot hide behind a check made on the records. On both real samples no list is kept raw, none differs, and none has a skipped record.
 
+## 2026-12-02: phase 3, the corpus and the `check` command
+
+What: `check.py` runs the round-trip gates on a whole project, read-only; `python -m rpg_story_adjuster check PROJECT` prints them; `tests/corpus.py` is the committed corpus; `tests/test_check.py` runs the gates on it in CI.
+
+Decisions:
+* *The corpus is hand-made, not redacted from real games.* Real maps hold the game's text, and redacting them automatically can miss a string (names, script snippets, plugin arguments). Every shape the block rules describe is written out by hand, with invented text and explicit indents (never produced by `lower`, so the gates test the code against an independent description), plus eight lists that must be kept raw, each with a comment saying what is wrong with it. The real games stay a local check that runs before each pull request; they are not committed.
+* *The gates are R1, R2 and R2b.* R1: the compact serialisation equals the bytes. R2: `lower(lift(list))` equals the list as the file holds it, strictly (against the file's own value, not the walker's records, so a skipped command shows). R2b: a `ListPatch` of each list by itself leaves the file's bytes identical (the roadmap's exit criterion). R3 and R4 keep their meaning in the pipeline table.
+* *A gate that cannot fail proves nothing,* so `tests/test_check.py` breaks things on purpose: another layout (R1 only), a skipped command (R2), a `lower` that drops a key (R2, the bug of 2026-12-02), a patch that changes a byte (R2b), unreadable files (problems, not crashes).
+* *Raw lists are reported, not failed.* A raw list is exact and refused for editing as blocks; how many there are is a number to read (the exit criteria say R1 and R2 hold on lists made only of raw nodes). The corpus test pins exactly which lists are raw.
+* *The report says what the gates did not exercise* ("Not in this project: Loop, ..."), so "all gates pass" is not read as more than it is.
+* *Exit status:* 0 all pass, 1 a gate failed or a file could not be read, 2 not a project.
+* *Speed:* the strict reader is pure Python and runs twice per file (once for the gates, once inside `patch_lists`): about two minutes for the 72 MB second game. Left alone: it is a local check, and a faster reader is not worth a second code path that could disagree with the first.
+
+Checked on two real games (local only): game 1 (12 files, 501 command lists): all pass. Game 2 (365 event files, 24,500 command lists, 875,984 commands, 26,915 routes): all pass, none kept raw, no unknown commands; in the report Loop (1,682), plugin command lines (7,517), folded blocks (831) and shop lines (196) were exercised; "When Cancel", Battle Processing and scrolling text did not occur there (the corpus covers them).
+
