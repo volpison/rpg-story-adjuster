@@ -1,12 +1,17 @@
-"""The command line. Thin: reads arguments, calls the library, prints. Nothing here changes a project."""
+"""The command line. Thin: reads arguments, calls the library, prints. `scan` and `plan` change nothing;
+`apply` and `undo` are the only commands that write, and they do it through `apply.py`."""
 from __future__ import annotations
 
 import argparse
+import os
 import re
+import shlex
+import subprocess
 import sys
 from pathlib import Path
 
 from rpg_story_adjuster import __version__
+from rpg_story_adjuster.apply import ApplyError, apply_plan, undo_operation
 from rpg_story_adjuster.plan import make_plan
 from rpg_story_adjuster.project import ProjectError, read_snapshot, walk_project
 from rpg_story_adjuster.report import render, render_plan
@@ -18,7 +23,8 @@ _PLAIN_NUMBER = re.compile(r"[0-9]+")            # ASCII digits only: str.isdigi
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="rpg_story_adjuster",
-        description="Tools for the event logic of RPG Maker MZ projects. Nothing here changes your project.")
+        description="Tools for the event logic of RPG Maker MZ projects. scan and plan change nothing; apply and undo "
+                    "change your project, with a backup.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", metavar="command")
     scan_parser = sub.add_parser("scan", help="find where a switch or variable is used (read-only)")
@@ -32,6 +38,19 @@ def build_parser() -> argparse.ArgumentParser:
                              help="move a switch to a new number, e.g. 10:47 (can be repeated)")
     plan_parser.add_argument("--variable", action="append", default=[], metavar="OLD:NEW",
                              help="move a variable to a new number, e.g. 3:9 (can be repeated)")
+    apply_parser = sub.add_parser("apply", help="give switches or variables new numbers, with a backup (close the "
+                                  "RPG Maker editor first)")
+    apply_parser.add_argument("project", help="the project folder (or its data folder)")
+    apply_parser.add_argument("--switch", action="append", default=[], metavar="OLD:NEW",
+                              help="move a switch to a new number, e.g. 10:47 (can be repeated)")
+    apply_parser.add_argument("--variable", action="append", default=[], metavar="OLD:NEW",
+                              help="move a variable to a new number, e.g. 3:9 (can be repeated)")
+    apply_parser.add_argument("--confirm", action="store_true",
+                              help="go ahead although some uses of the old numbers cannot be edited, or the "
+                                   "search was not complete (the plan says which)")
+    undo_parser = sub.add_parser("undo", help="put back the files of the last apply, from its backup")
+    undo_parser.add_argument("project", help="the project folder (or its data folder)")
+    undo_parser.add_argument("--operation", metavar="ID", help="undo this operation instead of the latest one")
     return parser
 
 
@@ -65,6 +84,10 @@ def main(argv: list | None = None) -> int:
         return 0
     if args.command == "plan":
         return _plan(args)
+    if args.command == "apply":
+        return _apply(args)
+    if args.command == "undo":
+        return _undo(args)
     kind, number = (SWITCH, args.switch) if args.switch is not None else (VARIABLE, args.variable)
     if number < 1:
         print("A switch or variable number starts at 1.", file=sys.stderr)
@@ -93,6 +116,61 @@ def _plan(args) -> int:
     for line in render_plan(plan):
         print(line)
     return 0 if plan.ok else 1
+
+
+def _quote(text: str, windows: bool | None = None) -> str:
+    """One shell argument, so that a path with spaces can be pasted back into a terminal."""
+    if windows is None:
+        windows = os.name == "nt"
+    return subprocess.list2cmdline([text]) if windows else shlex.quote(text)
+
+
+def _apply(args) -> int:
+    pairs, error = _pairs(args)
+    if error:
+        print(error, file=sys.stderr)
+        return 2
+    try:
+        snapshot = read_snapshot(Path(args.project))
+        plan = make_plan(snapshot.walk, pairs, snapshot.limits, snapshot.signatures)
+        for line in render_plan(plan):
+            print(line)
+        if not plan.ok:
+            return 1
+        print()
+        result = apply_plan(Path(args.project), plan, confirm=args.confirm)
+    except ProjectError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    except ApplyError as e:
+        print(file=sys.stderr)
+        print(str(e), file=sys.stderr)
+        if plan.needs_confirmation and not args.confirm:
+            print("Run the same command again with --confirm to go ahead.", file=sys.stderr)
+        return 1
+    print(f"Done: {result['numbers']} numbers changed in {len(result['files'])} "
+          f"{'file' if len(result['files']) == 1 else 'files'} ({', '.join(result['files'])}).")
+    print("Checked after writing: the files the plan did not name are unchanged, every old number lost its uses "
+          "and every new number holds exactly the uses that moved to it.")
+    print(f"Backup of the originals: {result['folder']}")
+    print(f"To put everything back: python -m rpg_story_adjuster undo {_quote(args.project)}")
+    return 0
+
+
+def _undo(args) -> int:
+    try:
+        done = undo_operation(Path(args.project), args.operation)
+    except ProjectError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    except ApplyError as e:
+        print(str(e), file=sys.stderr)
+        return 1
+    files = done["restored"]
+    print(f"Undone: operation {done['operation']}. "
+          f"{len(files)} {'file' if len(files) == 1 else 'files'} put back"
+          f"{' (' + ', '.join(files) + ')' if files else ''}.")
+    return 0
 
 
 if __name__ == "__main__":

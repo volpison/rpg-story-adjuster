@@ -49,16 +49,17 @@ def load_files(folder: Path) -> tuple:
 
 
 def _load(folder: Path) -> tuple:
-    """Like load_files, and the sha256 of the very bytes that were parsed ({name: hex}). Each file is read
-    once, so what was parsed and what was hashed cannot differ."""
+    """Like load_files, and the sha256 of the very bytes that were read ({name: hex}), also for a file that
+    could not be parsed (so a later change to it is noticed). Each file is read once, so what was parsed and
+    what was hashed cannot differ. A file that could not be opened has no signature (only a Problem)."""
     files: dict = {}
     problems: list = []
     signatures: dict = {}
     for name in event_file_names(folder):
         try:
             raw = (Path(folder) / name).read_bytes()
+            signatures[name] = hashlib.sha256(raw).hexdigest()      # also for a file that is not valid JSON
             files[name] = json.loads(raw.decode("utf-8-sig"))
-            signatures[name] = hashlib.sha256(raw).hexdigest()
         except OSError as e:
             problems.append(Problem(name, (), f"could not be opened ({e.strerror or e}), so it was not read"))
         except ValueError as e:

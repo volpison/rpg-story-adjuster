@@ -196,3 +196,43 @@ Decisions in the plan:
 
 Checked: on the real project, for 238 numbers (switches and variables 1 to 119) the plan has exactly as many changes as the scan has slots, and all 272 planned paths point at an integer equal to the old number in the file's own JSON. The unit tests assert the same for every kind of place (command slots, route steps, conditions, common event triggers, enemy actions). Not yet checked: applying them (the second pull request).
 
+## 2026-12-01: phase 2, apply and undo (second of two pull requests)
+
+What: `apply.py` is the only module that writes to a game project. `apply_plan` and `undo_operation`, and the `apply` and `undo` commands.
+
+The order of `apply_plan`, each step a promise (and a test):
+1. refuse a plan that cannot be applied, has nothing to change, has no signatures, or needs confirmation that was not given;
+2. signature check against the plan: every file it was built from (event files and `System.json`) must have the same sha256 as when it was read, and no new event file may have appeared; one difference stops everything before a byte is written;
+3. patch every file in memory with `patch_ints` (which re-parses and proves that only the listed numbers differ); the bytes patched are the bytes that were checked;
+4. backup of the original bytes of the files that will change, read back and compared, then the manifest, all before the first write;
+5. write each file through `write_atomic`; any failure restores every file that was touched, including a half-written one;
+6. rescan and compare with the plan: unnamed files keep their checksum, changed files have the expected checksum, no new read problem, each old number has lost its editable uses, each new number has exactly the uses that moved to it, and the uses the plan could not edit are unchanged. A difference restores everything and raises, loudly;
+7. the manifest says `applied`.
+
+Decisions:
+* *The check after writing rolls back.* The roadmap said "fail loudly"; putting the files back as well leaves the project as it was, with the reason, and the backup stays for inspection.
+* *Backup inside the data folder,* as the author chose: `.story-adjuster/backups/<date-time>-<code>/`. Known risk, written in the user guide: a deployment of the game may copy it, so the guide says to delete the folder before releasing. Not verified against MZ's deployment.
+* *The manifest is a versioned data format* (CONVENTIONS section 3): `file_type`, `schema_version` 1, `min_reader_version` 1. A newer or foreign manifest is refused with a plain message; unknown fields are kept when the manifest is updated. Status: `applying` (written before the first write, so a crashed run can be undone), `applied`, `rolled-back`, `undone`.
+* *Undo only restores what the operation left.* A file whose checksum is neither "after" (what the operation wrote) nor "before" (an interrupted run already restored it) was changed since; undo refuses and changes nothing, because restoring would erase that work. The backup copy is checked against its recorded checksum before use. Undo takes the latest applied operation, or `--operation`.
+* *Confirmation is a flag, `--confirm`,* for the two cases the author chose: uses the plan cannot edit, and an incomplete search.
+* *The editor must be closed.* The editor keeps the project in memory and would overwrite the change on its next save. The tool cannot see that, so the user guide says it first; the signature check only catches a save that already happened.
+* *Injectable writer.* `apply_plan` and `undo_operation` take the writer as an argument so the failure paths (disk full, torn write, a sneaky change) are tested without touching the real disk.
+
+Checked: on a copy of the real sample, `apply --switch 25:150 --variable 8:151` changed 27 numbers in 4 files; the four files differ from the originals and the others are byte-identical; a rescan finds switch 25 gone and 150 holding the moved uses; `undo` restored every file byte for byte (compared by sha256 of the whole data folder). Failure paths are covered by tests: a changed file, a new file, a failing second write, a torn write, an unplanned change, a plan that misses a use, an unwritable backup location, a damaged backup, a changed file before undo, newer and foreign manifests.
+
+Not verified: a run on Windows (file locking, the editor holding a file open), and MZ's deployment with the backup folder in `data`.
+
+### Review follow-up on apply and undo (2026-12-01)
+
+* *One lock for apply and undo.* `.story-adjuster/lock` is created with exclusive creation (`O_CREAT|O_EXCL`) and removed on exit; a second run is refused with a plain message. Without it two applies built from the same original bytes could discard each other's edits. A crash leaves the file behind; the message says to delete it. Not verified on Windows.
+* *Re-check before every write.* Just before writing each file its checksum is compared with the plan's; a file saved by someone else in between rolls everything back.
+* *A rollback that fails is not "rolled-back".* The status is `rollback-failed` with `failed_files`; undo accepts it (and `applying`) and restores the files named there.
+* *Order by `sequence`,* a counter stored in the manifest, not by folder name (the random part of the name sorted wrongly within a second).
+* *Manifest fields are validated* (non-empty `files`, plain file names without paths, known status); a damaged one is a refusal, not a traceback.
+* *Files that could not be read are part of the inventory,* so confirming past them is not reported as a new file; their raw bytes are hashed before parsing so a later change is still caught.
+* *The undo command printed by `apply` is quoted* for the shell in use, so paths with spaces can be pasted.
+* *Rollback only touches files this run attempted.* A file rejected by the re-check (saved by the editor) was never written by us, so it is not restored over. The list is built after the check passes and before the write.
+* *Failed-rollback recovery is bound to the contents left behind.* The manifest records `residual`, the checksum of each file after the failed rollback. Undo restores a file only if it still has that checksum (or the "after" one); a later edit, or an unreadable residual, is refused with a pointer to the backup folder.
+* *Manual recovery names only the failed files,* in the message and the guide: the backup also holds files the run never wrote, whose backup copy can be older than what the user has now.
+* *The lock's descriptor is closed when `os.fdopen` fails* (no file object owns it, and on Windows an open lock cannot be deleted). Found by the Windows CI run.
+

@@ -98,11 +98,12 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual({k: v for k, v in before.items() if k != "System.json"},
                          {k: v for k, v in after.items() if k != "System.json"})
 
-    def test_a_file_that_is_not_json_has_a_problem_and_no_signature(self):
+    def test_a_file_that_is_not_json_has_a_problem_and_a_signature_of_its_bytes(self):
+        import hashlib
         folder = write_project(self.root / "data")
         (folder / "Map002.json").write_bytes(b"{not json")
         snap = read_snapshot(folder)
-        self.assertNotIn("Map002.json", snap.signatures)
+        self.assertEqual(snap.signatures["Map002.json"], hashlib.sha256(b"{not json").hexdigest())
         self.assertEqual([p.file for p in snap.walk.problems], ["Map002.json"])
 
     def test_a_missing_system_json_is_not_an_error_for_the_snapshot(self):
