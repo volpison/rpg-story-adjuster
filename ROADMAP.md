@@ -19,7 +19,7 @@ A command-line tool (Python, no dependencies in the core) for the event logic of
 
 ## Now
 
-Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write; **Phase 1**, the read-only scanner (command slots, scripts, message codes, conditions and triggers, movement routes). **Phase 2**, changing IDs (plan, apply, undo, the rescan proof), smoke-tested by the author on a real game; the optional label update in `System.json` is left for later. Next: **Phase 3**, structure.
+Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write; **Phase 1**, the read-only scanner (command slots, scripts, message codes, conditions and triggers, movement routes). **Phase 2**, changing IDs (plan, apply, undo, the rescan proof), smoke-tested by the author on a real game; the optional label update in `System.json` is moved to the ideas for later. Next: **Phase 3**, structure.
 
 ## The road, in one picture
 
@@ -95,7 +95,6 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 - [x] Batch: several old → new pairs in one plan (swaps and chains in one go)
 - [x] `apply`: signature check (refuse if files changed since the scan), a project-local backup per operation, per-file write through the safe writer, rollback on failure, an Undo entry
 - [x] **Rescan after apply**; fail loudly unless the old ID has zero hits, the new ID has exactly its old plus the moved hits, and every file the plan did not name has the same checksum as before
-- [ ] Optional, off by default: update labels in `System.json`
 
 **Exit criteria:** dry-run on a real project is reviewable; apply and undo on a disposable copy leave the project loadable and the rescan check passes; the author's smoke test on a real copy passes.
 
@@ -180,6 +179,7 @@ These are **not** commitments. Capture only.
 | Batch reassign from a CSV (old_id → new_id) | Power-user workflow after single-ID path works |
 | Plugin command registry | Optional YAML/JSON describing `@command` shapes for prettier plugin lines |
 | Plugin command registry also for ID roles | Lets reassign handle plugin arguments declared as switch / variable |
+| Update labels in `System.json` after a reassign (optional, off by default) | Judged not important by the author (2026-12-03); numbers move, the editor's labels stay as they were |
 | Read-only “story lint” | Unreachable pages, empty branches, switches set but never read |
 | Export a single event as a snippet for sharing | Without shipping the whole map |
 | Three-way merge of text edits and editor edits | Not planned; would need a merge on blocks. For now: one or the other per page |
