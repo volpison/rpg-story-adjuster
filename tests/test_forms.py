@@ -409,6 +409,100 @@ class ScreenTests(unittest.TestCase):
                 self.assertTrue(read is None or read[2] != "", read)
 
 
+class ChangeTests(unittest.TestCase):
+    CASES = (
+        (125, [1, 0, 9999999], "change gold -= 9999999"),
+        (125, [0, 1, 5], "change gold += variable 5"),
+        (125, [0, 0, -3], "change gold += -3"),
+        (126, [96, 1, 0, 9999], "change items 96 -= 9999"),
+        (126, [3, 0, 1, 7], "change items 3 += variable 7"),
+        (127, [22, 0, 0, 1, False], "change weapons 22 += 1 include_equipment=false"),
+        (128, [2, 1, 1, 4, True], "change armors 2 -= variable 4 include_equipment=true"),
+        (301, [0, 21, False, False], "battle troop=21 can_escape=false can_lose=false"),
+        (301, [1, 5, True, True], "battle variable=5 can_escape=true can_lose=true"),
+        (301, [2, 0, True, False], "battle random_encounter can_escape=true can_lose=false"),
+        (123, ["A", 0], 'set self switch "A" = ON'),
+        (123, ["D", 1], 'set self switch "D" = OFF'),
+        (211, [0], "change transparency ON"),
+        (211, [1], "change transparency OFF"),
+        (211, [2], "change transparency 2"),
+        (134, [0], "change save access enable"),
+        (135, [1], "change menu access disable"),
+        (136, [0], "change encounter enable"),
+        (137, [1], "change formation access disable"),
+        (103, [2924, 2], "input number variable=2924 digits=2"),
+        (104, [407, 1], "select item variable=407 type=regular_item"),
+        (104, [407, 9], "select item variable=407 type=9"),
+        (129, [2, 0, False], "change party member actor=2 operation=add initialize=false"),
+        (129, [2, 1, True], "change party member actor=2 operation=remove initialize=true"),
+        (203, [0, 0, 7, 12, 0], "set event location character=0 designation=direct x=7 y=12 direction=retain"),
+        (203, [-1, 2, 3, 0, 4], "set event location character=-1 designation=exchange x=3 y=0 direction=left"),
+        (204, [6, 5, 4, False], "scroll map direction=right distance=5 speed=4 wait=false"),
+        (233, [17, 12], "rotate picture 17 speed=12"),
+        (283, ["battlebg1", ""], 'change battle background floor="battlebg1" wall=""'),
+        (320, [36, "an apple"], 'change name actor=36 name="an apple"'),
+        (322, [1, "!$P_Undies", 0, "Face", 3, ""],
+         'change actor images actor=1 character="!$P_Undies" character_index=0 face="Face" face_index=3 battler=""'),
+        (352, [], "open save screen"), (353, [], "game over"), (354, [], "return to title"),
+    )
+
+    def test_the_words(self):
+        for code, params, line in self.CASES:
+            with self.subTest(line):
+                self.assertEqual(forms.say(code, params), line)
+                read = forms.unsay(line)
+                self.assertEqual((read[0], read[2]), (code, ""))
+                self.assertTrue(same_json(read[1], params))
+                self.assertEqual(forms.unsay(line + ' @{"k":1}')[2], ' @{"k":1}')
+
+    def test_odd_shapes_are_none(self):
+        for code, params in ((125, [2, 0, 1]), (125, [0, 2, 1]), (125, [0, 1, -1]), (125, [0, 0]), (125, [0, 0, 1.5]),
+                             (126, [-1, 0, 0, 1]), (126, [1, 0, 0]), (126, [1, 0, 0, 1, False]), (127, [1, 0, 0, 1]),
+                             (127, [1, 0, 0, 1, 0]), (128, [1, 0, 0, 1, None]), (301, [0, 1, 0, 0]), (301, [2, 5, True, True]),
+                             (301, [3, 0, True, True]), (301, [0, -1, True, True]), (301, [0, 1, True]),
+                             (123, ["A", 2]), (123, [1, 0]), (123, ["A"]), (211, []), (134, [0, 0]), (134, ["0"]),
+                             (103, [1]), (103, [-1, 2]), (104, [1.5, 1]), (129, [2, 0]), (129, [2, 0, 1]),
+                             (203, [0, 7, 12, 0]), (204, [6, 5, 4, 0]), (233, [17]), (283, ["a"]), (283, [1, "a"]),
+                             (320, ["x", 1]), (320, [1, 2]), (322, [1, "a", 0, "b", 0]), (352, [0]), (353, None), (354, [[]])):
+            with self.subTest(code=code, params=params):
+                self.assertIsNone(forms.say(code, params))
+
+    def test_unsay_refuses_what_is_not_a_form(self):
+        for line in ("change gold", "change gold += ", "change gold *= 5", "change gold += variable", "change gold += variable -1",
+                     "change items += 5", "change items 1 += 5 include_equipment=true", "change weapons 1 += 5",
+                     "change weapons 1 += 5 include_equipment=1", "battle", "battle troop=1", "battle troop=1 can_escape=true",
+                     "battle random_encounter", 'set self switch A = ON', 'set self switch "A" = on', "change transparency",
+                     "change transparency on", "change save access", "change save access yes", "input number variable=1",
+                     "change party member actor=1 operation=swap initialize=true", "game over now", "open save screen x"):
+            with self.subTest(line):
+                read = forms.unsay(line)
+                self.assertTrue(read is None or read[2] != "", read)
+
+    def test_say_then_unsay_is_exact_over_many_shapes(self):
+        ints = (-1, 0, 1, 2)
+        for a, b, c, d in itertools.product(ints, repeat=4):
+            for code, params in ((125, [a, b, c]), (126, [d, a, b, c]), (127, [d, a, b, c, bool(d)]),
+                                 (301, [a, b, bool(c), bool(d)]), (203, [a, b, c, d, a]), (204, [a, b, c, bool(d)])):
+                line = forms.say(code, params)
+                if line is not None:
+                    self.assertTrue(same_json(forms.unsay(line)[1], params), (params, line))
+
+
+class BattleBlockTests(unittest.TestCase):
+    def test_a_battle_with_branches_reads_back_and_one_without_is_a_single_line(self):
+        records = [{"code": 301, "indent": 0, "parameters": [0, 3, True, True]},
+                   {"code": 601, "indent": 0, "parameters": []},
+                   {"code": 121, "indent": 1, "parameters": [1, 1, 0]}, {"code": 0, "indent": 1, "parameters": []},
+                   {"code": 602, "indent": 0, "parameters": []}, {"code": 0, "indent": 1, "parameters": []},
+                   {"code": 603, "indent": 0, "parameters": []}, {"code": 0, "indent": 1, "parameters": []},
+                   {"code": 604, "indent": 0, "parameters": []},
+                   {"code": 301, "indent": 0, "parameters": [0, 4, False, False]}, END]
+        out = printer.print_commands(blocks.lift(from_file(*records)))
+        self.assertEqual(out, ["battle troop=3 can_escape=true can_lose=true", "if win", "  set switch 1 = ON", "if escape",
+                               "if lose", "end battle", "battle troop=4 can_escape=false can_lose=false"])
+        self.assertTrue(same_json(read_commands(out), records), out)
+
+
 class TextHeadPrintedTests(unittest.TestCase):
     def lines(self, *records):
         out = printer.print_commands(blocks.lift(from_file(*records)))

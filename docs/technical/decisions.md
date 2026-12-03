@@ -415,3 +415,15 @@ What: the text of `Map014.json` is `Map014.rpgsa` (RPG Story Adjuster), not `.tx
 Why: editors choose colours, folding and indentation by file extension; a `.txt` file cannot be told from any other note. The header line `#! rpg-story-text 1` stays, for tools that look inside the file.
 
 Left out: `.story.txt` (editors match the last extension, so it would still be plain text) and `.rpgstory` (longer, and nobody asked for it to be spelled out). Editor support itself is on the roadmap in Phase 7.
+
+## 2026-12-03: the changes of state, Battle Processing and a few more
+
+What: words for Change Gold, Items, Weapons and Armors (125 to 128), Change Self Switch (123), Change Transparency (211), Change Name (320), Change Actor Images (322), Change Party Member (129), the four enable/disable switches (134 to 137), Set Event Location (203), Scroll Map (204), Rotate Picture (233), Input Number (103), Select Item (104), Change Battle Back (283), Open Save Screen, Game Over and Return to Title (352 to 354), and Battle Processing (301).
+
+Decided while building it:
+* *`+=` and `-=` for gold and items,* the same operators as Control Variables; the amount is a whole number or `variable N`. The engine's "include equipment" flag of weapons and armors is `include_equipment=true|false`.
+* *Battle Processing is a block only when it has an escape or lose branch* (as the table already says); the printer asks the same words for the opener either way.
+* *Every parameter is named* where there is more than one, even when the parameter order would do, so the text reads without the manual (`change name actor=36 name="..."`).
+* *Left out:* Shop Processing (302) with its item lines (605), Set Movement Route (205) with its route lines (505), and the actor changes 311 to 318. They are the only commands still `raw` in the two real games (about 2% of the lines); each needs a design of its own.
+
+Checked locally on real games (not committed): in game 2 only movement routes (16k lines) and shops (1.3k) stay raw, 17,238 of 787,618 lines; every list reads back exactly.
