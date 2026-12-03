@@ -130,6 +130,92 @@ class BranchTests(unittest.TestCase):
                     self.assertTrue(same_json(forms.unsay(line)[1], params), (params, line))
 
 
+class TextAndChoiceTests(unittest.TestCase):
+    TEXT = (
+        (["", 0, 0, 2, ""], 'show text face="" index=0 background=window position=bottom speaker=""'),
+        (["Actor1", 3, 1, 0, "Narrator"], 'show text face="Actor1" index=3 background=dim position=top speaker="Narrator"'),
+        (["", 0, 2, 1, "A \"q\" é"], 'show text face="" index=0 background=transparent position=middle speaker="A \\"q\\" é"'),
+        (["", 0, 7, -1, ""], 'show text face="" index=0 background=7 position=-1 speaker=""'),
+    )
+    CHOICES = (
+        ([["Yes", "No"], -1, 1, 2, 0], 'show choices ["Yes", "No"] cancel=disallow default=1 position=right background=window'),
+        ([["A", "B"], -2, 0, 0, 1], 'show choices ["A", "B"] cancel=branch default=0 position=left background=dim'),
+        ([["A", "B"], 1, -1, 1, 2], 'show choices ["A", "B"] cancel=1 default=-1 position=middle background=transparent'),
+        ([["a | b", ""], -3, 4, 9, 9], 'show choices ["a | b", ""] cancel=-3 default=4 position=9 background=9'),
+        ([[], -1, 0, 2, 0], "show choices [] cancel=disallow default=0 position=right background=window"),
+    )
+
+    def test_the_words(self):
+        for code, cases in ((101, self.TEXT), (102, self.CHOICES)):
+            for params, line in cases:
+                with self.subTest(line):
+                    self.assertEqual(forms.say(code, params), line)
+                    self.assertEqual(forms.unsay(line), (code, params, ""))
+
+    def test_odd_shapes_are_none(self):
+        for params in (["", 0, 0, 2], ["", 0, 0, 2, "", "x"], [1, 0, 0, 2, ""], ["", 0.0, 0, 2, ""], ["", True, 0, 2, ""],
+                       ["", 0, 0, 2, None], ["", "0", 0, 2, ""], None, []):
+            with self.subTest(params=params):
+                self.assertIsNone(forms.say(101, params))
+        for params in ([["a"], -1, 0, 2], [["a"], -1, 0, 2, 0, 0], [[1], -1, 0, 2, 0], [["a"], -1.0, 0, 2, 0],
+                       [["a"], -1, False, 2, 0], ["a", -1, 0, 2, 0], [None, -1, 0, 2, 0], None, []):
+            with self.subTest(params=params):
+                self.assertIsNone(forms.say(102, params))
+
+    def test_unsay_refuses_what_is_not_a_form(self):
+        for line in ('show text face="" index=0 background=window position=bottom', 'show text face=x index=0',
+                     'show text face="" index=0 background=Window position=bottom speaker=""',
+                     'show text face="" index=00 background=window position=bottom speaker=""',
+                     'show text face="" index=0 background=windowx position=bottom speaker=""',
+                     'show choices ["a"] cancel=x default=0 position=left background=dim',
+                     'show choices [1] cancel=branch default=0 position=left background=dim',
+                     'show choices ["a"] cancel=branch default=0 position=left', "show choices", "show text"):
+            with self.subTest(line):
+                read = forms.unsay(line)
+                self.assertTrue(read is None or read[2] != "", read)
+
+    def test_extras_stay_apart_after_a_string_that_looks_like_them(self):
+        line = 'show text face="a @{b}" index=0 background=window position=bottom speaker="c @{d}"'
+        self.assertEqual(forms.unsay(line + ' @{"k":1}')[2], ' @{"k":1}')
+        self.assertEqual(forms.unsay(line)[1][0], "a @{b}")
+
+    def test_say_then_unsay_is_exact_over_many_shapes(self):
+        ints = (-3, -2, -1, 0, 1, 2, 3)
+        for a, b, c, d in itertools.product(ints, repeat=4):
+            for code, params in ((101, ["f", a, b, c, "s"]), (102, [["x", "y"], a, b, c, d])):
+                line = forms.say(code, params)
+                self.assertIsNotNone(line)
+                self.assertTrue(same_json(forms.unsay(line)[1], params), (params, line))
+
+
+class TextPrintedTests(unittest.TestCase):
+    def test_a_dialogue_with_choices_reads_back(self):
+        records = [{"code": 101, "indent": 0, "parameters": ["", 0, 0, 2, "Mia"]},
+                   {"code": 401, "indent": 0, "parameters": ["Go left? "]},
+                   {"code": 401, "indent": 0, "parameters": [r"\C[2]or\C[0] right|"]},
+                   {"code": 102, "indent": 0, "parameters": [["Left", "Right"], -2, 0, 2, 0]},
+                   {"code": 402, "indent": 0, "parameters": [0, "Left"]},
+                   {"code": 101, "indent": 1, "parameters": ["", 0, 0, 2, ""]},
+                   {"code": 401, "indent": 1, "parameters": ["Left it is."]},
+                   {"code": 0, "indent": 1, "parameters": []},
+                   {"code": 402, "indent": 0, "parameters": [1, "Right"]}, {"code": 0, "indent": 1, "parameters": []},
+                   {"code": 403, "indent": 0, "parameters": []}, {"code": 0, "indent": 1, "parameters": []},
+                   {"code": 404, "indent": 0, "parameters": []}, END]
+        out = printer.print_commands(blocks.lift(from_file(*records)))
+        self.assertEqual(out[:3], ['show text face="" index=0 background=window position=bottom speaker="Mia"',
+                                   "  |Go left? |", r"  |\C[2]or\C[0] right||"])
+        self.assertEqual(out[3], 'show choices ["Left", "Right"] cancel=branch default=0 position=right background=window')
+        self.assertIn("end choices", out)
+        self.assertTrue(same_json(read_commands(out), records), out)
+
+    def test_an_older_four_parameter_text_command_stays_raw_with_its_lines(self):
+        records = [{"code": 101, "indent": 0, "parameters": ["", 0, 0, 2]},
+                   {"code": 401, "indent": 0, "parameters": ["old"]}, END]
+        out = printer.print_commands(blocks.lift(from_file(*records)))
+        self.assertEqual(out, ['raw 101 ["", 0, 0, 2]', "  |old|"])
+        self.assertTrue(same_json(read_commands(out), records))
+
+
 class BranchPrintedTests(unittest.TestCase):
     def lines(self, *records):
         out = printer.print_commands(blocks.lift(from_file(*records)))

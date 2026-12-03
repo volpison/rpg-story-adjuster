@@ -175,11 +175,122 @@ def _unsay_111(line: str):
 
 
 # --------------------------------------------------------------------------------------------
+# Show Text (101): [face, faceIndex, background, position, speaker]; its text lines are the printer's
+# Show Choices (102): [choices, cancelType, defaultType, position, background]; the answers are the printer's
+# Named values: the editor's words; a number that has no word is written as the number.
+# --------------------------------------------------------------------------------------------
+
+_BACKGROUND = {0: "window", 1: "dim", 2: "transparent"}
+_TEXT_POSITION = {0: "top", 1: "middle", 2: "bottom"}
+_CHOICE_POSITION = {0: "left", 1: "middle", 2: "right"}
+_CANCEL = {-1: "disallow", -2: "branch"}
+
+
+def _word(words: dict, value: int) -> str:
+    return words.get(value, str(value))
+
+
+class _Scan:
+    """Reads a line from left to right; any mismatch raises ValueError (a line that is not a form)."""
+
+    def __init__(self, line: str, pos: int = 0):
+        self.line, self.pos = line, pos
+
+    def literal(self, text: str):
+        if not self.line.startswith(text, self.pos):
+            raise ValueError(text)
+        self.pos += len(text)
+        return self
+
+    def json(self, kind: type):
+        try:
+            value, self.pos = _DECODER.raw_decode(self.line, self.pos)
+        except ValueError:
+            raise ValueError("json") from None
+        if type(value) is not kind:
+            raise ValueError("json kind")
+        return value
+
+    def value(self, words: dict) -> int:
+        """A word of the table, or a whole number."""
+        by_word = {w: n for n, w in words.items()}
+        for word in sorted(by_word, key=len, reverse=True):
+            if self.line.startswith(word, self.pos) and not self._word_char(self.pos + len(word)):
+                self.pos += len(word)
+                return by_word[word]
+        m = re.compile(_INT).match(self.line, self.pos)
+        if not m or self._word_char(m.end()):
+            raise ValueError("value")
+        self.pos = m.end()
+        return int(m.group(0))
+
+    def integer(self) -> int:
+        return self.value({})
+
+    def _word_char(self, i: int) -> bool:
+        return i < len(self.line) and (self.line[i].isalnum() or self.line[i] in "-_")
+
+    @property
+    def rest(self) -> str:
+        return self.line[self.pos:]
+
+
+def _say_101(p):
+    if not (isinstance(p, list) and len(p) == 5 and type(p[0]) is str and all(_is_int(v) for v in p[1:4])
+            and type(p[4]) is str):
+        return None
+    face, index, background, position, speaker = p
+    return (f"show text face={dumps(face)} index={index} background={_word(_BACKGROUND, background)} "
+            f"position={_word(_TEXT_POSITION, position)} speaker={dumps(speaker)}")
+
+
+def _unsay_101(line: str):
+    if not line.startswith("show text face="):
+        return None
+    try:
+        s = _Scan(line).literal("show text face=")
+        face = s.json(str)
+        index = s.literal(" index=").integer()
+        background = s.literal(" background=").value(_BACKGROUND)
+        position = s.literal(" position=").value(_TEXT_POSITION)
+        speaker = s.literal(" speaker=").json(str)
+    except ValueError:
+        return None
+    return 101, [face, index, background, position, speaker], s.rest
+
+
+def _say_102(p):
+    if not (isinstance(p, list) and len(p) == 5 and isinstance(p[0], list) and all(type(c) is str for c in p[0])
+            and all(_is_int(v) for v in p[1:])):
+        return None
+    choices, cancel, default, position, background = p
+    return (f"show choices {dumps(choices)} cancel={_word(_CANCEL, cancel)} default={default} "
+            f"position={_word(_CHOICE_POSITION, position)} background={_word(_BACKGROUND, background)}")
+
+
+def _unsay_102(line: str):
+    if not line.startswith("show choices "):
+        return None
+    try:
+        s = _Scan(line).literal("show choices ")
+        choices = s.json(list)
+        if not all(type(c) is str for c in choices):
+            return None
+        cancel = s.literal(" cancel=").value(_CANCEL)
+        default = s.literal(" default=").integer()
+        position = s.literal(" position=").value(_CHOICE_POSITION)
+        background = s.literal(" background=").value(_BACKGROUND)
+    except ValueError:
+        return None
+    return 102, [choices, cancel, default, position, background], s.rest
+
+
+# --------------------------------------------------------------------------------------------
 # The table
 # --------------------------------------------------------------------------------------------
 
-_SAY: dict[int, Callable] = {111: _say_111, 121: _say_121, 122: _say_122}
-_UNSAY: tuple[Callable, ...] = (_unsay_111, _unsay_121, _unsay_122)
+_SAY: dict[int, Callable] = {101: _say_101, 102: _say_102, 111: _say_111, 121: _say_121, 122: _say_122}
+_UNSAY: tuple[Callable, ...] = (_unsay_101, _unsay_102, _unsay_111, _unsay_121, _unsay_122)
 
 
 def say(code: int, params) -> str | None:
