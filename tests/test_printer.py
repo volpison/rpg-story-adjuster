@@ -193,6 +193,47 @@ class RawListTests(unittest.TestCase):
                                "  0 0 []", "end raw list"])
 
 
+class SkippedEntryTests(unittest.TestCase):
+    """The walker skips what is not a command; the printer must not lose it."""
+
+    def printed_list(self, entries):
+        value = {"events": [None, {"id": 1, "name": "e", "pages": [{"list": entries}]}]}
+        text = printer.print_file("Map001.json", value)
+        body = text.split("\n")[4:-4]            # between "page 1" and "end page"
+        return value, body
+
+    def test_a_command_without_parameters_makes_a_raw_list_of_the_files_entries(self):
+        entries = [{"code": 121, "indent": 0}, dict(END)]
+        _, body = self.printed_list(entries)
+        self.assertEqual(body[0], "    raw list")
+        self.assertTrue(same_json(read_commands([line.strip() for line in body]), entries))
+
+    def test_entries_that_are_not_commands_come_back_too(self):
+        entries = [None, 5, "x", [1, 2], {"code": "a"}, {"code": 121, "indent": 0, "parameters": "no"}, dict(END)]
+        _, body = self.printed_list(entries)
+        self.assertEqual(body[0], "    raw list")
+        self.assertTrue(same_json(read_commands(body), entries))
+
+
+class AnswerTypeTests(unittest.TestCase):
+    def test_when_n_needs_the_same_json_type(self):
+        for answer in ([0, True], [0, 1.0], [0, "1"]):
+            with self.subTest(answer=answer):
+                records = [cmd(102, 0, [[1], -1, 0, 2, 0]), cmd(402, 0, answer), cmd(0, 1, []),
+                           cmd(404, 0, []), END]
+                out = lines_of(*records)
+                self.assertEqual(out[1], "raw 402 " + printer._json(answer))
+                self.assertTrue(same_json(read_commands(out), records))
+
+    def test_the_same_nested_choice_value_is_still_when_n(self):
+        records = [cmd(102, 0, [[{"a": 1, "b": 2}], -1, 0, 2, 0]), cmd(402, 0, [0, {"a": 1, "b": 2}]),
+                   cmd(0, 1, []), cmd(404, 0, []), END]
+        self.assertEqual(lines_of(*records)[1], "when 0")
+        swapped = [records[0], cmd(402, 0, [0, {"b": 2, "a": 1}])] + records[2:]
+        self.assertTrue(lines_of(*swapped)[1].startswith("raw 402 "))
+        self.assertTrue(same_json(read_commands(lines_of(*swapped)), swapped))
+
+
 class JsonTests(unittest.TestCase):
     def test_values_are_json_with_accents_as_they_are(self):
         out = lines_of(cmd(9001, 0, ["é ☃ \"q\" \\ /", {"a": [1, 2.5, None, True, False], "b": {}}, -0.0, 1e300]), END)

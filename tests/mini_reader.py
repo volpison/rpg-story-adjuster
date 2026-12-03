@@ -123,9 +123,10 @@ def _split_extras(line: str):
 
 def _raw_list_record(line: str) -> dict:
     line = line.strip()
-    if line.startswith("{"):
-        return json.loads(line)
-    code, indent, rest = line.split(" ", 2)
+    head = line.split(" ", 2)
+    if len(head) < 3 or not (head[0].isdigit() and head[1].lstrip("-").isdigit()):
+        return json.loads(line)                         # a whole record as JSON (any value)
+    code, indent, rest = head
     params, extras = _params_and_extras(rest)
     d = {"code": int(code), "indent": int(indent), "parameters": params}
     d.update(extras)

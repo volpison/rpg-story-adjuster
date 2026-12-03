@@ -27,6 +27,7 @@ from typing import Iterable
 from . import blocks
 from .commands import table
 from .model import COMMANDS
+from .patch import same_json
 from .walker import walk_files
 
 FORMAT = "rpg-story-text"
@@ -68,7 +69,7 @@ def _common_events(value, lists, out: list) -> None:
         index = cl.path[0]
         event = value[index]
         out.append(f"common event {_id(event, index)} {_json(_name(event))}")
-        out.extend(print_commands(blocks.lift(cl.records), 1))
+        out.extend(_list_lines(value, cl, 1))
         out.append("end common event")
 
 
@@ -86,10 +87,22 @@ def _grouped(value, lists, out: list, word: str, pages_at, depth: int) -> None:
             out.append(f"{word} {_id(owner, index)} {_json(_name(owner))}")
             current = index
         out.append(f"{INDENT}page {page + 1}")
-        out.extend(print_commands(blocks.lift(cl.records), 2))
+        out.extend(_list_lines(value, cl, 2))
         out.append(f"{INDENT}end page")
     if current is not None:
         out.append(f"end {word}")
+
+
+def _list_lines(value, cl, depth: int) -> list:
+    """The lines of the list at `cl.path`. The walker skips entries that are not commands (and says so);
+    printing only what it kept would lose them, so a list with a skipped entry is a `raw list` of the
+    file's own entries."""
+    original = value
+    for step in cl.path:
+        original = original[step]
+    if isinstance(original, list) and len(original) == len(cl.records):
+        return print_commands(blocks.lift(cl.records), depth)
+    return _raw_list(original, depth)
 
 
 def _id(owner, index: int) -> int:
@@ -153,6 +166,8 @@ def _raw_list(records: list, depth: int) -> list:
 def _record_line(record: dict) -> str:
     """`CODE INDENT PARAMS @{extras}` when the record has the standard keys in the standard order, the whole
     record as one JSON object otherwise (another key order, a missing key): exact either way."""
+    if not isinstance(record, dict):                        # an entry the walker would have skipped
+        return _json(record, compact=True)
     keys = list(record)
     if (keys[:3] == ["code", "indent", "parameters"] and type(record["code"]) is int
             and type(record["indent"]) is int):
@@ -187,7 +202,7 @@ def _block(node: blocks.Block, depth: int, out: list) -> None:
         if section.code == 402:                             # "When [choice]": [index, the choice's text]
             p = section.parameters
             if (isinstance(p, list) and len(p) == 2 and type(p[0]) is int and p[0] == answer
-                    and answer < len(choices) and p[1] == choices[answer]):
+                    and answer < len(choices) and same_json(p[1], choices[answer])):
                 word = f"when {answer}"
             answer += 1
         elif section.parameters == []:
