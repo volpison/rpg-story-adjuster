@@ -34,7 +34,7 @@ class GoldenTests(unittest.TestCase):
         data = corpus.project_data()
         for name in ("Map001.json", "CommonEvents.json", "Troops.json"):
             with self.subTest(name):
-                path = GOLDEN / (name[:-5] + ".txt")
+                path = GOLDEN / (name[:-5] + ".rpgsa")
                 text = printer.print_file(name, data[name])
                 if os.environ.get("UPDATE_GOLDEN"):
                     path.write_bytes(text.encode("utf-8"))

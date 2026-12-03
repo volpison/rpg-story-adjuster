@@ -407,3 +407,11 @@ Decided while building it:
 * *Left out:* Set Movement Route (205) and its display lines (505), a larger design of its own; the other Change/Set commands.
 
 Checked locally on real games (not committed): every one of these commands and every condition kind in both games prints with words (game 2: 6,114 Fade Out, 5,758 Fade In, 8,033 Flash, 2,438 Shake, 2,082 Transfer Player, 1,772 character conditions, 403 Tint); every list reads back exactly.
+
+## 2026-12-03: the file extension of the readable text is `.rpgsa`
+
+What: the text of `Map014.json` is `Map014.rpgsa` (RPG Story Adjuster), not `.txt`. The golden files of the corpus are renamed the same way. Nothing writes these files yet.
+
+Why: editors choose colours, folding and indentation by file extension; a `.txt` file cannot be told from any other note. The header line `#! rpg-story-text 1` stays, for tools that look inside the file.
+
+Left out: `.story.txt` (editors match the last extension, so it would still be plain text) and `.rpgstory` (longer, and nobody asked for it to be spelled out). Editor support itself is on the roadmap in Phase 7.
