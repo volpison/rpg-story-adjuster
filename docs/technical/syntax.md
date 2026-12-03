@@ -215,7 +215,7 @@ return to title
 battle troop=21 can_escape=true can_lose=false
 ```
 
-The right-hand side of Change Gold, Items, Weapons and Armors is a whole number or `variable N`; the operator is `+=` or `-=`. `character` is -1 for the player and 0 for this event. `designation` for Set Event Location is `direct`, `variables` or `exchange` (then `x` is the other event's ID). A Battle Processing is `troop=N`, `variable=N` (the troop's ID is in that variable) or `random_encounter`; with an escape or lose branch it is a block with `if win`, `if escape`, `if lose` and `end battle`, without them it is one line. Item types are `regular_item`, `key_item`, `hidden_item_a` and `hidden_item_b`. Shop Processing (302) and Set Movement Route (205) are not written with words yet.
+The right-hand side of Change Gold, Items, Weapons and Armors is a whole number or `variable N`; the operator is `+=` or `-=`. `character` is -1 for the player and 0 for this event. `designation` for Set Event Location is `direct`, `variables` or `exchange` (then `x` is the other event's ID). A Battle Processing is `troop=N`, `variable=N` (the troop's ID is in that variable) or `random_encounter`; with an escape or lose branch it is a block with `if win`, `if escape`, `if lose` and `end battle`, without them it is one line. Item types are `regular_item`, `key_item`, `hidden_item_a` and `hidden_item_b`. Shop Processing (302, with its item lines) and the actor changes (311 to 318) are not written with words yet; Set Movement Route has its own block, below.
 
 **Movement routes** (Set Movement Route, 205)
 
