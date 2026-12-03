@@ -371,3 +371,14 @@ Decided while building it:
 * *The older Show Text without a speaker stays `raw`* (four parameters), with its text lines.
 
 Checked locally on real games (not committed): every Show Text and Show Choices of both games prints with words (game 1: 115 + 1, game 2: 73,536 + 6,709); every list reads back exactly.
+
+## 2026-12-03: comments, scripts, scrolling text, loops, labels, common events and waits
+
+What: `forms.py` gets the words for Show Scrolling Text (105), Loop (112), Break Loop (113), Common Event (117), Label (118), Jump to Label (119) and Wait (230); the printer writes Comment (108) and Script (355) as a word followed by text lines.
+
+Decided while building it:
+* *Comment and Script have no parameters in their opener.* The command's own first line is the first `|text|` line, so every line of a comment is a text line and an editor sees the whole comment as one block. This is the one place where a line of text belongs to the command above it and not to a continuation (the parser must read the first text line into the head's parameters, the others into the 408 or 655 lines). If any line cannot be a text line, or the parameters are not one string, the command stays `raw`, and its other lines keep the forms they have.
+* *IDs and frame counts are whole numbers of 0 or more;* anything else stays `raw`.
+* *Not in this pull request:* Plugin Command (357) and Exit Event Processing; they follow with the other families.
+
+Checked locally on real games (not committed): in both games every one of these commands prints with words (game 2: 77,947 Common Event, 35,179 Wait, 24,677 Comment, 7,829 Jump, 4,769 Label, 3,293 Script, 1,682 Loop, 2,718 Break); every list reads back exactly.

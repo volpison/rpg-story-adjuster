@@ -286,11 +286,100 @@ def _unsay_102(line: str):
 
 
 # --------------------------------------------------------------------------------------------
+# Show Scrolling Text (105): [speed, noFast]; its text lines are the printer's
+# --------------------------------------------------------------------------------------------
+
+_BOOLS = {"true": True, "false": False}
+
+
+def _say_105(p):
+    if isinstance(p, list) and len(p) == 2 and _is_int(p[0]) and type(p[1]) is bool:
+        return f"show scrolling text speed={p[0]} no_fast={'true' if p[1] else 'false'}"
+    return None
+
+
+def _unsay_105(line: str):
+    m = re.match(rf"show scrolling text speed={_INT} no_fast=(true|false)", line)
+    return (105, [int(m.group(1)), _BOOLS[m.group(2)]], line[m.end():]) if m else None
+
+
+# --------------------------------------------------------------------------------------------
+# Loop, Break Loop, Label, Jump to Label, Common Event, Wait
+# --------------------------------------------------------------------------------------------
+
+def _say_no_parameters(word: str):
+    return lambda p: word if p == [] and type(p) is list else None
+
+
+def _unsay_word(code: int, word: str):
+    def unsay(line: str):
+        if line == word or line.startswith(word + " @"):
+            return code, [], line[len(word):]
+        return None
+    return unsay
+
+
+def _say_name(word: str):
+    return lambda p: f"{word} {dumps(p[0])}" if isinstance(p, list) and len(p) == 1 and type(p[0]) is str else None
+
+
+def _unsay_name(code: int, word: str):
+    def unsay(line: str):
+        if not line.startswith(word + ' "'):
+            return None
+        try:
+            name, used = _DECODER.raw_decode(line, len(word) + 1)
+        except ValueError:
+            return None
+        return (code, [name], line[used:]) if type(name) is str else None
+    return unsay
+
+
+def _say_number(word: str):
+    return lambda p: f"{word} {p[0]}" if isinstance(p, list) and len(p) == 1 and _is_int(p[0]) and p[0] >= 0 else None
+
+
+def _unsay_number(code: int, word: str):
+    pattern = re.compile(re.escape(word) + " " + _NUMBER)
+
+    def unsay(line: str):
+        m = pattern.match(line)
+        if not m or line[m.end():m.end() + 1].isalnum():
+            return None
+        return code, [int(m.group(1))], line[m.end():]
+    return unsay
+
+
+# --------------------------------------------------------------------------------------------
+# Comment (108) and Script (355): the first line of text is in the command itself, the rest are
+# continuation lines (408, 655). The printer writes the word, then every line as a |text| line.
+# --------------------------------------------------------------------------------------------
+
+TEXT_HEADS = {108: "comment", 355: "script"}
+
+
+def unsay_text_head(line: str):
+    """`(code, rest)` for a line that is just `comment` or `script` (and maybe extras), else None."""
+    for code, word in TEXT_HEADS.items():
+        if line == word or line.startswith(word + " @"):
+            return code, line[len(word):]
+    return None
+
+
+# --------------------------------------------------------------------------------------------
 # The table
 # --------------------------------------------------------------------------------------------
 
-_SAY: dict[int, Callable] = {101: _say_101, 102: _say_102, 111: _say_111, 121: _say_121, 122: _say_122}
-_UNSAY: tuple[Callable, ...] = (_unsay_101, _unsay_102, _unsay_111, _unsay_121, _unsay_122)
+_SAY: dict[int, Callable] = {
+    101: _say_101, 102: _say_102, 105: _say_105, 111: _say_111, 112: _say_no_parameters("loop"),
+    113: _say_no_parameters("break loop"), 117: _say_number("call common event"), 118: _say_name("label"),
+    119: _say_name("jump to label"), 121: _say_121, 122: _say_122, 230: _say_number("wait"),
+}
+_UNSAY: tuple[Callable, ...] = (
+    _unsay_101, _unsay_102, _unsay_105, _unsay_111, _unsay_word(112, "loop"), _unsay_word(113, "break loop"),
+    _unsay_number(117, "call common event"), _unsay_name(118, "label"), _unsay_name(119, "jump to label"),
+    _unsay_121, _unsay_122, _unsay_number(230, "wait"),
+)
 
 
 def say(code: int, params) -> str | None:

@@ -100,7 +100,11 @@ class TextLineTests(unittest.TestCase):
             with self.subTest(code=code):
                 records = self.text("one ", "two", code=code, head=head)
                 out = lines_of(*records)
-                self.assertEqual(out[1:], ["  |one |", "  |two|"])
+                if code in (108, 355):                      # the head's own line is the first text line
+                    self.assertEqual(out, [{108: "comment", 355: "script"}[code], "  |a|" if code == 108 else "  |x|",
+                                           "  |one |", "  |two|"])
+                else:
+                    self.assertEqual(out[1:], ["  |one |", "  |two|"])
                 self.assertTrue(same_json(read_commands(out), records))
 
     def test_a_line_that_a_line_cannot_hold_becomes_a_raw_line(self):
@@ -162,7 +166,7 @@ class BlockWordTests(unittest.TestCase):
     def test_a_block_with_an_empty_body_and_a_choice_block_without_choices(self):
         records = [cmd(112, 0, []), cmd(0, 1, []), cmd(413, 0, []), cmd(102, 0, [[], -1, 0, 2, 0]), cmd(404, 0, []), END]
         out = lines_of(*records)
-        self.assertEqual(out, ["raw 112 []", "end loop", "show choices [] cancel=disallow default=0 position=right background=window", "end choices"])
+        self.assertEqual(out, ["loop", "end loop", "show choices [] cancel=disallow default=0 position=right background=window", "end choices"])
         self.assertTrue(same_json(read_commands(out), records))
 
 

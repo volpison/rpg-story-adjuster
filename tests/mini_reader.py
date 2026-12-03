@@ -64,7 +64,18 @@ def read_commands(lines: list) -> list:
         if line.startswith("|"):
             stripped = line.rstrip(" ")
             assert len(stripped) >= 2 and stripped.endswith("|"), line
-            record(table.CONTINUATIONS[state["head"]], [stripped[1:-1]])
+            if state.get("pending"):                        # the first line of a comment or script is its head's
+                out[-1]["parameters"] = [stripped[1:-1]]
+                state["pending"] = False
+            else:
+                record(table.CONTINUATIONS[state["head"]], [stripped[1:-1]])
+            continue
+        head = forms.unsay_text_head(line)
+        if head is not None:
+            code, rest = head
+            assert rest == "" or rest.startswith(" @{"), line
+            record(code, [None], tuple(json.loads(rest[2:]).items()) if rest else ())
+            state["head"], state["pending"] = code, True
             continue
         word, _, rest = line.partition(" ")
         if word == "raw":

@@ -5,9 +5,11 @@ event 1 "EV001"
     show text face="" index=0 background=window position=bottom speaker="Narrator"
       |Hello, traveller.|
       |The road is long.|
-    raw 108 ["a note"]
+    comment
+      |a note|
       |and its second line|
-    raw 355 ["var x = 1;"]
+    script
+      |var x = 1;|
       |x += 1;|
     raw 357 ["PluginName", "Command", "Label", {"arg": "1"}]
       |arg = 1|
@@ -15,7 +17,7 @@ event 1 "EV001"
       raw 505 [{"code": 15, "parameters": [4], "indent": null}]
     raw 302 [0, 1, 0, 0, false]
       raw 605 [0, 2, 0, 0]
-    raw 105 [2, false]
+    show scrolling text speed=2 no_fast=false
       |scrolling line|
     if switch 1 is ON
       set switch 1 = ON
@@ -23,9 +25,9 @@ event 1 "EV001"
       set variable 1 = 5
     end if
     if variable 1 == 1
-      raw 112 []
+      loop
         if switch 2 is ON
-          raw 113 []
+          break loop
         end if
       end loop
     end if
@@ -71,7 +73,7 @@ event 2 "EV002"
     when 0 @{"collapsed":true}
     when 1
     end choices
-    raw 112 [] @{"collapsed":true}
+    loop @{"collapsed":true}
     end loop
     set switch 2 = ON @{"note":"kept"}
   end page

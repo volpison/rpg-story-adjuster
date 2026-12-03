@@ -5,8 +5,8 @@ common event 1 "Greeting"
     |Hi.|
 end common event
 common event 2 "Loop forever"
-  raw 112 []
-    raw 230 [30]
+  loop
+    wait 30
   end loop
 end common event
 end file
