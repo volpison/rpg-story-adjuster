@@ -177,6 +177,10 @@ def _nodes(nodes: Iterable, depth: int, out: list) -> None:
     for node in nodes:
         if isinstance(node, blocks.Raw):
             out.append(pad + _raw(node.code, node.parameters, _source_extras(node.source)))
+        elif isinstance(node, blocks.Command) and _text_head(node):
+            out.append(pad + forms.TEXT_HEADS[node.code] + _extras(node.extra))
+            for params in [node.parameters, *node.continuation]:
+                out.append(pad + INDENT + f"|{params[0]}|")
         elif isinstance(node, blocks.Command):
             friendly = forms.say(node.code, node.parameters)
             out.append(pad + (friendly + _extras(node.extra) if friendly else
@@ -185,6 +189,12 @@ def _nodes(nodes: Iterable, depth: int, out: list) -> None:
                 out.append(pad + INDENT + _continuation(node.code, params))
         else:
             _block(node, depth, out)
+
+
+def _text_head(node: blocks.Command) -> bool:
+    """A Comment or Script whose every line can be a text line: the head's own line is the first one."""
+    return (node.code in forms.TEXT_HEADS and _is_text_line(node.parameters)
+            and all(_is_text_line(p) for p in node.continuation))
 
 
 def _block(node: blocks.Block, depth: int, out: list) -> None:

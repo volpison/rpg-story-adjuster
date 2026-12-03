@@ -128,6 +128,8 @@ end choices
 
 The words are the editor's: `cancel=disallow`, `cancel=branch` or the number of the choice that Cancel picks; `default=N` (`-1` for none); `position=left|middle|right`; `background=window|dim|transparent`. A Show Text line is `show text face="" index=0 background=window|dim|transparent position=top|middle|bottom speaker="..."`. A value outside the engine's list is written as its number. The older MV Show Text without a speaker is `raw` (its text lines still print as `|text|`).
 
+**Comment and Script.** The word stands alone and every line of text, the command's own first line included, is a `|text|` line below it (the printer writes `comment` or `script`, the parser reads the first text line into the command and the others into its continuation lines). If any line cannot be a text line (a line break or control character inside it), or the parameters are not one string, the command is `raw` and its other lines keep the forms they have. Show Scrolling Text is `show scrolling text speed=2 no_fast=false` with its lines below. Label, Jump to Label, Common Event and Wait are as in the example above: a name is a JSON string, a Common Event ID or a frame count is a whole number of 0 or more.
+
 `when N` is printed only if the file's name for that answer equals the choice text; otherwise the command is `raw`. `when cancel` exists only with `cancel=branch`.
 
 **Battle Processing** (the branches exist only with escape or lose set)

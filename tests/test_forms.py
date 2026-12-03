@@ -216,6 +216,87 @@ class TextPrintedTests(unittest.TestCase):
         self.assertTrue(same_json(read_commands(out), records))
 
 
+class SmallFamiliesTests(unittest.TestCase):
+    CASES = (
+        (105, [2, False], "show scrolling text speed=2 no_fast=false"),
+        (105, [-1, True], "show scrolling text speed=-1 no_fast=true"),
+        (112, [], "loop"),
+        (113, [], "break loop"),
+        (117, [80], "call common event 80"),
+        (118, ["LoopStart"], 'label "LoopStart"'),
+        (118, [""], 'label ""'),
+        (119, ["End \"x\" é"], 'jump to label "End \\"x\\" é"'),
+        (230, [25], "wait 25"),
+    )
+
+    def test_the_words(self):
+        for code, params, line in self.CASES:
+            with self.subTest(line):
+                self.assertEqual(forms.say(code, params), line)
+                self.assertEqual(forms.unsay(line), (code, params, ""))
+                self.assertEqual(forms.unsay(line + ' @{"k":1}'), (code, params, ' @{"k":1}'))
+
+    def test_odd_shapes_are_none(self):
+        for code, params in ((105, [2]), (105, [2, 0]), (105, [True, False]), (105, [2.0, False]), (112, [0]), (112, None),
+                             (113, [None]), (117, [-1]), (117, [1.5]), (117, [True]), (117, []), (117, [1, 2]),
+                             (118, [5]), (118, []), (118, ["a", "b"]), (119, None), (230, [-1]), (230, ["5"]), (230, [5, 0])):
+            with self.subTest(code=code, params=params):
+                self.assertIsNone(forms.say(code, params))
+
+    def test_unsay_refuses_what_is_not_a_form(self):
+        for line in ("loops", "loop x", "break", "break loop x", "wait", "wait 05", "wait 5x", "wait -1", "label", "label x",
+                     'label "a" "b"x', "call common event", "call common event 1x", "show scrolling text speed=2 no_fast=1"):
+            with self.subTest(line):
+                read = forms.unsay(line)
+                self.assertTrue(read is None or read[2] != "", read)
+
+    def test_the_head_words_of_comment_and_script(self):
+        self.assertEqual(forms.unsay_text_head("comment"), (108, ""))
+        self.assertEqual(forms.unsay_text_head('script @{"k":1}'), (355, ' @{"k":1}'))
+        for line in ("comments", "script x", "set variable 1 = script", "scripts"):
+            self.assertIsNone(forms.unsay_text_head(line))
+
+
+class TextHeadPrintedTests(unittest.TestCase):
+    def lines(self, *records):
+        out = printer.print_commands(blocks.lift(from_file(*records)))
+        self.assertTrue(same_json(read_commands(out), list(records)), out)
+        return out
+
+    def test_comment_and_script_print_every_line_as_text(self):
+        out = self.lines({"code": 108, "indent": 0, "parameters": ["first"]},
+                         {"code": 408, "indent": 0, "parameters": ["second | with pipe "]},
+                         {"code": 355, "indent": 0, "parameters": ["var x = 1;"], "note": 1},
+                         {"code": 655, "indent": 0, "parameters": ["  if (x) y();"]},
+                         {"code": 655, "indent": 0, "parameters": [""]},
+                         {"code": 355, "indent": 0, "parameters": [""]}, END)
+        self.assertEqual(out, ["comment", "  |first|", "  |second | with pipe |", 'script @{"note":1}', "  |var x = 1;|",
+                               "  |  if (x) y();|", "  ||", "script", "  ||"])
+
+    def test_a_line_that_cannot_be_text_keeps_the_raw_head(self):
+        out = self.lines({"code": 108, "indent": 0, "parameters": ["a"]},
+                         {"code": 408, "indent": 0, "parameters": ["two\nlines"]}, END)
+        self.assertEqual(out[0], 'raw 108 ["a"]')
+        self.assertTrue(out[1].startswith("  raw 408 "))
+        out = self.lines({"code": 355, "indent": 0, "parameters": ["tab\there"]},
+                         {"code": 655, "indent": 0, "parameters": ["b"]}, END)
+        self.assertEqual(out, ['raw 355 ["tab\\there"]', "  |b|"])
+        for params in ([], ["a", "b"], [5]):
+            out = self.lines({"code": 108, "indent": 0, "parameters": params}, END)
+            self.assertEqual(out[0], "raw 108 " + printer._json(params))
+
+    def test_a_loop_with_break_label_jump_and_wait(self):
+        out = self.lines({"code": 112, "indent": 0, "parameters": []},
+                         {"code": 118, "indent": 1, "parameters": ["L"]},
+                         {"code": 230, "indent": 1, "parameters": [25]},
+                         {"code": 113, "indent": 1, "parameters": []},
+                         {"code": 119, "indent": 1, "parameters": ["L"]},
+                         {"code": 117, "indent": 1, "parameters": [3]}, {"code": 0, "indent": 1, "parameters": []},
+                         {"code": 413, "indent": 0, "parameters": []}, END)
+        self.assertEqual(out, ["loop", '  label "L"', "  wait 25", "  break loop", '  jump to label "L"',
+                               "  call common event 3", "end loop"])
+
+
 class BranchPrintedTests(unittest.TestCase):
     def lines(self, *records):
         out = printer.print_commands(blocks.lift(from_file(*records)))
