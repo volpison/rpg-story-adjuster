@@ -395,3 +395,15 @@ Decided while building it:
 * *Plugin Command (357) is one line with the arguments as compact JSON;* the editor's display lines (657) follow as text lines, as before. Left out: reading the plugin's own declaration to name the arguments.
 
 Checked locally on real games (not committed): all of these commands print with words in both games (game 2: 33,571 Play SE, 32,666 Show Picture, 10,323 Erase Picture, 9,398 Plugin Command, 4,267 Move Picture); every list reads back exactly.
+
+## 2026-12-03: screen effects, animations, Transfer Player and the other condition kinds that occur
+
+What: words for Fade Out and In Screen (221, 222), Tint and Flash Screen (223, 224), Shake Screen (225), Show Animation (212), Show Balloon Icon (213), Erase Event (214), Exit Event Processing (115) and Transfer Player (201); and for the condition kinds self switch, character facing, gold, item and button of Conditional Branch.
+
+Decided while building it:
+* *A colour is a list of four whole numbers written as JSON* (`[255, 255, 255, 51]`): the engine's own shape, and the same text whatever the fourth number means (gray for tint, intensity for flash).
+* *Transfer Player keeps the numbers for the map and the position,* with `designation=variables` saying that they are variable IDs. Names from `System.json` stay out of version 1.
+* *Condition kinds that occur in no real game stay `raw`* (timer, actor, enemy, vehicle, weapon, armor); they get words when a project needs them.
+* *Left out:* Set Movement Route (205) and its display lines (505), a larger design of its own; the other Change/Set commands.
+
+Checked locally on real games (not committed): every one of these commands and every condition kind in both games prints with words (game 2: 6,114 Fade Out, 5,758 Fade In, 8,033 Flash, 2,438 Shake, 2,082 Transfer Player, 1,772 character conditions, 403 Tint); every list reads back exactly.

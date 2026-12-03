@@ -101,6 +101,19 @@ class BranchTests(unittest.TestCase):
         ([1, 4, 1, 6, 0], "if variable 4 == variable 6"),
         ([1, 4, 0, 3, 3], "if variable 4 > 3"),
         ([1, 4, 0, 3, 4], "if variable 4 < 3"),
+        ([2, "A", 0], 'if self switch "A" is ON'),
+        ([2, "D", 1], 'if self switch "D" is OFF'),
+        ([6, -1, 8], "if character -1 faces up"),
+        ([6, 0, 2], "if character 0 faces down"),
+        ([6, 3, 5], "if character 3 faces 5"),
+        ([7, 100, 0], "if gold >= 100"),
+        ([7, 0, 1], "if gold <= 0"),
+        ([7, -5, 2], "if gold < -5"),
+        ([8, 33], "if has item 33"),
+        ([11, "ok", 0], 'if button "ok" is pressed'),
+        ([11, "shift", 1], 'if button "shift" is triggered'),
+        ([11, "tab", 2], 'if button "tab" is repeated'),
+        ([11, "x", 7], 'if button "x" is 7'),
         ([12, '$gameActors.actor(25).name() == "A"'], 'if script "$gameActors.actor(25).name() == \\"A\\""'),
     )
 
@@ -111,9 +124,9 @@ class BranchTests(unittest.TestCase):
                 self.assertEqual(forms.unsay(line), (111, params, ""))
 
     def test_kinds_without_words_and_odd_shapes_are_none(self):
-        for params in ([2, "A", 0], [4, 1, 0], [6, -1, 8], [7, 4, 1], [8, 33], [0, 5, 2], [0, -1, 0], [0, 5],
+        for params in ([4, 1, 0], [3, 0], [4], [0, 5, 2], [0, -1, 0], [0, 5],
                        [0, 5, 0, 0], [1, 4, 2, 6, 0], [1, 4, 1, -1, 0], [1, 4, 0, 1, 6], [1, 4, 0, 1, -1], [1, 4, 0, 1],
-                       [1, 4, 0, 1.5, 0], [1, True, 0, 1, 0], [12], [12, 5], [12, "a", "b"], [0.0, 5, 0], [], None):
+                       [1, 4, 0, 1.5, 0], [1, True, 0, 1, 0], [2, "A", 2], [2, 5, 0], [2, "A"], [6, -1], [6, 1.5, 2], [7, 1, 3], [7, 1, -1], [7, 1.5, 0], [8, -1], [8, 1, 2], [11, 5, 0], [11, "ok"], [11, "ok", 0.5], [12], [12, 5], [12, "a", "b"], [0.0, 5, 0], [], None):
             with self.subTest(params=params):
                 self.assertIsNone(forms.say(111, params))
 
@@ -352,6 +365,50 @@ class MediaPrintedTests(unittest.TestCase):
         self.assertTrue(same_json(read_commands(out), records), out)
 
 
+class ScreenTests(unittest.TestCase):
+    CASES = (
+        (221, [], "fade out screen"), (222, [], "fade in screen"), (214, [], "erase event"),
+        (115, [], "exit event processing"),
+        (223, [[-255, -255, -255, 0], 60, True], "tint screen [-255, -255, -255, 0] duration=60 wait=true"),
+        (224, [[255, 255, 255, 51], 33, False], "flash screen [255, 255, 255, 51] duration=33 wait=false"),
+        (225, [1, 1, 60, False], "shake screen power=1 speed=1 duration=60 wait=false"),
+        (212, [-1, 33, True], "show animation character=-1 animation=33 wait=true"),
+        (213, [0, 8, False], "show balloon character=0 balloon=8 wait=false"),
+        (201, [0, 6, 44, 40, 0, 0], "transfer player designation=direct map=6 x=44 y=40 direction=retain fade=black"),
+        (201, [1, 3, 4, 5, 8, 2], "transfer player designation=variables map=3 x=4 y=5 direction=up fade=none"),
+        (201, [0, 6, 44, 40, 3, 9], "transfer player designation=direct map=6 x=44 y=40 direction=3 fade=9"),
+    )
+
+    def test_the_words(self):
+        for code, params, line in self.CASES:
+            with self.subTest(line):
+                self.assertEqual(forms.say(code, params), line)
+                read = forms.unsay(line)
+                self.assertEqual((read[0], read[2]), (code, ""))
+                self.assertTrue(same_json(read[1], params))
+                self.assertEqual(forms.unsay(line + ' @{"k":1}')[2], ' @{"k":1}')
+
+    def test_odd_shapes_are_none(self):
+        for code, params in ((221, [0]), (115, None), (214, [None]),
+                             (223, [[1, 2, 3], 1, True]), (223, [[1, 2, 3, 4, 5], 1, True]), (223, [[1, 2, 3, 4.5], 1, True]),
+                             (223, [[1, 2, 3, 4], -1, True]), (223, [[1, 2, 3, 4], 1, 1]), (223, [[1, 2, 3, 4], 1]),
+                             (224, [(1, 2, 3, 4), 1, True]), (224, ["x", 1, True]), (225, [1, 1, 60]), (225, [1, 1, 60, 0]),
+                             (212, [-1, -2, True]), (212, [-1, 33]), (213, [0.5, 8, True]), (201, [0, 6, 44, 40, 0]),
+                             (201, [0, 6, 44, 40, 0, 0, 0]), (201, [0, 6, 44, 40, 0.0, 0]), (201, [True, 6, 44, 40, 0, 0])):
+            with self.subTest(code=code, params=params):
+                self.assertIsNone(forms.say(code, params))
+
+    def test_unsay_refuses_what_is_not_a_form(self):
+        for line in ("fade out", "fade out screen now", "tint screen [1, 2, 3] duration=1 wait=true",
+                     "tint screen [1, 2, 3, 4] duration=1", "tint screen [1, 2, 3, 4] duration=1 wait=yes",
+                     "shake screen power=1 speed=1 duration=-1 wait=true", "transfer player designation=left map=1 x=1 y=1 direction=up fade=none",
+                     "if character -1 faces", "if gold 5", "if gold >= ", "if has item", "if has item 01", 'if self switch A is ON',
+                     'if self switch "A" is on'):
+            with self.subTest(line):
+                read = forms.unsay(line)
+                self.assertTrue(read is None or read[2] != "", read)
+
+
 class TextHeadPrintedTests(unittest.TestCase):
     def lines(self, *records):
         out = printer.print_commands(blocks.lift(from_file(*records)))
@@ -415,10 +472,10 @@ class BranchPrintedTests(unittest.TestCase):
                                "else", '  if script "x"', "  end if", "end if"])
 
     def test_a_kind_without_words_keeps_its_block_and_a_raw_opener(self):
-        out = self.lines({"code": 111, "indent": 0, "parameters": [7, 4, 1]},
+        out = self.lines({"code": 111, "indent": 0, "parameters": [4, 1, 0]},
                          {"code": 121, "indent": 1, "parameters": [1, 1, 0]}, {"code": 0, "indent": 1, "parameters": []},
                          {"code": 412, "indent": 0, "parameters": []}, END)
-        self.assertEqual(out, ["raw 111 [7, 4, 1]", "  set switch 1 = ON", "end if"])
+        self.assertEqual(out, ["raw 111 [4, 1, 0]", "  set switch 1 = ON", "end if"])
 
 
 class PrintedTests(unittest.TestCase):

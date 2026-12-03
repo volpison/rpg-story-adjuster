@@ -46,7 +46,7 @@ Measured while writing this page, so the plan rests on data, not on the brainsto
 | Records ⇄ blocks (lift, lower) | `blocks.py` | present |
 | Replace one page's list, prove the rest unchanged | `patch.py` (`ListPatch`, `patch_lists`) | present |
 | Plan, apply, undo | `plan.py`, `apply.py` | planned |
-| Blocks → text | `printer.py` | present for `raw` forms, the block words and Control Switches and Variables three condition kinds, text and choices, comments and scripts, loops, labels, common events, waits, sounds, pictures and plugin commands; more families follow |
+| Blocks → text | `printer.py` | present for `raw` forms, the block words and Control Switches and Variables three condition kinds, text and choices, comments and scripts, loops, labels, common events, waits, sounds, pictures, plugin commands, screen effects, Transfer Player and the condition kinds that occur; more families follow |
 | Text → blocks | `parser.py` | planned |
 | Command line | `cli.py` | planned |
 | Window (explorer) | `gui/` | last |
