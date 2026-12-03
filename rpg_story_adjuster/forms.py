@@ -124,11 +124,62 @@ def _unsay_122(line: str):
 
 
 # --------------------------------------------------------------------------------------------
+# Conditional Branch (111), the kinds with words so far:
+#   [0, switch, 0 ON | 1 OFF] | [1, variable, 0 constant | 1 variable, operand, comparison] | [12, script]
+# The line is the opener of the block; the block's words are the printer's.
+# --------------------------------------------------------------------------------------------
+
+_COMPARISONS = ("==", ">=", "<=", ">", "<", "!=")
+_IF_SWITCH = re.compile(rf"if switch {_NUMBER} is (ON|OFF)")
+_IF_VARIABLE = re.compile(rf"if variable {_NUMBER} (==|>=|<=|!=|>|<) (?:variable {_NUMBER}|{_INT})")
+
+
+def _say_111(p):
+    if not (isinstance(p, list) and len(p) >= 2 and _is_int(p[0])):
+        return None
+    kind = p[0]
+    if kind == 0:
+        if len(p) == 3 and _is_int(p[1]) and _is_int(p[2]) and p[1] >= 0 and p[2] in (0, 1):
+            return f"if switch {p[1]} is {'ON' if p[2] == 0 else 'OFF'}"
+    elif kind == 1:
+        if len(p) == 5 and all(_is_int(v) for v in p[1:]):
+            _, variable, operand_type, operand, comparison = p
+            if variable >= 0 and 0 <= comparison < len(_COMPARISONS):
+                if operand_type == 0:
+                    return f"if variable {variable} {_COMPARISONS[comparison]} {operand}"
+                if operand_type == 1 and operand >= 0:
+                    return f"if variable {variable} {_COMPARISONS[comparison]} variable {operand}"
+    elif kind == 12:
+        if len(p) == 2 and type(p[1]) is str:
+            return "if script " + dumps(p[1])
+    return None
+
+
+def _unsay_111(line: str):
+    m = _IF_SWITCH.match(line)
+    if m:
+        return 111, [0, int(m.group(1)), 0 if m.group(2) == "ON" else 1], line[m.end():]
+    m = _IF_VARIABLE.match(line)
+    if m:
+        variable, comparison = int(m.group(1)), _COMPARISONS.index(m.group(2))
+        if m.group(3) is not None:
+            return 111, [1, variable, 1, int(m.group(3)), comparison], line[m.end():]
+        return 111, [1, variable, 0, int(m.group(4)), comparison], line[m.end():]
+    if line.startswith("if script "):
+        try:
+            text, used = _DECODER.raw_decode(line, len("if script "))
+        except ValueError:
+            return None
+        return (111, [12, text], line[used:]) if type(text) is str else None
+    return None
+
+
+# --------------------------------------------------------------------------------------------
 # The table
 # --------------------------------------------------------------------------------------------
 
-_SAY: dict[int, Callable] = {121: _say_121, 122: _say_122}
-_UNSAY: tuple[Callable, ...] = (_unsay_121, _unsay_122)
+_SAY: dict[int, Callable] = {111: _say_111, 121: _say_121, 122: _say_122}
+_UNSAY: tuple[Callable, ...] = (_unsay_111, _unsay_121, _unsay_122)
 
 
 def say(code: int, params) -> str | None:

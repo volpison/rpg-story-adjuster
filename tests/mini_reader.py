@@ -94,6 +94,10 @@ def read_commands(lines: list) -> list:
             assert rest == "" or rest.startswith(" @{"), line
             record(code, params, tuple(json.loads(rest[2:]).items()) if rest else ())
             state["head"] = code
+            new_rule = table.block_rule(code, params)        # a friendly line may open a block (if ...)
+            if new_rule is not None:
+                stack.append(_Frame(new_rule, params))
+                state["depth"] += 1
             continue
         text, extras = _split_extras(line)
         if text.startswith("when ") and text != "when cancel":

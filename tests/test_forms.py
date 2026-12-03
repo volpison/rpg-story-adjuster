@@ -91,6 +91,74 @@ class VariableTests(unittest.TestCase):
                     self.assertTrue(same_json(forms.unsay(line)[1], params), (params, line))
 
 
+class BranchTests(unittest.TestCase):
+    CASES = (
+        ([0, 71, 1], "if switch 71 is OFF"),
+        ([0, 5, 0], "if switch 5 is ON"),
+        ([1, 71, 0, 0, 2], "if variable 71 <= 0"),
+        ([1, 4, 0, 10, 1], "if variable 4 >= 10"),
+        ([1, 4, 0, -5, 5], "if variable 4 != -5"),
+        ([1, 4, 1, 6, 0], "if variable 4 == variable 6"),
+        ([1, 4, 0, 3, 3], "if variable 4 > 3"),
+        ([1, 4, 0, 3, 4], "if variable 4 < 3"),
+        ([12, '$gameActors.actor(25).name() == "A"'], 'if script "$gameActors.actor(25).name() == \\"A\\""'),
+    )
+
+    def test_the_words(self):
+        for params, line in self.CASES:
+            with self.subTest(line):
+                self.assertEqual(forms.say(111, params), line)
+                self.assertEqual(forms.unsay(line), (111, params, ""))
+
+    def test_kinds_without_words_and_odd_shapes_are_none(self):
+        for params in ([2, "A", 0], [4, 1, 0], [6, -1, 8], [7, 4, 1], [8, 33], [0, 5, 2], [0, -1, 0], [0, 5],
+                       [0, 5, 0, 0], [1, 4, 2, 6, 0], [1, 4, 1, -1, 0], [1, 4, 0, 1, 6], [1, 4, 0, 1, -1], [1, 4, 0, 1],
+                       [1, 4, 0, 1.5, 0], [1, True, 0, 1, 0], [12], [12, 5], [12, "a", "b"], [0.0, 5, 0], [], None):
+            with self.subTest(params=params):
+                self.assertIsNone(forms.say(111, params))
+
+    def test_a_script_condition_keeps_extras_apart(self):
+        line = 'if script "a @{b}"'
+        self.assertEqual(forms.unsay(line + ' @{"k":1}'), (111, [12, "a @{b}"], ' @{"k":1}'))
+
+    def test_say_then_unsay_is_exact_over_many_shapes(self):
+        values = (-1, 0, 1, 7, 71)
+        for kind, a, b, c, d in itertools.product((0, 1, 2), values, (0, 1, 2), values, range(-1, 7)):
+            for params in ([kind, a, b], [kind, a, b, c, d]):
+                line = forms.say(111, params)
+                if line is not None:
+                    self.assertTrue(same_json(forms.unsay(line)[1], params), (params, line))
+
+
+class BranchPrintedTests(unittest.TestCase):
+    def lines(self, *records):
+        out = printer.print_commands(blocks.lift(from_file(*records)))
+        self.assertTrue(same_json(read_commands(out), list(records)), out)
+        return out
+
+    def test_a_branch_with_else_and_a_nested_branch(self):
+        out = self.lines(
+            {"code": 111, "indent": 0, "parameters": [0, 71, 1]},
+            {"code": 111, "indent": 1, "parameters": [1, 4, 0, 10, 1]},
+            {"code": 121, "indent": 2, "parameters": [2, 2, 0]}, {"code": 0, "indent": 2, "parameters": []},
+            {"code": 412, "indent": 1, "parameters": []},
+            {"code": 0, "indent": 1, "parameters": []},
+            {"code": 411, "indent": 0, "parameters": []},
+            {"code": 111, "indent": 1, "parameters": [12, "x"]},
+            {"code": 0, "indent": 2, "parameters": []},
+            {"code": 412, "indent": 1, "parameters": []},
+            {"code": 0, "indent": 1, "parameters": []},
+            {"code": 412, "indent": 0, "parameters": []}, END)
+        self.assertEqual(out, ["if switch 71 is OFF", "  if variable 4 >= 10", "    set switch 2 = ON", "  end if",
+                               "else", '  if script "x"', "  end if", "end if"])
+
+    def test_a_kind_without_words_keeps_its_block_and_a_raw_opener(self):
+        out = self.lines({"code": 111, "indent": 0, "parameters": [7, 4, 1]},
+                         {"code": 121, "indent": 1, "parameters": [1, 1, 0]}, {"code": 0, "indent": 1, "parameters": []},
+                         {"code": 412, "indent": 0, "parameters": []}, END)
+        self.assertEqual(out, ["raw 111 [7, 4, 1]", "  set switch 1 = ON", "end if"])
+
+
 class PrintedTests(unittest.TestCase):
     def test_a_list_prints_friendly_and_reads_back(self):
         records = [{"code": 121, "indent": 0, "parameters": [1, 2, 0]},
@@ -108,7 +176,7 @@ class PrintedTests(unittest.TestCase):
                    {"code": 121, "indent": 1, "parameters": [1, 1, 0]}, {"code": 0, "indent": 1, "parameters": []},
                    {"code": 412, "indent": 0, "parameters": []}, END]
         out = printer.print_commands(blocks.lift(from_file(*records)))
-        self.assertEqual(out, ["raw 111 [0, 1, 0]", "  set switch 1 = ON", "end if"])
+        self.assertEqual(out, ["if switch 1 is ON", "  set switch 1 = ON", "end if"])
         self.assertTrue(same_json(read_commands(out), records))
         odd = [{"code": 121, "parameters": [1, 1, 0], "indent": 0}, END]
         self.assertEqual(printer.print_commands(blocks.lift(from_file(*odd)))[0], "raw list")

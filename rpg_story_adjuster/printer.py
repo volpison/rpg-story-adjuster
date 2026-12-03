@@ -190,7 +190,8 @@ def _nodes(nodes: Iterable, depth: int, out: list) -> None:
 def _block(node: blocks.Block, depth: int, out: list) -> None:
     pad = INDENT * depth
     rule = table.block_rule(node.code, node.parameters)
-    out.append(pad + _raw(node.code, node.parameters, node.extra))
+    friendly = forms.say(node.code, node.parameters)
+    out.append(pad + (friendly + _extras(node.extra) if friendly else _raw(node.code, node.parameters, node.extra)))
     if rule.head_body:
         _nodes(node.head, depth + 1, out)
     choices = node.parameters[0] if node.code == 102 else ()

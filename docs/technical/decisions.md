@@ -349,3 +349,13 @@ Decided while building it:
 * *Game Data keeps numbers* (`type=7 param1=2 param2=0`) until the types get words.
 
 Checked locally on real games (not committed): all 86 of game 1's and 68,171 of game 2's Control Switches/Variables commands print in the friendly form; none stayed raw; print then read back gives the same records for every list.
+
+## 2026-12-03: Conditional Branch, the switch, variable and script kinds
+
+What: `forms.py` gets the opener line of a Conditional Branch (`if switch 71 is OFF`, `if variable 4 >= 10`, `if variable 4 == variable 6`, `if script "..."`). The block words (`else`, `end if`) were already the printer's; only the first line changed.
+
+Decided while building it:
+* *Only the three kinds the syntax page lists.* The other kinds (self switch, timer, actor, character, gold, item, button, and so on) stay a `raw` opener with the block keywords. In the real games they are rare except character (kind 6) and gold, item and button; they get words in later pull requests, one at a time.
+* *The same rule as before:* a line is used only if `unsay` reads it back to the same parameters; unknown comparisons, negative IDs and non-whole numbers stay `raw`.
+
+Checked locally on real games (not committed): game 1 prints 90 of 93 branches with words, game 2 49,661 of 52,085 (the rest are the other condition kinds); every list reads back exactly.
