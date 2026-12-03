@@ -189,6 +189,34 @@ transfer player designation=direct map=6 x=44 y=40 direction=retain fade=black
 
 The colour is the engine's `[red, green, blue, gray]` (or `[red, green, blue, intensity]` for flash) as four whole numbers. `character` is -1 for the player and 0 for this event. `designation=variables` means that `map`, `x` and `y` are variable IDs. `direction` is `retain`, `down`, `left`, `right` or `up`; `fade` is `black`, `white` or `none`.
 
+**Changing the game's state**
+
+```
+change gold -= 9999999
+change gold += variable 5
+change items 96 -= 9999
+change weapons 22 += 1 include_equipment=false
+change armors 2 -= variable 4 include_equipment=true
+set self switch "A" = ON
+change transparency ON
+change name actor=36 name="an apple"
+change actor images actor=1 character="Name" character_index=0 face="Face" face_index=3 battler=""
+change party member actor=2 operation=add initialize=false
+change save access enable          (also: menu access, encounter, formation access)
+change battle background floor="battlebg1" wall=""
+set event location character=0 designation=direct x=7 y=12 direction=retain
+scroll map direction=right distance=5 speed=4 wait=false
+rotate picture 17 speed=12
+input number variable=2924 digits=2
+select item variable=407 type=regular_item
+open save screen
+game over
+return to title
+battle troop=21 can_escape=true can_lose=false
+```
+
+The right-hand side of Change Gold, Items, Weapons and Armors is a whole number or `variable N`; the operator is `+=` or `-=`. `character` is -1 for the player and 0 for this event. `designation` for Set Event Location is `direct`, `variables` or `exchange` (then `x` is the other event's ID). A Battle Processing is `troop=N`, `variable=N` (the troop's ID is in that variable) or `random_encounter`; with an escape or lose branch it is a block with `if win`, `if escape`, `if lose` and `end battle`, without them it is one line. Item types are `regular_item`, `key_item`, `hidden_item_a` and `hidden_item_b`. Shop Processing (302) and Set Movement Route (205) are not written with words yet.
+
 **Folded blocks and other extra keys.** A key beyond code, indent and parameters is written as a JSON object at the end of the line, after `@`:
 
 ```

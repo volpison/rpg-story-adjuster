@@ -43,16 +43,16 @@ event 1 "EV001"
     when 0
     when 1
     end choices
-    raw 301 [0, 1, false, false]
-    raw 301 [0, 1, true, false]
+    battle troop=1 can_escape=false can_lose=false
+    battle troop=1 can_escape=true can_lose=false
     if win
     if escape
     end battle
-    raw 301 [0, 1, false, true]
+    battle troop=1 can_escape=false can_lose=true
     if win
     if lose
     end battle
-    raw 301 [0, 1, true, true]
+    battle troop=1 can_escape=true can_lose=true
     if win
     if escape
     if lose

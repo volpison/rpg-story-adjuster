@@ -477,7 +477,29 @@ _PICTURE_AT = (("int", "x"), ("int", "y"), ("int", "scale_x"), ("int", "scale_y"
 _DIRECTION = {0: "retain", 2: "down", 4: "left", 6: "right", 8: "up"}
 _FADE = {0: "black", 1: "white", 2: "none"}
 
+_ON_OFF = {0: "ON", 1: "OFF"}
+_ENABLE = {0: "enable", 1: "disable"}
+_ITEM_TYPE = {1: "regular_item", 2: "key_item", 3: "hidden_item_a", 4: "hidden_item_b"}
+_SCROLL = {2: "down", 4: "left", 6: "right", 8: "up"}
+_PARTY = {0: "add", 1: "remove"}
+
 _FORMS = {
+    103: ("input number", (("uint", "variable"), ("uint", "digits"))),
+    104: ("select item", (("uint", "variable"), (_ITEM_TYPE, "type"))),
+    129: ("change party member", (("uint", "actor"), (_PARTY, "operation"), ("bool", "initialize"))),
+    134: ("change save access", ((_ENABLE, None),)),
+    135: ("change menu access", ((_ENABLE, None),)),
+    136: ("change encounter", ((_ENABLE, None),)),
+    137: ("change formation access", ((_ENABLE, None),)),
+    203: ("set event location", (("int", "character"), ({0: "direct", 1: "variables", 2: "exchange"}, "designation"),
+                                 ("int", "x"), ("int", "y"), (_DIRECTION, "direction"))),
+    204: ("scroll map", ((_SCROLL, "direction"), ("uint", "distance"), ("uint", "speed"), ("bool", "wait"))),
+    211: ("change transparency", ((_ON_OFF, None),)),
+    233: ("rotate picture", (("uint", None), ("int", "speed"))),
+    283: ("change battle background", (("str", "floor"), ("str", "wall"))),
+    320: ("change name", (("uint", "actor"), ("str", "name"))),
+    322: ("change actor images", (("uint", "actor"), ("str", "character"), ("uint", "character_index"), ("str", "face"),
+                                  ("uint", "face_index"), ("str", "battler"))),
     201: ("transfer player", ((_DESIGNATION, "designation"), ("int", "map"), ("int", "x"), ("int", "y"),
                               (_DIRECTION, "direction"), (_FADE, "fade"))),
     212: ("show animation", (("int", "character"), ("uint", "animation"), ("bool", "wait"))),
@@ -499,6 +521,130 @@ _FORMS = {
     357: ("plugin command", (("str", None), ("str", None), ("str", None), ("obj", None))),
 }
 _FORM_PAIRS = {code: _form(code, prefix, fields) for code, (prefix, fields) in _FORMS.items()}
+
+# --------------------------------------------------------------------------------------------
+# Change Gold (125), Items (126), Weapons (127), Armors (128):
+#   [op 0 += | 1 -=, 0 constant | 1 variable, operand] with the item's ID in front for 126 to 128
+#   and "include equipment" (a boolean) at the end for 127 and 128.
+# --------------------------------------------------------------------------------------------
+
+_CHANGE = {125: ("change gold", False, False), 126: ("change items", True, False),
+           127: ("change weapons", True, True), 128: ("change armors", True, True)}
+_CHANGE_OPS = ("+=", "-=")
+
+
+def _say_change(code: int):
+    prefix, has_id, has_equip = _CHANGE[code]
+    size = 3 + has_id + has_equip
+
+    def say(p):
+        if not (isinstance(p, list) and len(p) == size):
+            return None
+        items = list(p)
+        equip = items.pop() if has_equip else None
+        ident = items.pop(0) if has_id else None
+        op, kind, operand = items
+        if not (all(_is_int(v) for v in items) and (not has_id or (_is_int(ident) and ident >= 0))
+                and (not has_equip or type(equip) is bool) and 0 <= op < len(_CHANGE_OPS)):
+            return None
+        if kind == 1 and operand < 0:
+            return None
+        if kind not in (0, 1):
+            return None
+        parts = [prefix] + ([str(ident)] if has_id else []) + [_CHANGE_OPS[op],
+                                                                f"variable {operand}" if kind == 1 else str(operand)]
+        if has_equip:
+            parts.append("include_equipment=" + ("true" if equip else "false"))
+        return " ".join(parts)
+
+    return say
+
+
+def _unsay_change(code: int):
+    prefix, has_id, has_equip = _CHANGE[code]
+
+    def unsay(line: str):
+        if not line.startswith(prefix + " "):
+            return None
+        try:
+            s = _Scan(line).literal(prefix + " ")
+            ident = [s.uint()] if has_id else []
+            if has_id:
+                s.literal(" ")
+            op = s.value(dict(enumerate(_CHANGE_OPS)))
+            s.literal(" ")
+            if line.startswith("variable ", s.pos):
+                kind, operand = 1, s.literal("variable ").uint()
+            else:
+                kind, operand = 0, s.integer()
+            tail = [s.literal(" include_equipment=").boolean()] if has_equip else []
+        except ValueError:
+            return None
+        return code, ident + [op, kind, operand] + tail, s.rest
+
+    return unsay
+
+
+# --------------------------------------------------------------------------------------------
+# Battle Processing (301): [0 troop | 1 troop in a variable | 2 as a random encounter, id, can escape, can lose]
+# --------------------------------------------------------------------------------------------
+
+def _say_301(p):
+    if not (isinstance(p, list) and len(p) == 4 and _is_int(p[0]) and _is_int(p[1])
+            and type(p[2]) is bool and type(p[3]) is bool):
+        return None
+    kind, ident, escape, lose = p
+    if kind == 0 and ident >= 0:
+        who = f"troop={ident}"
+    elif kind == 1 and ident >= 0:
+        who = f"variable={ident}"
+    elif kind == 2 and ident == 0:
+        who = "random_encounter"
+    else:
+        return None
+    return f"battle {who} can_escape={'true' if escape else 'false'} can_lose={'true' if lose else 'false'}"
+
+
+def _unsay_301(line: str):
+    if not line.startswith("battle "):
+        return None
+    try:
+        s = _Scan(line).literal("battle ")
+        if line.startswith("troop=", s.pos):
+            kind, ident = 0, s.literal("troop=").uint()
+        elif line.startswith("variable=", s.pos):
+            kind, ident = 1, s.literal("variable=").uint()
+        else:
+            kind, ident = 2, 0
+            s.literal("random_encounter")
+        escape = s.literal(" can_escape=").boolean()
+        lose = s.literal(" can_lose=").boolean()
+    except ValueError:
+        return None
+    return 301, [kind, ident, escape, lose], s.rest
+
+
+# --------------------------------------------------------------------------------------------
+# Change Self Switch (123): ["A".."D", 0 ON | 1 OFF]; Change Transparency (211): [0 ON | 1 OFF]
+# --------------------------------------------------------------------------------------------
+
+def _say_123(p):
+    if isinstance(p, list) and len(p) == 2 and type(p[0]) is str and _is_int(p[1]) and p[1] in (0, 1):
+        return f"set self switch {dumps(p[0])} = {_ON_OFF[p[1]]}"
+    return None
+
+
+def _unsay_123(line: str):
+    if not line.startswith("set self switch "):
+        return None
+    try:
+        s = _Scan(line).literal("set self switch ")
+        name = s.json(str)
+        value = s.literal(" = ").value(_ON_OFF)
+    except ValueError:
+        return None
+    return 123, [name, value], s.rest
+
 
 # --------------------------------------------------------------------------------------------
 # Loop, Break Loop, Label, Jump to Label, Common Event, Wait
@@ -573,6 +719,10 @@ _SAY: dict[int, Callable] = {
     119: _say_name("jump to label"), 121: _say_121, 122: _say_122, 230: _say_number("wait"),
     115: _say_no_parameters("exit event processing"), 214: _say_no_parameters("erase event"),
     221: _say_no_parameters("fade out screen"), 222: _say_no_parameters("fade in screen"),
+    123: _say_123, 125: _say_change(125), 126: _say_change(126), 127: _say_change(127), 128: _say_change(128),
+    301: _say_301,
+    352: _say_no_parameters("open save screen"), 353: _say_no_parameters("game over"),
+    354: _say_no_parameters("return to title"),
     243: _say_no_parameters("save bgm"), 244: _say_no_parameters("replay bgm"), 251: _say_no_parameters("stop se"),
     **{code: pair[0] for code, pair in _FORM_PAIRS.items()},
 }
@@ -581,7 +731,10 @@ _UNSAY: tuple[Callable, ...] = (
     _unsay_number(117, "call common event"), _unsay_name(118, "label"), _unsay_name(119, "jump to label"),
     _unsay_121, _unsay_122, _unsay_number(230, "wait"),
     _unsay_word(115, "exit event processing"), _unsay_word(214, "erase event"),
-    _unsay_word(221, "fade out screen"), _unsay_word(222, "fade in screen"), _unsay_word(243, "save bgm"), _unsay_word(244, "replay bgm"), _unsay_word(251, "stop se"),
+    _unsay_word(221, "fade out screen"), _unsay_word(222, "fade in screen"),
+    _unsay_123, _unsay_change(125), _unsay_change(126), _unsay_change(127), _unsay_change(128), _unsay_301,
+    _unsay_word(352, "open save screen"), _unsay_word(353, "game over"), _unsay_word(354, "return to title"),
+    _unsay_word(243, "save bgm"), _unsay_word(244, "replay bgm"), _unsay_word(251, "stop se"),
     *(pair[1] for pair in _FORM_PAIRS.values()),
 )
 
