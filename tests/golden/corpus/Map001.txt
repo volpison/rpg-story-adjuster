@@ -11,7 +11,7 @@ event 1 "EV001"
     script
       |var x = 1;|
       |x += 1;|
-    raw 357 ["PluginName", "Command", "Label", {"arg": "1"}]
+    plugin command "PluginName" "Command" "Label" {"arg":"1"}
       |arg = 1|
     raw 205 [-1, {"list": [{"code": 1, "indent": null}, {"code": 15, "parameters": [4], "indent": null}, {"code": 0}], "repeat": false, "skippable": false, "wait": true}]
       raw 505 [{"code": 15, "parameters": [4], "indent": null}]

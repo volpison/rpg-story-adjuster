@@ -257,6 +257,101 @@ class SmallFamiliesTests(unittest.TestCase):
             self.assertIsNone(forms.unsay_text_head(line))
 
 
+def sound(name="Push", volume=90, pitch=100, pan=0):
+    return {"name": name, "volume": volume, "pitch": pitch, "pan": pan}
+
+
+class MediaTests(unittest.TestCase):
+    CASES = (
+        (241, [sound("04_Trouble", 100, 150, 0)], 'play bgm "04_Trouble" volume=100 pitch=150 pan=0'),
+        (245, [sound("Shower", 60, 100, -20)], 'play bgs "Shower" volume=60 pitch=100 pan=-20'),
+        (249, [sound("", 0, 50, 0)], 'play me "" volume=0 pitch=50 pan=0'),
+        (250, [sound()], 'play se "Push" volume=90 pitch=100 pan=0'),
+        (242, [5], "fade out bgm 5"),
+        (246, [0], "fade out bgs 0"),
+        (243, [], "save bgm"),
+        (244, [], "replay bgm"),
+        (251, [], "stop se"),
+        (231, [1, "LightGradient", 0, 0, 0, 0, 100, 100, 255, 0],
+         'show picture 1 "LightGradient" origin=upper_left designation=direct x=0 y=0 scale_x=100 scale_y=100 opacity=255 blend=normal'),
+        (231, [10, "A \"b\"", 1, 1, 3, 4, -100, 50, 0, 3],
+         'show picture 10 "A \\"b\\"" origin=center designation=variables x=3 y=4 scale_x=-100 scale_y=50 opacity=0 blend=screen'),
+        (231, [1, "x", 5, 2, 0, 0, 100, 100, 255, 9],
+         'show picture 1 "x" origin=5 designation=2 x=0 y=0 scale_x=100 scale_y=100 opacity=255 blend=9'),
+        (232, [2, 0, 0, 0, 96, 0, 100, 100, 255, 0, 30, True, 1],
+         "move picture 2 origin=upper_left designation=direct x=96 y=0 scale_x=100 scale_y=100 opacity=255 blend=normal "
+         "duration=30 wait=true easing=slow_start"),
+        (235, [1], "erase picture 1"),
+        (357, ["P", "Set", "Set Choice State", {"index": "1", "visible": "true"}],
+         'plugin command "P" "Set" "Set Choice State" {"index":"1","visible":"true"}'),
+        (357, ["P", "C", "", {}], 'plugin command "P" "C" "" {}'),
+        (357, ["P", "C", "L", {"a": {"b": [1, 2.5, None, True]}, "é": "x @{y}"}],
+         'plugin command "P" "C" "L" {"a":{"b":[1,2.5,null,true]},"é":"x @{y}"}'),
+    )
+
+    def test_the_words(self):
+        for code, params, line in self.CASES:
+            with self.subTest(line):
+                self.assertEqual(forms.say(code, params), line)
+                read = forms.unsay(line)
+                self.assertEqual((read[0], read[2]), (code, ""))
+                self.assertTrue(same_json(read[1], params))
+                self.assertEqual(forms.unsay(line + ' @{"k":1}')[2], ' @{"k":1}')
+
+    def test_odd_shapes_are_none(self):
+        bad_sound = (sound(name=5), sound(volume=1.5), sound(pan=True), {"name": "a"}, {"volume": 1, "name": "a", "pitch": 1, "pan": 1},
+                     dict(sound(), extra=1), "x", None)
+        for code in (241, 245, 249, 250):
+            for params in [[b] for b in bad_sound] + [[], [sound(), sound()]]:
+                with self.subTest(code=code, params=params):
+                    self.assertIsNone(forms.say(code, params))
+        for code, params in ((242, [-1]), (242, [1.5]), (246, ["5"]), (243, [0]), (251, None), (235, [-1]), (235, [1, 2]),
+                             (231, [1, "x", 0, 0, 0, 0, 100, 100, 255]), (231, [-1, "x", 0, 0, 0, 0, 100, 100, 255, 0]),
+                             (231, [1, 5, 0, 0, 0, 0, 100, 100, 255, 0]), (231, [1, "x", 0, 0, 0, 0, 100.0, 100, 255, 0]),
+                             (232, [2, 1, 0, 0, 96, 0, 100, 100, 255, 0, 30, True, 1]),
+                             (232, [2, 0, 0, 0, 96, 0, 100, 100, 255, 0, 30, 1, 1]),
+                             (232, [2, 0, 0, 0, 96, 0, 100, 100, 255, 0, 30, True]),
+                             (357, ["P", "C", "L"]), (357, ["P", "C", "L", []]), (357, ["P", "C", 5, {}]), (357, ["P", "C", "L", None])):
+            with self.subTest(code=code, params=params):
+                self.assertIsNone(forms.say(code, params))
+
+    def test_unsay_refuses_what_is_not_a_form(self):
+        for line in ("play se", 'play se "a"', 'play se "a" volume=1 pitch=2', 'play se "a" volume=x pitch=2 pan=0',
+                     'play sea "a" volume=1 pitch=2 pan=0', "fade out bgm", "fade out bgm 05", "save bgm x", "stop se now",
+                     "show picture 1", 'show picture 1 "x" origin=left designation=direct x=0 y=0 scale_x=1 scale_y=1 opacity=1 blend=normal',
+                     "erase picture -1", 'plugin command "P" "C" "L"', 'plugin command "P" "C" "L" []', 'plugin command "P" "C" "L" {"a":1',
+                     "move picture 1 origin=upper_left"):
+            with self.subTest(line):
+                read = forms.unsay(line)
+                self.assertTrue(read is None or read[2] != "", read)
+
+    def test_say_then_unsay_is_exact_over_many_shapes(self):
+        ints = (-1, 0, 1, 2, 3, 4)
+        for a, b, c, d in itertools.product(ints, repeat=4):
+            for code, params in ((231, [a, "n", b, c, d, a, b, c, d, a]),
+                                 (232, [a, 0, b, c, d, a, b, c, d, a, b, bool(c), d])):
+                line = forms.say(code, params)
+                if line is not None:
+                    self.assertTrue(same_json(forms.unsay(line)[1], params), (params, line))
+
+
+class MediaPrintedTests(unittest.TestCase):
+    def test_a_list_with_sounds_pictures_and_a_plugin_command_reads_back(self):
+        records = [{"code": 250, "indent": 0, "parameters": [sound()]},
+                   {"code": 231, "indent": 0, "parameters": [1, "P", 0, 0, 0, 0, 100, 100, 255, 0], "note": 1},
+                   {"code": 357, "indent": 0, "parameters": ["Plug", "Cmd", "Do it", {"a": "1"}]},
+                   {"code": 657, "indent": 0, "parameters": ["a = 1"]},
+                   {"code": 357, "indent": 0, "parameters": ["Old", "Cmd", "Do it"]},
+                   {"code": 657, "indent": 0, "parameters": ["weird\nline"]}, END]
+        out = printer.print_commands(blocks.lift(from_file(*records)))
+        self.assertEqual(out[0], 'play se "Push" volume=90 pitch=100 pan=0')
+        self.assertTrue(out[1].endswith(' blend=normal @{"note":1}'))
+        self.assertEqual(out[2:4], ['plugin command "Plug" "Cmd" "Do it" {"a":"1"}', "  |a = 1|"])
+        self.assertEqual(out[4], 'raw 357 ["Old", "Cmd", "Do it"]')
+        self.assertTrue(out[5].startswith("  raw 657 "))
+        self.assertTrue(same_json(read_commands(out), records), out)
+
+
 class TextHeadPrintedTests(unittest.TestCase):
     def lines(self, *records):
         out = printer.print_commands(blocks.lift(from_file(*records)))
