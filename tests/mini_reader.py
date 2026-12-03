@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 
+from rpg_story_adjuster import forms
 from rpg_story_adjuster.commands import table
 
 _DECODER = json.JSONDecoder()
@@ -86,6 +87,13 @@ def read_commands(lines: list) -> list:
                 if new_rule is not None:
                     stack.append(_Frame(new_rule, params))
                     state["depth"] += 1
+            continue
+        friendly = forms.unsay(line)
+        if friendly is not None:
+            code, params, rest = friendly
+            assert rest == "" or rest.startswith(" @{"), line
+            record(code, params, tuple(json.loads(rest[2:]).items()) if rest else ())
+            state["head"] = code
             continue
         text, extras = _split_extras(line)
         if text.startswith("when ") and text != "when cancel":

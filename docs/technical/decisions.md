@@ -331,3 +331,15 @@ Decided while building it:
 Checked locally on real games (not committed): game 1 (501 lists) and game 2 (24,500 lists) print and read back exactly. The corpus does so in the tests.
 
 Left for the next pull requests: the friendly families, one at a time; the `print` command; the parser (the throwaway reader is deleted when its R3 replaces it).
+
+## 2026-12-03: the first friendly family, Control Switches and Variables
+
+What: `forms.py` holds the words for single commands in both directions (`say`, `unsay`); the printer uses `say` and falls back to `raw`. Control Switches (121) and Control Variables (122) are the first family.
+
+Decided while building it:
+* *One table for both directions, and `say` proves itself.* A line is returned only if `unsay` reads it back to the same parameters (`same_json`: values and JSON types). The phase 5 parser will use `unsay`, so a word cannot be printed that the parser does not read. Left out: a printer with its own rules and a parser with another set, checked against each other only in tests.
+* *Extras are read from the end of the command.* `unsay` returns what follows the command; a script operand is read with a JSON decoder, so a script containing ` @{` cannot be taken for extras. (The throwaway reader's first rule, splitting at the first ` @`, would have been wrong.)
+* *The shapes that print friendly are the ones the table knows:* a range with start <= end, IDs >= 0, six operators, operand types 0 to 4 with their parameter counts, whole numbers only. Everything else stays `raw`.
+* *Game Data keeps numbers* (`type=7 param1=2 param2=0`) until the types get words.
+
+Checked locally on real games (not committed): all 86 of game 1's and 68,171 of game 2's Control Switches/Variables commands print in the friendly form; none stayed raw; print then read back gives the same records for every list.

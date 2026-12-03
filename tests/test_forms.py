@@ -1,0 +1,118 @@
+import itertools
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from rpg_story_adjuster import blocks, forms, printer  # noqa: E402
+from rpg_story_adjuster.patch import same_json  # noqa: E402
+from tests.mini_reader import read_commands  # noqa: E402
+from tests.test_blocks import from_file  # noqa: E402
+
+END = {"code": 0, "indent": 0, "parameters": []}
+
+
+class SwitchTests(unittest.TestCase):
+    def test_the_words(self):
+        for params, line in (([321, 321, 1], "set switch 321 = OFF"), ([10, 12, 0], "set switch 10..12 = ON"),
+                             ([0, 0, 0], "set switch 0 = ON")):
+            with self.subTest(line):
+                self.assertEqual(forms.say(121, params), line)
+                self.assertEqual(forms.unsay(line), (121, params, ""))
+
+    def test_what_the_words_cannot_say_exactly_is_none(self):
+        for params in ([5, 4, 0], [-1, 3, 0], [1, 1, 2], [1, 1], [1, 1, 0, 0], [1.0, 1, 0], [True, 1, 0],
+                       [1, 1, False], ["1", 1, 0], None, "x", {}):
+            with self.subTest(params=params):
+                self.assertIsNone(forms.say(121, params))
+
+
+class VariableTests(unittest.TestCase):
+    CASES = (
+        ([74, 74, 0, 0, 0], "set variable 74 = 0"),
+        ([5, 5, 1, 0, -3], "set variable 5 += -3"),
+        ([72, 72, 0, 2, 1, 4], "set variable 72 = random 1..4"),
+        ([72, 72, 0, 2, -3, 4], "set variable 72 = random -3..4"),
+        ([5, 5, 1, 1, 6], "set variable 5 += variable 6"),
+        ([1301, 1301, 0, 3, 7, 2, 0], "set variable 1301 = game data type=7 param1=2 param2=0"),
+        ([9, 9, 0, 4, "$gameParty.gold()"], 'set variable 9 = script "$gameParty.gold()"'),
+        ([1, 3, 5, 0, 2], "set variable 1..3 %= 2"),
+    )
+
+    def test_the_words(self):
+        for params, line in self.CASES:
+            with self.subTest(line):
+                self.assertEqual(forms.say(122, params), line)
+                self.assertEqual(forms.unsay(line), (122, params, ""))
+
+    def test_every_operator(self):
+        for op, word in enumerate(("=", "+=", "-=", "*=", "/=", "%=")):
+            self.assertEqual(forms.say(122, [3, 3, op, 0, 1]), f"set variable 3 {word} 1")
+
+    def test_what_the_words_cannot_say_exactly_is_none(self):
+        for params in ([1, 1, 6, 0, 1], [1, 1, -1, 0, 1], [1, 1, 0, 5, 1], [1, 1, 0, 0], [1, 1, 0, 0, 1, 2],
+                       [1, 1, 0, 2, 1], [1, 1, 0, 3, 1, 2], [1, 1, 0, 1, -1], [1, 1, 0, 0, 1.5], [1, 1, 0, 0, True],
+                       [1, 1, 0, 4, 5], [1, 1, 0, 4, ["x"]], [3, 2, 0, 0, 1], [1, 1, 0, 0, "1"], [], None):
+            with self.subTest(params=params):
+                self.assertIsNone(forms.say(122, params))
+
+    def test_a_script_is_a_json_string_so_anything_in_it_stays_on_one_line(self):
+        for text in ('a "q" \\ b', "line\nbreak\ttab", "é ☃ ", " @{\"x\":1}", "| pipe |", "a b\u0085c", "",
+                     "lone\ud800"):
+            with self.subTest(text=text):
+                params = [4, 4, 0, 4, text]
+                line = forms.say(122, params)
+                self.assertIsNotNone(line)
+                self.assertNotIn("\n", line)
+                line.encode("utf-8")
+                self.assertTrue(same_json(forms.unsay(line)[1], params))
+
+    def test_unsay_leaves_what_follows_the_command(self):
+        self.assertEqual(forms.unsay('set variable 9 = script "a @{b}" @{"k":1}'),
+                         (122, [9, 9, 0, 4, "a @{b}"], ' @{"k":1}'))
+        self.assertEqual(forms.unsay('set switch 1 = ON @{"k":1}'), (121, [1, 1, 0], ' @{"k":1}'))
+
+    def test_unsay_refuses_what_is_not_a_form(self):
+        for line in ("set", "set switch", "set switch 01 = ON", "set switch 1 = on", "set variable 1 = 007",
+                     "set variable 1 = +5", "set variable 1 = ", 'set variable 1 = script "open', "raw 121 [1,1,0]",
+                     "set variable 1 = random 1..", "set variable 1 ~= 2"):
+            with self.subTest(line):
+                read = forms.unsay(line)
+                self.assertTrue(read is None or read[2] != "", read)
+
+    def test_say_then_unsay_is_exact_over_many_shapes(self):
+        values = (0, 1, 7, -3, 1301)
+        for start, end, op, operand in itertools.product(values, values, range(-1, 7), values):
+            for kind, tail in ((0, [operand]), (1, [operand]), (2, [operand, end]), (3, [operand, start, end])):
+                params = [start, end, op, kind] + tail
+                line = forms.say(122, params)
+                if line is not None:
+                    self.assertTrue(same_json(forms.unsay(line)[1], params), (params, line))
+
+
+class PrintedTests(unittest.TestCase):
+    def test_a_list_prints_friendly_and_reads_back(self):
+        records = [{"code": 121, "indent": 0, "parameters": [1, 2, 0]},
+                   {"code": 122, "indent": 0, "parameters": [3, 3, 0, 4, "a @{\"x\":1}"], "note": "n"},
+                   {"code": 122, "indent": 0, "parameters": [3, 3, 9, 0, 1]},
+                   END]
+        out = printer.print_commands(blocks.lift(from_file(*records)))
+        self.assertEqual(out, ["set switch 1..2 = ON",
+                               'set variable 3 = script "a @{\\"x\\":1}" @{"note":"n"}',
+                               "raw 122 [3, 3, 9, 0, 1]"])
+        self.assertTrue(same_json(read_commands(out), records))
+
+    def test_inside_blocks_and_with_odd_key_order_in_the_file(self):
+        records = [{"code": 111, "indent": 0, "parameters": [0, 1, 0]},
+                   {"code": 121, "indent": 1, "parameters": [1, 1, 0]}, {"code": 0, "indent": 1, "parameters": []},
+                   {"code": 412, "indent": 0, "parameters": []}, END]
+        out = printer.print_commands(blocks.lift(from_file(*records)))
+        self.assertEqual(out, ["raw 111 [0, 1, 0]", "  set switch 1 = ON", "end if"])
+        self.assertTrue(same_json(read_commands(out), records))
+        odd = [{"code": 121, "parameters": [1, 1, 0], "indent": 0}, END]
+        self.assertEqual(printer.print_commands(blocks.lift(from_file(*odd)))[0], "raw list")
+
+
+if __name__ == "__main__":
+    unittest.main()

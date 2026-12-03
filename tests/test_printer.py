@@ -156,7 +156,7 @@ class BlockWordTests(unittest.TestCase):
                    cmd(0, 1, []), cmd(412, 0, []), cmd(121, 0, [1, 1, 0], note="é", z={"a": [1]}), END]
         out = lines_of(*records)
         self.assertEqual(out, ['raw 111 [0, 1, 0] @{"collapsed":true}', 'else @{"collapsed":true}', "end if",
-                               'raw 121 [1, 1, 0] @{"note":"é","z":{"a":[1]}}'])
+                               'set switch 1 = ON @{"note":"é","z":{"a":[1]}}'])
         self.assertTrue(same_json(read_commands(out), records))
 
     def test_a_block_with_an_empty_body_and_a_choice_block_without_choices(self):
@@ -258,7 +258,7 @@ class FileTests(unittest.TestCase):
         self.assertEqual(text, "\n".join([
             "#! rpg-story-text 1", 'file "Map007.json"',
             'event 1 "A \\"quoted\\" é"', "  page 1", "  end page", "  page 2", "  end page", "end event",
-            'event 3 ""', "  page 1", "    raw 121 [1, 1, 0]", "  end page", "end event", "end file", ""]))
+            'event 3 ""', "  page 1", "    set switch 1 = ON", "  end page", "end event", "end file", ""]))
 
     def test_an_event_without_an_id_is_named_by_its_position(self):
         value = {"events": [None, {"name": "x", "pages": [{"list": [dict(END)]}]}]}

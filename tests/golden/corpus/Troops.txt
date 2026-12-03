@@ -2,7 +2,7 @@
 file "Troops.json"
 troop 1 "Slimes"
   page 1
-    raw 121 [5, 5, 1]
+    set switch 5 = OFF
   end page
   page 2
   end page

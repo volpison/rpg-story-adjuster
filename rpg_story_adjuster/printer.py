@@ -19,15 +19,14 @@ The text is a function of the list alone: the same blocks always give the same t
 """
 from __future__ import annotations
 
-import json
-import re
 import unicodedata
 from typing import Iterable
 
-from . import blocks
+from . import blocks, forms
 from .commands import table
 from .model import COMMANDS
 from .patch import same_json
+from .textjson import dumps as _json
 from .walker import walk_files
 
 FORMAT = "rpg-story-text"
@@ -41,9 +40,6 @@ _CLOSER_WORDS = {412: "end if", 413: "end loop", 404: "end choices", 604: "end b
 # Continuation lines that are text lines when their parameters are one string: Show Text, Scrolling Text,
 # Comment, Script and Plugin Command lines.
 _TEXT_CONTINUATIONS = frozenset({401, 405, 408, 655, 657})
-
-_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
-
 
 # --------------------------------------------------------------------------------------------
 # Files
@@ -182,7 +178,9 @@ def _nodes(nodes: Iterable, depth: int, out: list) -> None:
         if isinstance(node, blocks.Raw):
             out.append(pad + _raw(node.code, node.parameters, _source_extras(node.source)))
         elif isinstance(node, blocks.Command):
-            out.append(pad + _raw(node.code, node.parameters, node.extra))
+            friendly = None if node.continuation else forms.say(node.code, node.parameters)
+            out.append(pad + (friendly + _extras(node.extra) if friendly else
+                              _raw(node.code, node.parameters, node.extra)))
             for params in node.continuation:
                 out.append(pad + INDENT + _continuation(node.code, params))
         else:
@@ -248,13 +246,3 @@ def _source_extras(source) -> tuple:
     if source is None:
         return ()
     return tuple((k, v) for k, v in source.items() if k not in ("code", "indent", "parameters"))
-
-
-def _json(value, compact: bool = False) -> str:
-    """JSON for one value: accents as they are, never a raw line break (U+2028, U+2029 and U+0085 are
-    escaped), and escaped as `\\uXXXX` wherever UTF-8 could not hold the character (a lone surrogate)."""
-    kwargs = {"separators": (",", ":")} if compact else {"separators": (", ", ": ")}
-    text = json.dumps(value, ensure_ascii=False, allow_nan=False, **kwargs)
-    if _LONE_SURROGATE.search(text):
-        text = json.dumps(value, ensure_ascii=True, allow_nan=False, **kwargs)
-    return text.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029").replace("\u0085", "\\u0085")
