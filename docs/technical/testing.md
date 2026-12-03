@@ -15,7 +15,7 @@ The tests mirror the package. Pure rules (the table, the scanner, the printer, t
 
 ## Golden files
 
-`tests/golden/corpus/*.txt` is the printed text of the corpus. A change to the printer shows as a diff there. To accept a deliberate change: `UPDATE_GOLDEN=1 python -m unittest tests.test_printer` (in PowerShell: `$env:UPDATE_GOLDEN="1"; python -m unittest tests.test_printer; Remove-Item Env:UPDATE_GOLDEN`; in Command Prompt: `set UPDATE_GOLDEN=1 && python -m unittest tests.test_printer`), then read the diff of `tests/golden` before committing it. The same tests print every list of the corpus and read it back with `tests/mini_reader.py`, a stand-in for the parser.
+`tests/golden/corpus/*.rpgsa` is the printed text of the corpus. A change to the printer shows as a diff there. To accept a deliberate change: `UPDATE_GOLDEN=1 python -m unittest tests.test_printer` (in PowerShell: `$env:UPDATE_GOLDEN="1"; python -m unittest tests.test_printer; Remove-Item Env:UPDATE_GOLDEN`; in Command Prompt: `set UPDATE_GOLDEN=1 && python -m unittest tests.test_printer`), then read the diff of `tests/golden` before committing it. The same tests print every list of the corpus and read it back with `tests/mini_reader.py`, a stand-in for the parser.
 
 ## Fixtures must have the real shape
 

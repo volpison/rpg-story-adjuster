@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 470" width="1400" height="470" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
 <title id="t">RPG Story Adjuster roadmap</title>
-<desc id="d">4 of 8 phases done. Phase 0, foundations: done, 3 of 3 steps. Phase 1, read: done, 10 of 10 steps. Phase 2, reassign: done, 5 of 5 steps. Phase 3, structure: done, 6 of 6 steps. Phase 4, read the story: now, 2 of 5 steps. Phase 5, write the story: later, 0 of 5 steps. Phase 6, explore: later, 0 of 5 steps. Phase 7, later: later, 0 of 4 steps.</desc>
+<desc id="d">4 of 8 phases done. Phase 0, foundations: done, 3 of 3 steps. Phase 1, read: done, 10 of 10 steps. Phase 2, reassign: done, 5 of 5 steps. Phase 3, structure: done, 6 of 6 steps. Phase 4, read the story: now, 2 of 5 steps. Phase 5, write the story: later, 0 of 5 steps. Phase 6, explore: later, 0 of 5 steps. Phase 7, later: later, 0 of 5 steps.</desc>
 <rect width="1400" height="470" fill="#FAFAF7"/>
 <text x="28" y="48" font-size="28" font-weight="700" fill="#1F2933">RPG Story Adjuster: the road</text>
 <text x="28" y="76" font-size="15" fill="#52606D">Drawn from ROADMAP.md by scripts/make_roadmap_svg.py; a tick in the roadmap moves the picture.</text>
@@ -89,6 +89,6 @@
 <text x="1223" y="240" font-size="13" fill="#1F2933">plugin schemas,</text>
 <text x="1223" y="260" font-size="13" fill="#1F2933">dialogue to events,</text>
 <text x="1223" y="280" font-size="13" fill="#1F2933">interop</text>
-<text x="1223" y="406" font-size="12" font-weight="600" fill="#52606D">0 of 4 steps</text>
+<text x="1223" y="406" font-size="12" font-weight="600" fill="#52606D">0 of 5 steps</text>
 <text x="28" y="454" font-size="12" fill="#52606D">Steps are the checkboxes of each phase in ROADMAP.md. A phase is done when every box is ticked; the first phase that is not done is the current one.</text>
 </svg>

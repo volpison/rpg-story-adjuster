@@ -19,7 +19,7 @@ A command-line tool (Python, no dependencies in the core) for the event logic of
 
 ## Now
 
-Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write; **Phase 1**, the read-only scanner (command slots, scripts, message codes, conditions and triggers, movement routes). **Phase 2**, changing IDs (plan, apply, undo, the rescan proof), smoke-tested by the author on a real game; the optional label update in `System.json` is moved to the ideas for later. Next: **Phase 3**, structure.
+Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write; **Phase 1**, the read-only scanner (command slots, scripts, message codes, conditions and triggers, movement routes). **Phase 2**, changing IDs (plan, apply, undo, the rescan proof), smoke-tested by the author on a real game; the optional label update in `System.json` is moved to the ideas for later. **Phase 3**, structure (blocks, list patching, the corpus and `check`), and the syntax of the readable text are done; the printer (**Phase 4**) is being built one family of commands at a time.
 
 ## The road, in one picture
 
@@ -123,7 +123,7 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 
 - [x] **The syntax, decided in its own pull request** ([the syntax page](docs/technical/syntax.md)) from real lists, under the rules on the pipeline page (dialogue cannot collide with syntax, JSON-quoted strings, one-line `raw`, ASCII keywords in the editor's words, deterministic, versioned header), with a decision-log entry for each choice
 - [x] Printer, first version: every command as a `raw` line, with the block words and `|text|` lines; golden tests for the corpus
-- [ ] Printer, the families in order of frequency (done: Control Switches and Variables, Conditional Branch for switch, variable and script conditions, Show Text and Show Choices, Comment, Script, Scrolling Text, Loop, Break, Label, Jump, Common Event, Wait, sounds, pictures, Plugin Command, screen effects, Transfer Player, all the condition kinds seen): the rest, Show Text and Choices, Comment, Label and Jump, Common Event, Script, then the rest of the table
+- [ ] Printer, the families in order of frequency (done: Control Switches and Variables, Conditional Branch for switch, variable and script conditions, Show Text and Show Choices, Comment, Script, Scrolling Text, Loop, Break, Label, Jump, Common Event, Wait, sounds, pictures, Plugin Command, screen effects, Transfer Player, all the condition kinds seen): the rest of the table (Set Movement Route; Change Items, Gold and Name; Set Event Location; Change Self Switch; Shop; and so on)
 - [ ] `print` on the command line for one page, one file or the whole project; golden tests per family
 - [ ] The user guide gets its first real page: how to read the text
 
@@ -163,6 +163,7 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 
 - [ ] **Plugin schemas:** an optional file describing a plugin command's arguments (including which are switches or variables), upgrading `raw` nodes to named ones for that project; lets reassign and the scanner cover them
 - [ ] **Dialogue / text → events:** structured scenes (markdown-like or YAML) to Show Text, choices and waits, inserted into a page; must round-trip through Phases 4 and 5
+- [ ] **Editor support** for the text files (`.rpgsa`): a VS Code grammar (TextMate), a Vim syntax file and indent/fold rules for the common editors, generated from the word table in `forms.py` so that they cannot drift (a CI check); colours for keywords, named arguments, `|text lines|` with their `\C[2]` message codes, and the JSON after `@`. Needs the parser (Phase 5) only for the next step: an optional language server (errors as you type, go to definition for `call common event 80`), as a separate package so that the core stays standard-library only
 - [ ] Interop with rpg-asset-tools ("open this map's assets")
 - [ ] Packaging and versioned releases
 
