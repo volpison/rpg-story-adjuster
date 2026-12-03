@@ -17,14 +17,14 @@ event 1 "EV001"
       raw 605 [0, 2, 0, 0]
     raw 105 [2, false]
       |scrolling line|
-    raw 111 [0, 1, 0]
+    if switch 1 is ON
       set switch 1 = ON
     else
       set variable 1 = 5
     end if
-    raw 111 [1, 1, 0, 1, 0]
+    if variable 1 == 1
       raw 112 []
-        raw 111 [0, 2, 0]
+        if switch 2 is ON
           raw 113 []
         end if
       end loop
@@ -56,14 +56,14 @@ event 1 "EV001"
     if lose
     end battle
     raw 9001 ["from a plugin", {"nested": [1, 2.5, null, true]}]
-    raw 111 [0, 3, 0]
+    if switch 3 is ON
       raw 9002 []
     end if
   end page
 end event
 event 2 "EV002"
   page 1
-    raw 111 [0, 5, 0] @{"collapsed":true}
+    if switch 5 is ON @{"collapsed":true}
       set switch 1 = ON
     else @{"collapsed":true}
     end if

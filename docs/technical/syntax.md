@@ -108,7 +108,7 @@ jump to label "EndLoop"
 wait 25
 ```
 
-`else` is present only when the file has an Else. The other condition kinds (actor, item, gold, button, and so on) get their words in the printer pull request; until then they print as `raw` (a `raw` opener keeps its block: see below).
+`else` is present only when the file has an Else. The comparisons are `==`, `>=`, `<=`, `>`, `<` and `!=`; the right side is a whole number (negative allowed) or `variable N`, so `if variable 4 == variable 6` compares two variables. A condition line is read back to exactly the same parameters or the opener is `raw` (an unknown comparison, a negative ID, a number that is not whole, a script that is not a string). The other condition kinds (actor, item, gold, button, and so on) get their words in the printer pull request; until then they print as `raw` (a `raw` opener keeps its block: see below).
 
 **Show Choices**
 

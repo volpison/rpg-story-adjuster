@@ -148,14 +148,14 @@ class BlockWordTests(unittest.TestCase):
     def test_sections_and_closers_with_parameters_are_raw_lines(self):
         records = [cmd(111, 0, [0, 1, 0]), cmd(0, 1, []), cmd(411, 0, [7]), cmd(0, 1, []), cmd(412, 0, [9]), END]
         out = lines_of(*records)
-        self.assertEqual(out, ["raw 111 [0, 1, 0]", "raw 411 [7]", "raw 412 [9]"])
+        self.assertEqual(out, ["if switch 1 is ON", "raw 411 [7]", "raw 412 [9]"])
         self.assertTrue(same_json(read_commands(out), records))
 
     def test_extra_keys_follow_after_an_at_sign(self):
         records = [cmd(111, 0, [0, 1, 0], collapsed=True), cmd(0, 1, []), cmd(411, 0, [], collapsed=True),
                    cmd(0, 1, []), cmd(412, 0, []), cmd(121, 0, [1, 1, 0], note="é", z={"a": [1]}), END]
         out = lines_of(*records)
-        self.assertEqual(out, ['raw 111 [0, 1, 0] @{"collapsed":true}', 'else @{"collapsed":true}', "end if",
+        self.assertEqual(out, ['if switch 1 is ON @{"collapsed":true}', 'else @{"collapsed":true}', "end if",
                                'set switch 1 = ON @{"note":"é","z":{"a":[1]}}'])
         self.assertTrue(same_json(read_commands(out), records))
 
