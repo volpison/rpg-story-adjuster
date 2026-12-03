@@ -108,7 +108,7 @@ jump to label "EndLoop"
 wait 25
 ```
 
-`else` is present only when the file has an Else. The comparisons are `==`, `>=`, `<=`, `>`, `<` and `!=`; the right side is a whole number (negative allowed) or `variable N`, so `if variable 4 == variable 6` compares two variables. A condition line is read back to exactly the same parameters or the opener is `raw` (an unknown comparison, a negative ID, a number that is not whole, a script that is not a string). The other condition kinds (actor, item, gold, button, and so on) get their words in the printer pull request; until then they print as `raw` (a `raw` opener keeps its block: see below).
+`else` is present only when the file has an Else. The comparisons are `==`, `>=`, `<=`, `>`, `<` and `!=`; the right side is a whole number (negative allowed) or `variable N`, so `if variable 4 == variable 6` compares two variables. A condition line is read back to exactly the same parameters or the opener is `raw` (an unknown comparison, a negative ID, a number that is not whole, a script that is not a string). Also with words: `if self switch "A" is ON`, `if character -1 faces up` (`down`, `left`, `right`, `up`; -1 is the player, 0 this event), `if gold >= 100` (`>=`, `<=`, `<`), `if has item 33` and `if button "ok" is pressed` (`pressed`, `triggered`, `repeated`). The other condition kinds (timer, actor, enemy, vehicle, weapon, armor, and so on) print as `raw` until they occur in real data; a `raw` opener keeps its block: see below.
 
 **Show Choices**
 
@@ -171,6 +171,23 @@ erase picture 1
 `origin` is `upper_left` or `center`; `designation` is `direct` or `variables` (then `x` and `y` are variable IDs); `blend` is `normal`, `additive`, `multiply` or `screen`; `easing` is `constant_speed`, `slow_start`, `slow_end` or `slow_start_and_end`. Move Picture is printed only in the MZ shape with its easing; the older MV shape (without it), or a Move Picture whose unused second parameter is not 0, is `raw`. A sound is printed only if it has exactly the keys `name`, `volume`, `pitch`, `pan` in that order, with whole numbers.
 
 **Plugin Command.** The three strings are the plugin name, the command name and the label the editor shows; the object holds the arguments in the order of the file. Commands of another length (the older MV Plugin Command, code 356, has one string) stay `raw`.
+
+**Screen, animations and moving the player**
+
+```
+fade out screen
+fade in screen
+tint screen [-255, -255, -255, 0] duration=60 wait=true
+flash screen [255, 255, 255, 51] duration=33 wait=false
+shake screen power=1 speed=1 duration=60 wait=false
+show animation character=-1 animation=33 wait=true
+show balloon character=0 balloon=8 wait=false
+erase event
+exit event processing
+transfer player designation=direct map=6 x=44 y=40 direction=retain fade=black
+```
+
+The colour is the engine's `[red, green, blue, gray]` (or `[red, green, blue, intensity]` for flash) as four whole numbers. `character` is -1 for the player and 0 for this event. `designation=variables` means that `map`, `x` and `y` are variable IDs. `direction` is `retain`, `down`, `left`, `right` or `up`; `fade` is `black`, `white` or `none`.
 
 **Folded blocks and other extra keys.** A key beyond code, indent and parameters is written as a JSON object at the end of the line, after `@`:
 

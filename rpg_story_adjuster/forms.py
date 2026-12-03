@@ -134,6 +134,11 @@ _IF_SWITCH = re.compile(rf"if switch {_NUMBER} is (ON|OFF)")
 _IF_VARIABLE = re.compile(rf"if variable {_NUMBER} (==|>=|<=|!=|>|<) (?:variable {_NUMBER}|{_INT})")
 
 
+_FACING = {2: "down", 4: "left", 6: "right", 8: "up"}
+_GOLD_COMPARISONS = (">=", "<=", "<")
+_BUTTON_STATE = {0: "pressed", 1: "triggered", 2: "repeated"}
+
+
 def _say_111(p):
     if not (isinstance(p, list) and len(p) >= 2 and _is_int(p[0])):
         return None
@@ -152,6 +157,21 @@ def _say_111(p):
     elif kind == 12:
         if len(p) == 2 and type(p[1]) is str:
             return "if script " + dumps(p[1])
+    elif kind == 11:                                        # [11, button, 0 pressed | 1 triggered | 2 repeated]
+        if len(p) == 3 and type(p[1]) is str and _is_int(p[2]):
+            return f"if button {dumps(p[1])} is {_word(_BUTTON_STATE, p[2])}"
+    elif kind == 2:                                         # [2, "A".."D", 0 ON | 1 OFF]
+        if len(p) == 3 and type(p[1]) is str and _is_int(p[2]) and p[2] in (0, 1):
+            return f"if self switch {dumps(p[1])} is {'ON' if p[2] == 0 else 'OFF'}"
+    elif kind == 6:                                         # [6, character, direction]
+        if len(p) == 3 and _is_int(p[1]) and _is_int(p[2]):
+            return f"if character {p[1]} faces {_word(_FACING, p[2])}"
+    elif kind == 7:                                         # [7, amount, 0 >= | 1 <= | 2 <]
+        if len(p) == 3 and _is_int(p[1]) and _is_int(p[2]) and 0 <= p[2] < len(_GOLD_COMPARISONS):
+            return f"if gold {_GOLD_COMPARISONS[p[2]]} {p[1]}"
+    elif kind == 8:                                         # [8, item]
+        if len(p) == 2 and _is_int(p[1]) and p[1] >= 0:
+            return f"if has item {p[1]}"
     return None
 
 
@@ -171,6 +191,31 @@ def _unsay_111(line: str):
         except ValueError:
             return None
         return (111, [12, text], line[used:]) if type(text) is str else None
+    try:
+        if line.startswith("if self switch "):
+            s = _Scan(line).literal("if self switch ")
+            name = s.json(str)
+            on = s.literal(" is ").value({0: "ON", 1: "OFF"})
+            return 111, [2, name, on], s.rest
+        if line.startswith("if character "):
+            s = _Scan(line).literal("if character ")
+            who = s.integer()
+            facing = s.literal(" faces ").value(_FACING)
+            return 111, [6, who, facing], s.rest
+        if line.startswith("if gold "):
+            s = _Scan(line).literal("if gold ")
+            op = s.value(dict(enumerate(_GOLD_COMPARISONS)))
+            amount = s.literal(" ").integer()
+            return 111, [7, amount, op], s.rest
+        if line.startswith("if button "):
+            s = _Scan(line).literal("if button ")
+            name = s.json(str)
+            return 111, [11, name, s.literal(" is ").value(_BUTTON_STATE)], s.rest
+        if line.startswith("if has item "):
+            s = _Scan(line).literal("if has item ")
+            return 111, [8, s.uint()], s.rest
+    except ValueError:
+        return None
     return None
 
 
@@ -340,6 +385,8 @@ def _field_ok(kind, value) -> bool:
         return type(value) is dict
     if kind == "zero":
         return _is_int(value) and value == 0
+    if kind == "color":
+        return type(value) is list and len(value) == 4 and all(_is_int(v) for v in value)
     if kind == "audio":
         return (type(value) is dict and list(value) == list(_AUDIO_KEYS) and type(value["name"]) is str
                 and all(_is_int(value[k]) for k in _AUDIO_KEYS[1:]))
@@ -355,6 +402,8 @@ def _field_text(kind, value) -> str:
         return "true" if value else "false"
     if kind == "obj":
         return dumps(value, compact=True)
+    if kind == "color":
+        return dumps(value)
     if kind == "audio":
         return f"{dumps(value['name'])} volume={value['volume']} pitch={value['pitch']} pan={value['pan']}"
     return _word(kind, value)
@@ -371,6 +420,11 @@ def _field_read(kind, s: "_Scan"):
         return s.boolean()
     if kind == "obj":
         return s.json(dict)
+    if kind == "color":
+        value = s.json(list)
+        if not _field_ok("color", value):
+            raise ValueError("color")
+        return value
     if kind == "audio":
         name = s.json(str)
         volume = s.literal(" volume=").integer()
@@ -420,7 +474,17 @@ _BLEND = {0: "normal", 1: "additive", 2: "multiply", 3: "screen"}
 _EASING = {0: "constant_speed", 1: "slow_start", 2: "slow_end", 3: "slow_start_and_end"}
 _PICTURE_AT = (("int", "x"), ("int", "y"), ("int", "scale_x"), ("int", "scale_y"), ("int", "opacity"))
 
+_DIRECTION = {0: "retain", 2: "down", 4: "left", 6: "right", 8: "up"}
+_FADE = {0: "black", 1: "white", 2: "none"}
+
 _FORMS = {
+    201: ("transfer player", ((_DESIGNATION, "designation"), ("int", "map"), ("int", "x"), ("int", "y"),
+                              (_DIRECTION, "direction"), (_FADE, "fade"))),
+    212: ("show animation", (("int", "character"), ("uint", "animation"), ("bool", "wait"))),
+    213: ("show balloon", (("int", "character"), ("uint", "balloon"), ("bool", "wait"))),
+    223: ("tint screen", (("color", None), ("uint", "duration"), ("bool", "wait"))),
+    224: ("flash screen", (("color", None), ("uint", "duration"), ("bool", "wait"))),
+    225: ("shake screen", (("int", "power"), ("int", "speed"), ("uint", "duration"), ("bool", "wait"))),
     231: ("show picture", (("uint", None), ("str", None), (_ORIGIN, "origin"), (_DESIGNATION, "designation"))
           + _PICTURE_AT + ((_BLEND, "blend"),)),
     232: ("move picture", (("uint", None), ("zero", None), (_ORIGIN, "origin"), (_DESIGNATION, "designation"))
@@ -507,6 +571,8 @@ _SAY: dict[int, Callable] = {
     101: _say_101, 102: _say_102, 105: _say_105, 111: _say_111, 112: _say_no_parameters("loop"),
     113: _say_no_parameters("break loop"), 117: _say_number("call common event"), 118: _say_name("label"),
     119: _say_name("jump to label"), 121: _say_121, 122: _say_122, 230: _say_number("wait"),
+    115: _say_no_parameters("exit event processing"), 214: _say_no_parameters("erase event"),
+    221: _say_no_parameters("fade out screen"), 222: _say_no_parameters("fade in screen"),
     243: _say_no_parameters("save bgm"), 244: _say_no_parameters("replay bgm"), 251: _say_no_parameters("stop se"),
     **{code: pair[0] for code, pair in _FORM_PAIRS.items()},
 }
@@ -514,7 +580,8 @@ _UNSAY: tuple[Callable, ...] = (
     _unsay_101, _unsay_102, _unsay_105, _unsay_111, _unsay_word(112, "loop"), _unsay_word(113, "break loop"),
     _unsay_number(117, "call common event"), _unsay_name(118, "label"), _unsay_name(119, "jump to label"),
     _unsay_121, _unsay_122, _unsay_number(230, "wait"),
-    _unsay_word(243, "save bgm"), _unsay_word(244, "replay bgm"), _unsay_word(251, "stop se"),
+    _unsay_word(115, "exit event processing"), _unsay_word(214, "erase event"),
+    _unsay_word(221, "fade out screen"), _unsay_word(222, "fade in screen"), _unsay_word(243, "save bgm"), _unsay_word(244, "replay bgm"), _unsay_word(251, "stop se"),
     *(pair[1] for pair in _FORM_PAIRS.values()),
 )
 
