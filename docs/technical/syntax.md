@@ -151,6 +151,27 @@ plugin command "PluginName" "CommandName" "Label" {"index":2,"visible":true}
   |visible = true|
 ```
 
+**Sounds and pictures** (words are the editor's; a number with no word is written as the number)
+
+```
+play bgm "Theme" volume=90 pitch=100 pan=0
+play bgs "Rain" volume=60 pitch=100 pan=0
+play me "Fanfare" volume=90 pitch=100 pan=0
+play se "Push" volume=90 pitch=100 pan=0
+fade out bgm 5
+fade out bgs 5
+save bgm
+replay bgm
+stop se
+show picture 1 "Name" origin=upper_left designation=direct x=0 y=0 scale_x=100 scale_y=100 opacity=255 blend=normal
+move picture 2 origin=center designation=variables x=3 y=4 scale_x=100 scale_y=100 opacity=255 blend=additive duration=30 wait=true easing=slow_start
+erase picture 1
+```
+
+`origin` is `upper_left` or `center`; `designation` is `direct` or `variables` (then `x` and `y` are variable IDs); `blend` is `normal`, `additive`, `multiply` or `screen`; `easing` is `constant_speed`, `slow_start`, `slow_end` or `slow_start_and_end`. Move Picture is printed only in the MZ shape with its easing; the older MV shape (without it), or a Move Picture whose unused second parameter is not 0, is `raw`. A sound is printed only if it has exactly the keys `name`, `volume`, `pitch`, `pan` in that order, with whole numbers.
+
+**Plugin Command.** The three strings are the plugin name, the command name and the label the editor shows; the object holds the arguments in the order of the file. Commands of another length (the older MV Plugin Command, code 356, has one string) stay `raw`.
+
 **Folded blocks and other extra keys.** A key beyond code, indent and parameters is written as a JSON object at the end of the line, after `@`:
 
 ```

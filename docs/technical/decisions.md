@@ -382,3 +382,16 @@ Decided while building it:
 * *Not in this pull request:* Plugin Command (357) and Exit Event Processing; they follow with the other families.
 
 Checked locally on real games (not committed): in both games every one of these commands prints with words (game 2: 77,947 Common Event, 35,179 Wait, 24,677 Comment, 7,829 Jump, 4,769 Label, 3,293 Script, 1,682 Loop, 2,718 Break); every list reads back exactly.
+
+## 2026-12-03: sounds, pictures and Plugin Command
+
+What: words for Play BGM, BGS, ME and SE (241, 245, 249, 250), Fade Out BGM and BGS (242, 246), Save and Replay BGM (243, 244), Stop SE (251), Show, Move and Erase Picture (231, 232, 235) and Plugin Command (357).
+
+Decided while building it:
+* *A form can now be declared as a list of fields* (`forms._form`): kinds `uint`, `int`, `str`, `bool`, `obj`, `audio`, a table of words, or a constant `zero`. The declaration gives `say` and `unsay` together, so they cannot drift apart; the old hand-written forms stay as they are.
+* *Words for pictures are the editor's:* origin `upper_left|center`, designation `direct|variables`, blend `normal|additive|multiply|screen`, easing `constant_speed|slow_start|slow_end|slow_start_and_end`. A number with no word is written as the number.
+* *Move Picture is the MZ shape only* (13 parameters, the second one 0). Left out: guessing the older shape's missing easing.
+* *A sound is one object with exactly four keys in order;* anything else is `raw`.
+* *Plugin Command (357) is one line with the arguments as compact JSON;* the editor's display lines (657) follow as text lines, as before. Left out: reading the plugin's own declaration to name the arguments.
+
+Checked locally on real games (not committed): all of these commands print with words in both games (game 2: 33,571 Play SE, 32,666 Show Picture, 10,323 Erase Picture, 9,398 Plugin Command, 4,267 Move Picture); every list reads back exactly.
