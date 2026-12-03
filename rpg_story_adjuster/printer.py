@@ -22,7 +22,7 @@ from __future__ import annotations
 import unicodedata
 from typing import Iterable
 
-from . import blocks, forms
+from . import blocks, forms, routes
 from .commands import table
 from .model import COMMANDS
 from .patch import same_json
@@ -177,6 +177,12 @@ def _nodes(nodes: Iterable, depth: int, out: list) -> None:
     for node in nodes:
         if isinstance(node, blocks.Raw):
             out.append(pad + _raw(node.code, node.parameters, _source_extras(node.source)))
+        elif isinstance(node, blocks.Command) and node.code == 205 \
+                and routes.say_route(node.parameters, node.continuation) is not None:
+            head, *body, end = routes.say_route(node.parameters, node.continuation)
+            out.append(pad + head + _extras(node.extra))
+            out.extend(pad + INDENT + line for line in body)
+            out.append(pad + end)
         elif isinstance(node, blocks.Command) and _text_head(node):
             out.append(pad + forms.TEXT_HEADS[node.code] + _extras(node.extra))
             for params in [node.parameters, *node.continuation]:

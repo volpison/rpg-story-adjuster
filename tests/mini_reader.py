@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from rpg_story_adjuster import forms
+from rpg_story_adjuster import forms, routes
 from rpg_story_adjuster.commands import table
 
 _DECODER = json.JSONDecoder()
@@ -60,7 +60,26 @@ def read_commands(lines: list) -> list:
         state["depth"] -= 1
         record(code, params)
 
+    route = None                                        # a movement route being read: [head, commands]
     for line in lines:
+        if route is not None:
+            if line.strip() == routes.END:
+                head, commands = route
+                character, repeat, skippable, wait, list_last, rest = head
+                params, conts = routes.build(character, repeat, skippable, wait, list_last, commands)
+                record(205, params, tuple(json.loads(rest[2:]).items()) if rest else ())
+                for cont in conts:
+                    record(505, cont)
+                route = None
+            else:
+                route[1].append(routes.unsay_command(line.strip()))
+                assert route[1][-1] is not None, line
+            continue
+        if line.strip().startswith(routes.HEAD + " "):
+            head = routes.unsay_head(line.strip())
+            assert head is not None and (head[5] == "" or head[5].startswith(" @{")), line
+            route = (head, [])
+            continue
         if line.startswith("|"):
             stripped = line.rstrip(" ")
             assert len(stripped) >= 2 and stripped.endswith("|"), line

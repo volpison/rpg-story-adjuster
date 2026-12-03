@@ -427,3 +427,16 @@ Decided while building it:
 * *Left out:* Shop Processing (302) with its item lines (605), Set Movement Route (205) with its route lines (505), and the actor changes 311 to 318. They are the only commands still `raw` in the two real games (about 2% of the lines); each needs a design of its own.
 
 Checked locally on real games (not committed): in game 2 only movement routes (16k lines) and shops (1.3k) stay raw, 17,238 of 787,618 lines; every list reads back exactly.
+
+## 2026-12-03: movement routes
+
+What: `routes.py` writes Set Movement Route (205) and its display lines (505) as one block, `set movement route ... end route`, with one line per route command.
+
+Decided while building it:
+* *The route is written once.* In all 3,448 routes of the two real games, the 505 lines are exactly the route's commands without the final `{"code": 0}`, each as `[command]`, at the command's own indent. So the text carries the route only and the parser rebuilds the 505 lines. The printer proves it: it uses the block only if `build` gives back exactly the file's parameters and 505 lines, else the command and its lines stay `raw`.
+* *The editor's route commands have two canonical shapes:* `{"code": N, "indent": null}` without parameters and `{"code": N, "parameters": [...], "indent": null}` with them. Any other shape (for example `"indent": 0`, or no `indent` at all, which 218 route commands in game 2 have) is a `raw` line holding the whole object as JSON, so it still reads back exactly.
+* *` list_last`:* eight routes of game 1 have their object keys in the order repeat, skippable, wait, list. A flag after the head line records that order; any other order stays `raw`.
+* *Words in the editor's names,* the same table of movements as the editor's list; `switch ON N` / `switch OFF N` (not `set switch`) so that a line inside a route cannot be mistaken for an event command.
+* *Left out:* Shop Processing (302 and its 605 lines) and the actor changes (311 to 318).
+
+Checked locally on real games (not committed): all 3,448 routes print as blocks; the only `raw` lines left in game 2 are shops (1,267), the 218 unusual route commands (one line of JSON each) and six more; every list reads back exactly.
