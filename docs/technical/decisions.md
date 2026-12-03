@@ -332,6 +332,12 @@ Checked locally on real games (not committed): game 1 (501 lists) and game 2 (24
 
 Left for the next pull requests: the friendly families, one at a time; the `print` command; the parser (the throwaway reader is deleted when its R3 replaces it).
 
+## 2026-12-03: the optional label update leaves Phase 2
+
+What: the optional "update labels in `System.json`" item moved from the Phase 2 checklist to the ideas for later, so Phase 2 reads as complete. No code changes.
+
+Why: the author judged it not important. A reassign moves the numbers in the event lists; the names the editor shows for the new numbers are the author's to rename, and a tool that renames them would write to a file `apply` otherwise never touches.
+
 ## 2026-12-03: the first friendly family, Control Switches and Variables
 
 What: `forms.py` holds the words for single commands in both directions (`say`, `unsay`); the printer uses `say` and falls back to `raw`. Control Switches (121) and Control Variables (122) are the first family.
