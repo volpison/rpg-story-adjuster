@@ -520,6 +520,7 @@ _FORMS = {
     250: ("play se", (("audio", None),)),
     357: ("plugin command", (("str", None), ("str", None), ("str", None), ("obj", None))),
 }
+declare = _form          # for other modules that declare forms the same way (routes)
 _FORM_PAIRS = {code: _form(code, prefix, fields) for code, (prefix, fields) in _FORMS.items()}
 
 # --------------------------------------------------------------------------------------------

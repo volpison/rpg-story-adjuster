@@ -215,7 +215,26 @@ return to title
 battle troop=21 can_escape=true can_lose=false
 ```
 
-The right-hand side of Change Gold, Items, Weapons and Armors is a whole number or `variable N`; the operator is `+=` or `-=`. `character` is -1 for the player and 0 for this event. `designation` for Set Event Location is `direct`, `variables` or `exchange` (then `x` is the other event's ID). A Battle Processing is `troop=N`, `variable=N` (the troop's ID is in that variable) or `random_encounter`; with an escape or lose branch it is a block with `if win`, `if escape`, `if lose` and `end battle`, without them it is one line. Item types are `regular_item`, `key_item`, `hidden_item_a` and `hidden_item_b`. Shop Processing (302) and Set Movement Route (205) are not written with words yet.
+The right-hand side of Change Gold, Items, Weapons and Armors is a whole number or `variable N`; the operator is `+=` or `-=`. `character` is -1 for the player and 0 for this event. `designation` for Set Event Location is `direct`, `variables` or `exchange` (then `x` is the other event's ID). A Battle Processing is `troop=N`, `variable=N` (the troop's ID is in that variable) or `random_encounter`; with an escape or lose branch it is a block with `if win`, `if escape`, `if lose` and `end battle`, without them it is one line. Item types are `regular_item`, `key_item`, `hidden_item_a` and `hidden_item_b`. Shop Processing (302, with its item lines) and the actor changes (311 to 318) are not written with words yet; Set Movement Route has its own block, below.
+
+**Movement routes** (Set Movement Route, 205)
+
+```
+set movement route character=-1 repeat=false skippable=false wait=true
+  turn down
+  wait 30
+  switch ON 5
+  move down
+  jump x=1 y=-2
+  image "!$Boy" index=2
+  play se "Push" volume=90 pitch=100 pan=0
+  script "this.x += 1;"
+end route
+```
+
+The route is written once. The editor also keeps a display copy of every route command in a Show-lines continuation (code 505); the text does not repeat them: the parser rebuilds them from the route, and the printer writes the route as text only if that rebuild gives back exactly the file's parameters and 505 lines (otherwise Set Movement Route stays `raw` with its `raw 505` lines). `character` is -1 for the player and 0 for this event.
+
+The words are the editor's, one line per route command: `move down|left|right|up`, `move lower left|lower right|upper left|upper right`, `move random`, `move toward player`, `move away from player`, `step forward`, `step backward`, `turn down|left|right|up`, `turn right 90`, `turn left 90`, `turn 180`, `turn 90 random`, `turn random`, `turn toward player`, `turn away from player`, `jump x=N y=N`, `wait N`, `switch ON N`, `switch OFF N`, `speed N`, `frequency N`, `walking animation ON|OFF`, `stepping animation ON|OFF`, `direction fix ON|OFF`, `through ON|OFF`, `transparent ON|OFF`, `image "name" index=N`, `opacity N`, `blend normal|additive|multiply|screen`, `play se ...` (as the event command) and `script "..."`. A route command with no word, or whose object is not the canonical shape (`{"code": 16, "indent": null}`, or with `"parameters"` before `"indent"` when it has parameters), is written `raw` followed by the whole object as one line of JSON. A route whose object has its `list` key after the flags (some other tools write it so) has ` list_last` after the flags; any other order is `raw`.
 
 **Folded blocks and other extra keys.** A key beyond code, indent and parameters is written as a JSON object at the end of the line, after `@`:
 
