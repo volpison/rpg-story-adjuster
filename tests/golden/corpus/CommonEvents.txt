@@ -1,0 +1,12 @@
+#! rpg-story-text 1
+file "CommonEvents.json"
+common event 1 "Greeting"
+  raw 101 ["", 0, 0, 2, "Narrator"]
+    |Hi.|
+end common event
+common event 2 "Loop forever"
+  raw 112 []
+    raw 230 [30]
+  end loop
+end common event
+end file

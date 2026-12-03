@@ -123,7 +123,8 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 **Goal:** print blocks as stable, line-oriented text. Read-only: nothing here can change a project.
 
 - [x] **The syntax, decided in its own pull request** ([the syntax page](docs/technical/syntax.md)) from real lists, under the rules on the pipeline page (dialogue cannot collide with syntax, JSON-quoted strings, one-line `raw`, ASCII keywords in the editor's words, deterministic, versioned header), with a decision-log entry for each choice
-- [ ] Printer: first for raw nodes only (everything prints and can be read back by the next phase), then the families in order of frequency: Control Switches and Variables, Conditional Branch, Show Text and Choices, Comment, Label and Jump, Common Event, Script, then the rest of the table
+- [x] Printer, first version: every command as a `raw` line, with the block words and `|text|` lines; golden tests for the corpus
+- [ ] Printer, the families in order of frequency: Control Switches and Variables, Conditional Branch, Show Text and Choices, Comment, Label and Jump, Common Event, Script, then the rest of the table
 - [ ] `print` on the command line for one page, one file or the whole project; golden tests per family
 - [ ] The user guide gets its first real page: how to read the text
 

@@ -1,0 +1,260 @@
+"""Blocks to text: the readable form of an event list (docs/technical/syntax.md, version 1).
+
+Pure: values in, text out. Nothing here reads or writes a file, and nothing can change a project.
+
+This first version prints every command as a `raw` line (its code and its parameters as JSON): the text is
+complete and exact for any project, and is what the friendly forms of later versions will replace one family
+at a time. What is already the final form:
+
+  * the header, the headings (file, event, page, common event, troop) and their closing lines;
+  * the block keywords: `else`, `when N`, `when cancel`, `if win` / `if escape` / `if lose` and the closers
+    `end if`, `end loop`, `end choices`, `end battle`, each only when it says exactly what the records say;
+  * text lines between pipes under Show Text, Scrolling Text, Comment, Script and Plugin Command;
+  * extra keys (an editor plugin's `"collapsed": true`) as a JSON object after `@` at the end of the line;
+  * `raw list`, for a command list that does not follow the block rules or cannot be written line by line.
+
+The rule behind all of it: a form is used only if the text says exactly what the records say. Anything the
+text cannot say exactly is written as a `raw` line (or, for a whole list, as `raw list`), never dropped.
+The text is a function of the list alone: the same blocks always give the same text, byte for byte.
+"""
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+from typing import Iterable
+
+from . import blocks
+from .commands import table
+from .model import COMMANDS
+from .patch import same_json
+from .walker import walk_files
+
+FORMAT = "rpg-story-text"
+VERSION = 1
+HEADER = f"#! {FORMAT} {VERSION}"
+INDENT = "  "
+
+# The words of the sections and closers (syntax.md). A section with parameters the word cannot say is a raw line.
+_SECTION_WORDS = {411: "else", 403: "when cancel", 601: "if win", 602: "if escape", 603: "if lose"}
+_CLOSER_WORDS = {412: "end if", 413: "end loop", 404: "end choices", 604: "end battle"}
+# Continuation lines that are text lines when their parameters are one string: Show Text, Scrolling Text,
+# Comment, Script and Plugin Command lines.
+_TEXT_CONTINUATIONS = frozenset({401, 405, 408, 655, 657})
+
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+# --------------------------------------------------------------------------------------------
+# Files
+# --------------------------------------------------------------------------------------------
+
+def print_file(name: str, value) -> str:
+    """The text of one data file: its header, then every event page, common event or troop page that has a
+    command list. `name` is the file's name ("Map014.json"); `value` is its parsed JSON."""
+    out = [HEADER, f"file {_json(name)}"]
+    lists = [cl for cl in walk_files({name: value}).lists if cl.kind == COMMANDS]
+    if name == "CommonEvents.json":
+        _common_events(value, lists, out)
+    elif name == "Troops.json":
+        _grouped(value, lists, out, "troop", pages_at=1, depth=0)
+    else:
+        _grouped(value, lists, out, "event", pages_at=("events",), depth=0)
+    out.append("end file")
+    return "\n".join(out) + "\n"
+
+
+def _common_events(value, lists, out: list) -> None:
+    for cl in lists:
+        index = cl.path[0]
+        event = value[index]
+        out.append(f"common event {_id(event, index)} {_json(_name(event))}")
+        out.extend(_list_lines(value, cl, 1))
+        out.append("end common event")
+
+
+def _grouped(value, lists, out: list, word: str, pages_at, depth: int) -> None:
+    """Events of a map (path: events, i, pages, j, list) or troops (path: i, pages, j, list)."""
+    current = None
+    for cl in lists:
+        path = cl.path
+        offset = 1 if word == "event" else 0
+        index, page = path[offset], path[offset + 2]
+        owner = value["events"][index] if word == "event" else value[index]
+        if current != index:
+            if current is not None:
+                out.append(f"end {word}")
+            out.append(f"{word} {_id(owner, index)} {_json(_name(owner))}")
+            current = index
+        out.append(f"{INDENT}page {page + 1}")
+        out.extend(_list_lines(value, cl, 2))
+        out.append(f"{INDENT}end page")
+    if current is not None:
+        out.append(f"end {word}")
+
+
+def _list_lines(value, cl, depth: int) -> list:
+    """The lines of the list at `cl.path`. The walker skips entries that are not commands (and says so);
+    printing only what it kept would lose them, so a list with a skipped entry is a `raw list` of the
+    file's own entries."""
+    original = value
+    for step in cl.path:
+        original = original[step]
+    if isinstance(original, list) and len(original) == len(cl.records):
+        return print_commands(blocks.lift(cl.records), depth)
+    return _raw_list(original, depth)
+
+
+def _id(owner, index: int) -> int:
+    ident = owner.get("id") if isinstance(owner, dict) else None
+    return ident if type(ident) is int else index
+
+
+def _name(owner) -> str:
+    name = owner.get("name") if isinstance(owner, dict) else None
+    return name if isinstance(name, str) else ""
+
+
+# --------------------------------------------------------------------------------------------
+# One command list
+# --------------------------------------------------------------------------------------------
+
+def print_commands(lifted: blocks.Lifted, depth: int = 0) -> list:
+    """The lines of one command list, indented `depth` levels. A list that was kept raw, or that holds
+    something the lines cannot say exactly, is a `raw list`."""
+    records = blocks.lower(lifted)
+    if lifted.raw or not _exact(lifted.nodes, 0):
+        return _raw_list(records, depth)
+    out: list = []
+    _nodes(lifted.nodes, depth, out)
+    return out
+
+
+def _exact(nodes: Iterable, depth: int) -> bool:
+    """Can every node be written on lines and read back to the very same records? A raw node must sit where
+    the structure puts it and have the standard key order; the rest of the tree is exact by construction."""
+    for node in nodes:
+        if node.parameters is None:                         # no "parameters" key: `null` would say another thing
+            return False
+        if isinstance(node, blocks.Raw):
+            if node.indent != depth or not _standard_keys(node.source):
+                return False
+        elif isinstance(node, blocks.Command):
+            if any(params is None for params in node.continuation):
+                return False
+        else:
+            if node.end is None or any(s.parameters is None for s in node.sections):
+                return False
+            if not _exact(node.head, depth + 1) or not all(_exact(s.body, depth + 1) for s in node.sections):
+                return False
+    return True
+
+
+def _standard_keys(source) -> bool:
+    return source is None or list(source)[:3] == ["code", "indent", "parameters"]
+
+
+def _raw_list(records: list, depth: int) -> list:
+    pad = INDENT * depth
+    out = [f"{pad}raw list"]
+    for record in records:
+        out.append(f"{pad}{INDENT}{_record_line(record)}")
+    out.append(f"{pad}end raw list")
+    return out
+
+
+def _record_line(record: dict) -> str:
+    """`CODE INDENT PARAMS @{extras}` when the record has the standard keys in the standard order, the whole
+    record as one JSON object otherwise (another key order, a missing key): exact either way."""
+    if not isinstance(record, dict):                        # an entry the walker would have skipped
+        return _json(record, compact=True)
+    keys = list(record)
+    if (keys[:3] == ["code", "indent", "parameters"] and type(record["code"]) is int
+            and type(record["indent"]) is int):
+        return f"{record['code']} {record['indent']} {_json(record['parameters'])}" + _extras(
+            [(k, record[k]) for k in keys[3:]])
+    return _json(record, compact=True)
+
+
+def _nodes(nodes: Iterable, depth: int, out: list) -> None:
+    pad = INDENT * depth
+    for node in nodes:
+        if isinstance(node, blocks.Raw):
+            out.append(pad + _raw(node.code, node.parameters, _source_extras(node.source)))
+        elif isinstance(node, blocks.Command):
+            out.append(pad + _raw(node.code, node.parameters, node.extra))
+            for params in node.continuation:
+                out.append(pad + INDENT + _continuation(node.code, params))
+        else:
+            _block(node, depth, out)
+
+
+def _block(node: blocks.Block, depth: int, out: list) -> None:
+    pad = INDENT * depth
+    rule = table.block_rule(node.code, node.parameters)
+    out.append(pad + _raw(node.code, node.parameters, node.extra))
+    if rule.head_body:
+        _nodes(node.head, depth + 1, out)
+    choices = node.parameters[0] if node.code == 102 else ()
+    answer = 0
+    for section in node.sections:
+        word = None
+        if section.code == 402:                             # "When [choice]": [index, the choice's text]
+            p = section.parameters
+            if (isinstance(p, list) and len(p) == 2 and type(p[0]) is int and p[0] == answer
+                    and answer < len(choices) and same_json(p[1], choices[answer])):
+                word = f"when {answer}"
+            answer += 1
+        elif section.parameters == []:
+            word = _SECTION_WORDS.get(section.code)
+        if word is not None:
+            out.append(pad + word + _extras(section.extra))
+        else:
+            out.append(pad + _raw(section.code, section.parameters, section.extra))
+        _nodes(section.body, depth + 1, out)
+    closer = _CLOSER_WORDS[rule.closer]
+    out.append(pad + (closer if node.end == [] else _raw(rule.closer, node.end, ())))
+
+
+def _continuation(head_code: int, params) -> str:
+    code = table.CONTINUATIONS[head_code]
+    if code in _TEXT_CONTINUATIONS and _is_text_line(params):
+        return f"|{params[0]}|"
+    return _raw(code, params, ())
+
+
+def _is_text_line(params) -> bool:
+    """One string with nothing in it that a line cannot hold: no line break (of any kind) and no other control
+    character. It may hold pipes, spaces at both ends, backslashes and words that look like commands."""
+    if not (isinstance(params, list) and len(params) == 1 and type(params[0]) is str):
+        return False
+    return not any(unicodedata.category(ch) in ("Cc", "Zl", "Zp", "Cs") for ch in params[0])
+
+
+# --------------------------------------------------------------------------------------------
+# Small pieces
+# --------------------------------------------------------------------------------------------
+
+def _raw(code: int, params, extra) -> str:
+    return f"raw {code} {_json(params)}" + _extras(extra)
+
+
+def _extras(extra) -> str:
+    """` @{...}`: the keys beyond code, indent and parameters, in the order the file had them."""
+    return f" @{_json(dict(extra), compact=True)}" if extra else ""
+
+
+def _source_extras(source) -> tuple:
+    if source is None:
+        return ()
+    return tuple((k, v) for k, v in source.items() if k not in ("code", "indent", "parameters"))
+
+
+def _json(value, compact: bool = False) -> str:
+    """JSON for one value: accents as they are, never a raw line break (U+2028, U+2029 and U+0085 are
+    escaped), and escaped as `\\uXXXX` wherever UTF-8 could not hold the character (a lone surrogate)."""
+    kwargs = {"separators": (",", ":")} if compact else {"separators": (", ", ": ")}
+    text = json.dumps(value, ensure_ascii=False, allow_nan=False, **kwargs)
+    if _LONE_SURROGATE.search(text):
+        text = json.dumps(value, ensure_ascii=True, allow_nan=False, **kwargs)
+    return text.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029").replace("\u0085", "\\u0085")

@@ -318,3 +318,16 @@ Taken from the data and the rules, not asked:
 
 Not decided here (left to the printer pull requests, family by family): the words for the condition kinds other than switch, variable and script; the names of Game Data types; the other families after Common Event and Script.
 
+## 2026-12-02: phase 4, the first printer (raw only)
+
+What: `printer.py` prints a file as the text of the syntax page, with every command as a `raw` line, the block words, `|text|` lines and `raw list`. Golden files for the corpus; a throwaway reader in the tests (`tests/mini_reader.py`) rebuilds the records from the text and the tests prove they equal the file's.
+
+Decided while building it:
+* *A form is used only if the text says exactly what the records say.* `when N` only when the section's parameters are `[N, choices[N]]` in order; a section or closer with parameters, an absent `parameters` key, a stored indent that is not where the structure puts it, or a record with other keys than `code, indent, parameters` make the line or the whole list `raw`.
+* *Records with non-standard keys in a `raw list` are one JSON object per line,* so nothing is reordered or invented (the syntax page says so).
+* *Unsayable text is a `raw` line.* Line breaks, control characters, U+2028, U+2029, U+0085 and lone surrogates never go inside `|...|`; in JSON they are escapes.
+* *A raw answer line still counts as an answer,* so a later `when 1` means the second one. The parser must do the same (found by a test of the throwaway reader).
+
+Checked locally on real games (not committed): game 1 (501 lists) and game 2 (24,500 lists) print and read back exactly. The corpus does so in the tests.
+
+Left for the next pull requests: the friendly families, one at a time; the `print` command; the parser (the throwaway reader is deleted when its R3 replaces it).
