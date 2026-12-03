@@ -2,7 +2,7 @@
 file "Map001.json"
 event 1 "EV001"
   page 1
-    raw 101 ["", 0, 0, 2, "Narrator"]
+    show text face="" index=0 background=window position=bottom speaker="Narrator"
       |Hello, traveller.|
       |The road is long.|
     raw 108 ["a note"]
@@ -29,15 +29,15 @@ event 1 "EV001"
         end if
       end loop
     end if
-    raw 102 [["one", "two", "three"], -2, 0, 2, 0]
+    show choices ["one", "two", "three"] cancel=branch default=0 position=right background=window
     when 0
-      raw 101 ["", 0, 0, 2, "Narrator"]
+      show text face="" index=0 background=window position=bottom speaker="Narrator"
         |You chose one.|
     when 1
     when 2
     when cancel
     end choices
-    raw 102 [["yes", "no"], 1, 0, 2, 0]
+    show choices ["yes", "no"] cancel=1 default=0 position=right background=window
     when 0
     when 1
     end choices
@@ -67,7 +67,7 @@ event 2 "EV002"
       set switch 1 = ON
     else @{"collapsed":true}
     end if
-    raw 102 [["a", "b"], -1, 0, 2, 0] @{"collapsed":true}
+    show choices ["a", "b"] cancel=disallow default=0 position=right background=window @{"collapsed":true}
     when 0 @{"collapsed":true}
     when 1
     end choices

@@ -178,7 +178,7 @@ def _nodes(nodes: Iterable, depth: int, out: list) -> None:
         if isinstance(node, blocks.Raw):
             out.append(pad + _raw(node.code, node.parameters, _source_extras(node.source)))
         elif isinstance(node, blocks.Command):
-            friendly = None if node.continuation else forms.say(node.code, node.parameters)
+            friendly = forms.say(node.code, node.parameters)
             out.append(pad + (friendly + _extras(node.extra) if friendly else
                               _raw(node.code, node.parameters, node.extra)))
             for params in node.continuation:

@@ -359,3 +359,15 @@ Decided while building it:
 * *The same rule as before:* a line is used only if `unsay` reads it back to the same parameters; unknown comparisons, negative IDs and non-whole numbers stay `raw`.
 
 Checked locally on real games (not committed): game 1 prints 90 of 93 branches with words, game 2 49,661 of 52,085 (the rest are the other condition kinds); every list reads back exactly.
+
+## 2026-12-03: Show Text and Show Choices
+
+What: `forms.py` gets the opener lines of Show Text (101) and Show Choices (102), with the editor's words for position and background. Text lines and answers were already the printer's. A friendly opener may now have continuation lines (Show Text has its text lines).
+
+Decided while building it:
+* *A number without a word is written as the number* (`position=9`, `cancel=-3`, `default=-1`), as the syntax page promised, so plugin-made values still read back exactly.
+* *`cancel=N`* is the choice that Cancel picks (0 and up); `branch` and `disallow` are the two special values (-2 and -1).
+* *Names and faces are JSON strings* (`face="Actor1"`), so any character in them stays on one line; the reader of a line takes a string with a JSON decoder, so a name containing ` @{` is not mistaken for extras.
+* *The older Show Text without a speaker stays `raw`* (four parameters), with its text lines.
+
+Checked locally on real games (not committed): every Show Text and Show Choices of both games prints with words (game 1: 115 + 1, game 2: 73,536 + 6,709); every list reads back exactly.

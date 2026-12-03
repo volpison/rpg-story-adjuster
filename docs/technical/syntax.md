@@ -126,6 +126,8 @@ show choices ["A", "B"] cancel=branch default=0 position=right background=window
 end choices
 ```
 
+The words are the editor's: `cancel=disallow`, `cancel=branch` or the number of the choice that Cancel picks; `default=N` (`-1` for none); `position=left|middle|right`; `background=window|dim|transparent`. A Show Text line is `show text face="" index=0 background=window|dim|transparent position=top|middle|bottom speaker="..."`. A value outside the engine's list is written as its number. The older MV Show Text without a speaker is `raw` (its text lines still print as `|text|`).
+
 `when N` is printed only if the file's name for that answer equals the choice text; otherwise the command is `raw`. `when cancel` exists only with `cancel=branch`.
 
 **Battle Processing** (the branches exist only with escape or lose set)
