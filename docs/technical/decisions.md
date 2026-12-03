@@ -337,3 +337,15 @@ Left for the next pull requests: the friendly families, one at a time; the `prin
 What: the optional "update labels in `System.json`" item moved from the Phase 2 checklist to the ideas for later, so Phase 2 reads as complete. No code changes.
 
 Why: the author judged it not important. A reassign moves the numbers in the event lists; the names the editor shows for the new numbers are the author's to rename, and a tool that renames them would write to a file `apply` otherwise never touches.
+
+## 2026-12-03: the first friendly family, Control Switches and Variables
+
+What: `forms.py` holds the words for single commands in both directions (`say`, `unsay`); the printer uses `say` and falls back to `raw`. Control Switches (121) and Control Variables (122) are the first family.
+
+Decided while building it:
+* *One table for both directions, and `say` proves itself.* A line is returned only if `unsay` reads it back to the same parameters (`same_json`: values and JSON types). The phase 5 parser will use `unsay`, so a word cannot be printed that the parser does not read. Left out: a printer with its own rules and a parser with another set, checked against each other only in tests.
+* *Extras are read from the end of the command.* `unsay` returns what follows the command; a script operand is read with a JSON decoder, so a script containing ` @{` cannot be taken for extras. (The throwaway reader's first rule, splitting at the first ` @`, would have been wrong.)
+* *The shapes that print friendly are the ones the table knows:* a range with start <= end, IDs >= 0, six operators, operand types 0 to 4 with their parameter counts, whole numbers only. Everything else stays `raw`.
+* *Game Data keeps numbers* (`type=7 param1=2 param2=0`) until the types get words.
+
+Checked locally on real games (not committed): all 86 of game 1's and 68,171 of game 2's Control Switches/Variables commands print in the friendly form; none stayed raw; print then read back gives the same records for every list.

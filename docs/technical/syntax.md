@@ -84,6 +84,8 @@ set variable 9 = script "$gameParty.gold()"
 
 A range is `A..B`. The operators are `=`, `+=`, `-=`, `*=`, `/=`, `%=`. Game Data prints its three numbers by name until the printer gives the types words.
 
+A line is printed this way only if it reads back to exactly the same parameters (whole numbers, not `1.0` or `true`); otherwise the command is `raw`. That covers a range whose end is below its start, a negative ID, an operator or operand type outside the table, a constant that is not a whole number, and a script that is not a string. A `script` operand is a JSON string, so quotes, backslashes and the text ` @{` inside it cannot be mistaken for the extra keys, which are read from the end of the command, not by searching the line.
+
 **Conditional Branch, Loop, Break, Label, Jump, Common Event, Wait**
 
 ```

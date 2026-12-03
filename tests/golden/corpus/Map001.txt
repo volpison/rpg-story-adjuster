@@ -18,9 +18,9 @@ event 1 "EV001"
     raw 105 [2, false]
       |scrolling line|
     raw 111 [0, 1, 0]
-      raw 121 [1, 1, 0]
+      set switch 1 = ON
     else
-      raw 122 [1, 1, 0, 0, 5]
+      set variable 1 = 5
     end if
     raw 111 [1, 1, 0, 1, 0]
       raw 112 []
@@ -64,7 +64,7 @@ end event
 event 2 "EV002"
   page 1
     raw 111 [0, 5, 0] @{"collapsed":true}
-      raw 121 [1, 1, 0]
+      set switch 1 = ON
     else @{"collapsed":true}
     end if
     raw 102 [["a", "b"], -1, 0, 2, 0] @{"collapsed":true}
@@ -73,7 +73,7 @@ event 2 "EV002"
     end choices
     raw 112 [] @{"collapsed":true}
     end loop
-    raw 121 [2, 2, 0] @{"note":"kept"}
+    set switch 2 = ON @{"note":"kept"}
   end page
 end event
 event 3 "EV003"
