@@ -20,6 +20,24 @@ python -m rpg_story_adjuster print "C:\Games\MyProject" --out "C:\Games\MyProjec
 
 This writes one `.rpgsa` file for each data file (`Map014.rpgsa`, `CommonEvents.rpgsa`, ...). Open them with any text editor. Choose a folder **outside the project's `data` folder**; the tool refuses to write there. Printing again overwrites the `.rpgsa` files it wrote before and leaves any other file in that folder alone. A big project prints in about fifteen seconds. When it is done the tool says how many files it wrote and confirms that the project was not changed.
 
+## Check the text after you edited it
+
+You can edit the `.rpgsa` files in any text editor. Before the tool can ever use them, they have to be read back without a doubt, and this command tells you whether they can:
+
+```
+python -m rpg_story_adjuster check-text FOLDER_OR_FILE
+```
+
+Give it the folder you wrote with `print --out`, or one file. It needs no project and changes nothing. For every file it says `fine`, or where the first mistake is, in a form many editors and terminals can jump to:
+
+```
+Map014.rpgsa:21:7: this line is not a command the tool knows. Check the spelling ...
+```
+
+That is file, line, column, and what to do. Fix it and run the command again. The tool stops at the first mistake of each file, so a file with several needs several rounds. A text is accepted only if it is written the way the tool writes it (the [syntax page](../technical/syntax.md) lists the few freedoms: blank lines, `#` notes, any indentation). Save the files as **UTF-8 without BOM** (Notepad's "Save As" has the choice).
+
+This command only checks that the text can be read. It does **not** put your edits into the game yet.
+
 ## How to read it
 
 ```
@@ -54,6 +72,6 @@ end event
 
 ## What it does not do (yet)
 
-* It does not read the text back into your project. That comes later and will go through the same safe steps as the other changes: a plan, a backup and a check.
+* It does not put your edited text into your project (`check-text` only checks that it can be read). That comes later and will go through the same safe steps as the other changes: a plan, a backup and a check.
 * Event page conditions (the switch that makes a page run) are not in the text yet.
 * Names from your Database (switches, variables, items, actors) are not shown yet.

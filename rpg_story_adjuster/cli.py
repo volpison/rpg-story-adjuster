@@ -1,4 +1,4 @@
-"""The command line. Thin: reads arguments, calls the library, prints. `scan`, `plan`, `check` and `print` change nothing in the project;
+"""The command line. Thin: reads arguments, calls the library, prints. `scan`, `plan`, `check`, `print` and `check-text` change nothing in the project;
 `apply` and `undo` are the only commands that write, and they do it through `apply.py`."""
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from pathlib import Path
 from rpg_story_adjuster import __version__
 from rpg_story_adjuster.apply import ApplyError, apply_plan, undo_operation
 from rpg_story_adjuster.check import GATES, check_project
+from rpg_story_adjuster.checktext import TextCheckError, check_text
 from rpg_story_adjuster.plan import make_plan
 from rpg_story_adjuster.printout import print_one, print_project
 from rpg_story_adjuster.project import ProjectError, read_snapshot, walk_project
@@ -62,6 +63,9 @@ def build_parser() -> argparse.ArgumentParser:
     print_parser.add_argument("--page", type=int, metavar="N", help="only this page (counted from 1) of --event")
     print_parser.add_argument("--out", metavar="FOLDER", help="write one .rpgsa file per data file into this folder "
                               "(it must be outside the game's data folder); needed for a whole project")
+    text_parser = sub.add_parser("check-text", help="check that edited .rpgsa text files can be read back, and say "
+                                 "where the first mistake of each is (read-only, needs no project)")
+    text_parser.add_argument("path", nargs="+", help="a .rpgsa file, or a folder with .rpgsa files in it")
     undo_parser = sub.add_parser("undo", help="put back the files of the last apply, from its backup")
     undo_parser.add_argument("project", help="the project folder (or its data folder)")
     undo_parser.add_argument("--operation", metavar="ID", help="undo this operation instead of the latest one")
@@ -106,6 +110,8 @@ def main(argv: list | None = None) -> int:
         return _check(args)
     if args.command == "print":
         return _print(args)
+    if args.command == "check-text":
+        return _check_text(args)
     kind, number = (SWITCH, args.switch) if args.switch is not None else (VARIABLE, args.variable)
     if number < 1:
         print("A switch or variable number starts at 1.", file=sys.stderr)
@@ -172,6 +178,26 @@ def _print(args) -> int:
     if len(report.problems) > 10:
         print(f"  ... and {len(report.problems) - 10} more problems")
     return 1 if report.problems else 0
+
+
+def _check_text(args) -> int:
+    try:
+        report = check_text(args.path)
+    except TextCheckError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    for result in report.results:
+        if result.error:
+            print(result.error)
+        else:
+            print(f"{result.path}: fine ({result.lists} command lists, {result.commands} commands)")
+    bad = len(report.refused)
+    if bad:
+        print(f"{bad} of {len(report.results)} files cannot be read back yet. Each is reported at its first mistake: "
+              "fix it and run the command again. Nothing was changed.")
+        return 1
+    print(f"All {len(report.results)} files can be read back. Nothing was changed.")
+    return 0
 
 
 def _check(args) -> int:
