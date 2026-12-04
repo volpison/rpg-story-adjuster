@@ -183,6 +183,12 @@ class _ListReader:
             self.emit(0, [])
             frame.body_open = False
 
+    def need_body(self, ln: _Line) -> None:
+        """A command goes into a body: not between a `show choices` or `battle` line and its first part."""
+        if self.stack and not self.stack[-1].body_open:
+            self.fail(ln, "a command cannot stand here: it belongs inside one of the parts of the block above "
+                      "(`when N`, `when cancel`, `if win` ...). Write that part first")
+
     def fail(self, ln: _Line, message: str, at: int = 0):
         raise ParseError(message, ln.no, ln.col + at)
 
@@ -239,6 +245,7 @@ class _ListReader:
 
     # ---- movement routes and shops ------------------------------------------------------------------
     def begin_sub(self, kind: str, ln: _Line, head, end: str, rest_at: int) -> None:
+        self.need_body(ln)
         if head is None:
             self.fail(ln, f"this is not a {kind} heading. Write it as `print` does: "
                       + ("`set movement route character=-1 repeat=false skippable=false wait=true`"
@@ -293,6 +300,7 @@ class _ListReader:
 
     # ---- text lines ---------------------------------------------------------------------------------
     def text_head(self, ln: _Line, code: int, rest: str) -> None:
+        self.need_body(ln)
         extras = _extras(ln, len(ln.text) - len(rest))
         self.emit(code, [None], extras)
         self.head_index = len(self.out) - 1
@@ -319,7 +327,7 @@ class _ListReader:
 
     # ---- raw lines ------------------------------------------------------------------------------------
     def raw_line(self, ln: _Line) -> None:
-        m = re.match(r"raw ([1-9][0-9]*) ", ln.text)
+        m = re.match(r"raw (-?[1-9][0-9]*) ", ln.text)
         if not m:
             self.fail(ln, "after `raw` comes the command's number, then its parameters as JSON "
                       "(`raw 9001 [1, \"x\"]`)", 4)
@@ -360,6 +368,7 @@ class _ListReader:
         self.command(ln, code, params, extras)
 
     def command(self, ln: _Line, code: int, params, extras, unknown: bool = False) -> None:
+        self.need_body(ln)
         self.emit(code, params, extras)
         self.cont = code if code in table.CONTINUATIONS else None
         rule = None if unknown else table.block_rule(code, params)
@@ -506,7 +515,7 @@ def parse_text(text: str) -> ParsedFile:
         raise ParseError("write the file's name as a JSON string: `file \"Map014.json\"`", ln.no, ln.col + 5)
     owner = "common event" if name == "CommonEvents.json" else "troop" if name == "Troops.json" else "event"
     parsed: list = []
-    seen: set = set()
+    owners: set = set()
     while True:
         ln = take()
         if ln.text == "end file":
@@ -515,10 +524,14 @@ def parse_text(text: str) -> ParsedFile:
         if found is None:
             raise ParseError(f"expected `{owner} N \"name\"` or `end file`", ln.no, ln.col)
         owner_id, owner_name = found
+        if (owner, owner_id) in owners:
+            raise ParseError(f"this {owner} appears twice in the text; write each one once, with all its pages",
+                             ln.no, ln.col)
+        owners.add((owner, owner_id))
         if owner == "common event":
             region = _region(lines, pos, "end common event", ln)
             pos += len(region) + 1
-            _add(parsed, seen, owner, owner_id, owner_name, None, ln, region)
+            _add(parsed, owner, owner_id, owner_name, None, ln, region)
             continue
         last, pages = 0, 0
         while True:
@@ -532,7 +545,7 @@ def parse_text(text: str) -> ParsedFile:
             last = int(m.group(1))
             region = _region(lines, pos, "end page", page)
             pos += len(region) + 1
-            _add(parsed, seen, owner, owner_id, owner_name, last, page, region)
+            _add(parsed, owner, owner_id, owner_name, last, page, region)
             pages += 1
         if pages == 0:
             raise ParseError(f"this {owner} has no pages; the text only has events that have a command list",
@@ -551,9 +564,5 @@ def _region(lines: list, pos: int, end: str, opened: _Line) -> list:
     raise ParseError(f"this is never closed; end it with `{end}`", opened.no, opened.col)
 
 
-def _add(parsed: list, seen: set, owner: str, owner_id: int, owner_name: str, page, head: _Line, region: list) -> None:
-    key = (owner, owner_id, page)
-    if key in seen:
-        raise ParseError(f"this {'page' if page else owner} appears twice in the text", head.no, head.col)
-    seen.add(key)
+def _add(parsed: list, owner: str, owner_id: int, owner_name: str, page, head: _Line, region: list) -> None:
     parsed.append(ParsedList(owner, owner_id, owner_name, page, head.no, _ListReader(region).read()))

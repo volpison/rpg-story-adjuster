@@ -489,3 +489,8 @@ Decided while building it:
 Checked locally on real games (not committed): every list of both games reads back exactly (24,500 lists of game 2 in about 27 seconds with the printing, 501 of game 1; 0 differences).
 
 Left out: a lenient mode that guesses (a missing `end if`, a wrong `when` number): it would turn a typo into a different event.
+
+After CodeRabbit's review of the parser pull request (all three findings were valid):
+* *A command cannot come between `show choices` (or `battle`) and its first part.* The records would have had the right shape but the wrong structure. Commands, text heads, routes and shops now need an open body.
+* *An event, troop or common event appears once,* even if its second heading has other pages. The check by page became redundant (page numbers must grow inside one heading) and was removed.
+* *A negative command number is accepted in `raw` lines.* A damaged file can hold one, the walker keeps it as an unknown command, and the printer writes `raw -1 []`; the parser had refused it. Left out: making the printer write such lists as `raw list` (two ways to say the same thing).

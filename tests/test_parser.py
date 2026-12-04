@@ -78,6 +78,12 @@ class RoundTripTests(unittest.TestCase):
             for line in lines:
                 self.assertIn(line.strip(), text)
 
+    def test_an_unknown_command_with_a_negative_code_comes_back(self):
+        records = [{"code": -1, "indent": 0, "parameters": []}, {"code": 0, "indent": 0, "parameters": []}]
+        lines = printer.print_commands(blocks.lift(from_file(*records)), 0)
+        self.assertEqual(lines, ["raw -1 []"])
+        self.assertTrue(same_json(parse_commands(lines), records))
+
     def test_headings_names_and_pages(self):
         data = {"events": [None, {"id": 1, "name": "A \"q\" é", "pages": [{"list": families.commands()[:3] + [
             {"code": 0, "indent": 0, "parameters": []}]}, {"list": [{"code": 0, "indent": 0, "parameters": []}]}]}]}
@@ -150,11 +156,15 @@ class BadInputTests(unittest.TestCase):
         refused(self, HEADER + '\nfile "Map001.json"\nevent 1 "x" y\n', 3, 12, "nothing may follow")
         refused(self, HEADER + '\nfile "Map001.json"\nend file\nevent 1 "x"\n', 4, 1, "after `end file`")
 
-    def test_the_same_event_page_twice(self):
-        one = '  page 1\n  end page\n'
-        text = HEADER + '\nfile "Map001.json"\n' + 'event 1 "a"\n' + one + 'end event\n' + 'event 1 "b"\n' + one + \
-            'end event\nend file\n'
-        refused(self, text, 8, 3, "twice")
+    def test_the_same_event_twice_even_with_other_pages(self):
+        one, two = '  page 1\n  end page\n', '  page 2\n  end page\n'
+        head = HEADER + '\nfile "Map001.json"\n'
+        refused(self, head + 'event 1 "a"\n' + one + 'end event\nevent 1 "b"\n' + one + 'end event\nend file\n', 7, 1, "twice")
+        refused(self, head + 'event 1 "a"\n' + one + 'end event\nevent 1 "b"\n' + two + 'end event\nend file\n', 7, 1, "twice")
+        refused(self, HEADER + '\nfile "Troops.json"\ntroop 1 "a"\n' + one + 'end troop\ntroop 1 "a"\n' + two
+                + 'end troop\nend file\n', 7, 1, "twice")
+        refused(self, HEADER + '\nfile "CommonEvents.json"\ncommon event 1 "a"\nend common event\n'
+                'common event 1 "a"\nend common event\nend file\n', 5, 1, "twice")
 
     def test_a_common_event_has_no_pages(self):
         text = HEADER + '\nfile "CommonEvents.json"\ncommon event 3 "Heal"\n  wait 1\nend common event\nend file\n'
@@ -219,6 +229,20 @@ class BadInputTests(unittest.TestCase):
         refused(self, page("if switch 1 is ON", "end loop"), 6, 5, "not open here")
         refused(self, page("if switch 1 is ON", "if win", "end if"), 6, 5, "does not belong")
         refused(self, page("loop", "else", "end loop"), 6, 5, "does not belong")
+
+    def test_a_command_cannot_come_before_the_first_part_of_a_block(self):
+        head = 'show choices ["A"] cancel=disallow default=0 position=right background=window'
+        for line in ("wait 1", "comment", "script", "raw 9001 []", "set movement route character=-1 repeat=false "
+                     "skippable=false wait=true", "shop purchase_only=false", "if switch 1 is ON"):
+            refused(self, page(head, line, "when 0", "end choices"), 6, 5, "cannot stand here")
+        battle = "battle troop=1 can_escape=true can_lose=false"
+        refused(self, page(battle, "wait 1", "if win", "if escape", "end battle"), 6, 5, "cannot stand here")
+        refused(self, page(head, "when 0", "end choices", "end choices"), 8, 5, "not open here")
+        self.assertTrue(the_records(page(head, "when 0", "wait 1", "end choices")))
+
+    def test_a_negative_command_number_is_a_raw_line(self):
+        self.assertEqual(the_records(page("raw -1 []"))[0], {"code": -1, "indent": 0, "parameters": []})
+        refused(self, page("raw -0 []"), 5, 9, "after `raw`")
 
     def test_choices(self):
         head = 'show choices ["A", "B"] cancel=disallow default=0 position=right background=window'
