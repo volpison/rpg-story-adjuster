@@ -160,8 +160,8 @@ class TextLineTests(unittest.TestCase):
                 self.assertTrue(same_json(read_commands(out), records))
 
     def test_other_continuation_lines_are_raw_lines(self):
-        records = [cmd(302, 0, [0, 1, 0, 0, False]), cmd(605, 0, [0, 2, 0, 0]), END]
-        self.assertEqual(lines_of(*records), ["raw 302 [0, 1, 0, 0, false]", "  raw 605 [0, 2, 0, 0]"])
+        records = [cmd(302, 0, [0, 1, 0, 5, False]), cmd(605, 0, [0, 2, 0, 0]), END]      # a standard price that is not 0
+        self.assertEqual(lines_of(*records), ["raw 302 [0, 1, 0, 5, false]", "  raw 605 [0, 2, 0, 0]"])
 
 
 class BlockWordTests(unittest.TestCase):

@@ -144,7 +144,7 @@ def _print(args) -> int:
     if args.page is not None and args.event is None:
         print("--page needs --event: say which event the page belongs to.", file=sys.stderr)
         return 2
-    if args.out and (args.event is not None or args.page is not None):
+    if args.out is not None and (args.event is not None or args.page is not None):
         print("A single event or page is for reading on the console, so it cannot be combined with --out "
               "(a file of text must hold the whole data file).", file=sys.stderr)
         return 2
@@ -154,8 +154,11 @@ def _print(args) -> int:
                 print("Printing a whole project needs a folder to put the files in: add --out FOLDER "
                       "(outside the game's data folder), or choose one file with --file.", file=sys.stderr)
                 return 2
-            sys.stdout.write(print_one(Path(args.project), args.file, args.event, args.page))
-            return 0
+            text, problems = print_one(Path(args.project), args.file, args.event, args.page)
+            sys.stdout.write(text)
+            for problem in problems[:10]:
+                print(f"Problem: {problem}", file=sys.stderr)
+            return 1 if problems else 0
         report = print_project(Path(args.project), Path(args.out), args.file)
     except ProjectError as e:
         print(str(e), file=sys.stderr)

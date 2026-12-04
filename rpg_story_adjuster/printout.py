@@ -5,11 +5,13 @@ The text itself is `printer.py`; this module chooses the files, checks the targe
 from __future__ import annotations
 
 import os
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from rpg_story_adjuster.printer import print_file
 from rpg_story_adjuster.project import ProjectError, data_folder, load_files
+from rpg_story_adjuster.walker import walk_files
 
 EXTENSION = ".rpgsa"
 
@@ -28,8 +30,9 @@ def text_name(name: str) -> str:
     return (name[:-5] if name.lower().endswith(".json") else name) + EXTENSION
 
 
-def print_one(project: Path, name: str, event: int | None = None, page: int | None = None) -> str:
-    """The text of one data file (or of one event or page of it) of the project, for reading."""
+def print_one(project: Path, name: str, event: int | None = None, page: int | None = None) -> tuple:
+    """`(text, problems)`: the text of one data file (or of one event or page of it) of the project, for
+    reading, and the sentences about what could not be printed (a page whose list is not a list)."""
     files, problems = load_files(data_folder(Path(project)))
     if name not in files:
         problem = next((p for p in problems if p.file == name), None)
@@ -42,7 +45,7 @@ def print_one(project: Path, name: str, event: int | None = None, page: int | No
         wanted = f"event {event}" if event is not None else "any event"
         raise ProjectError(f"{name} has no {wanted}" + (f", page {page}" if page is not None else "")
                            + " with commands.")
-    return text
+    return text, [f"{p}." for p in walk_files({name: files[name]}).problems]
 
 
 def print_project(project: Path, out: Path, only: str | None = None) -> PrintReport:
@@ -51,6 +54,7 @@ def print_project(project: Path, out: Path, only: str | None = None) -> PrintRep
     out = _checked_folder(Path(out), folder)
     files, problems = load_files(folder)
     report = PrintReport(problems=[f"{p.file} {p.message}." for p in problems if only in (None, p.file)])
+    report.problems += [f"{p}." for p in walk_files({n: v for n, v in files.items() if only in (None, n)}).problems]
     if only is not None and only not in files:
         raise ProjectError(report.problems[0] if report.problems else
                            f"{only} is not one of this project's event files. Files with events here: "
@@ -66,7 +70,7 @@ def print_project(project: Path, out: Path, only: str | None = None) -> PrintRep
         if text.count("\n") <= 3:                           # a file with no command list (Enemies.json, say)
             continue
         try:
-            (out / text_name(name)).write_bytes(text.encode("utf-8"))
+            _write(out / text_name(name), text.encode("utf-8"))
         except OSError as e:
             report.problems.append(f"{text_name(name)} could not be written ({e.strerror or e}).")
             continue
@@ -81,9 +85,26 @@ def print_project(project: Path, out: Path, only: str | None = None) -> PrintRep
     return report
 
 
+def _write(path: Path, data: bytes) -> None:
+    """Write `data` as the file `path` without ever following what is already there: a new file next to it
+    replaces the name (a link, or a file that something else is linked to, is replaced and left as it was)."""
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        with open(temporary, "xb") as handle:               # "x": never opens what already exists, nor a link
+            handle.write(data)
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise
+
+
 def _checked_folder(out: Path, data: Path) -> Path:
-    """The folder to write into, or a ProjectError: it must not be a file nor inside the game's data folder."""
-    target, source = Path(os.path.abspath(out)), Path(os.path.abspath(data))
+    """The folder to write into, or a ProjectError: it must not be a file nor inside the game's data folder
+    (compared after resolving links, so a link to the data folder does not get through)."""
+    target, source = Path(os.path.realpath(out)), Path(os.path.realpath(data))
     if target.exists() and not target.is_dir():
         raise ProjectError(f"{out} is a file, not a folder. Choose a folder for the text files.")
     same = os.path.normcase(str(target)) == os.path.normcase(str(source))

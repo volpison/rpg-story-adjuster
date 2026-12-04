@@ -455,3 +455,13 @@ Decided while building it:
 * *`tests/golden/families.rpgsa`:* one list with every kind of command, built from the tests' own tables, so the golden test of the printer covers every family and the file doubles as a sample for editor support.
 
 Checked locally on real games (not committed): all 313 files of game 2 (875,570 lines) print in about 14 seconds; only 1,491 commands (shops, the 218 unusual route commands and a few more) are `raw`.
+
+## 2026-12-04: shops, and four hardening changes to `print` after review
+
+Shops: Shop Processing (302) and its item lines (605) are one block, `shop purchase_only=... item N ... end shop`, built like the movement routes: the editor keeps the first good in the command and the others as 605 lines, so the text lists all of them and the parser rebuilds the lines. Goods are `item|weapon|armor ID` with the standard price, or `price=N`. In the real games every 605 line has the shape the rebuild gives back; anything else stays `raw`. The author's own files showed 302/605 as the commands still raw.
+
+`print`, after CodeRabbit's review of the pull request:
+* *Files are never written through a link.* Each text file is written to a new file next to its destination and renamed over the name, so a link (or a hard link to a data file) at that name is replaced, not followed. Left out: refusing links (a link that points at a data file would then block printing instead of being harmless).
+* *The target folder is compared after resolving links,* so a link to the data folder is refused like the folder itself.
+* *Walk problems reach the user.* A page whose `list` is not a list is reported as a problem (exit code 1), for the folder and for one file on the console, instead of being left out silently.
+* *`--out ""` counts as `--out`* when checking the options that cannot be combined.

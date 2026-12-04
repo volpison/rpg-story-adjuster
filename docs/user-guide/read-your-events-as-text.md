@@ -48,7 +48,7 @@ end event
 * **Blocks** open with their first line and close with an `end` line: `if ... else ... end if`, `loop ... end loop`, `show choices ... when 0 ... when 1 ... end choices`, a battle's `if win ... end battle`. The indentation only helps your eyes.
 * **Messages** are between bars: `|Welcome, traveller. Rest here?|`. The text is exactly what the game shows, including its codes such as `\C[2]`. A space at the end of a line is kept, and the bars make it visible.
 * **Numbers stay numbers.** A switch is `switch 12`, not its name; names live in the editor's Database and are not in the text yet.
-* **Movement routes** are one block: `set movement route character=-1 ... end route`, with a line for every step.
+* **Movement routes** are one block: `set movement route character=-1 ... end route`, with a line for every step. A **shop** is one block too: `shop purchase_only=false`, a line for each good, `end shop`.
 * **`raw` lines** are commands the tool does not have words for yet. They are exact (the command's number and its settings), only not readable: `raw 9001 [1, "unknown"]`. The tool tells you how many it wrote. Commands from plugins that the tool does not know are written this way.
 * **`@{...}` at the end of a line** is something an editor plugin added to that command (for example `"collapsed": true` for a folded block). It is kept so that nothing is lost.
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from rpg_story_adjuster import forms, routes
+from rpg_story_adjuster import forms, routes, shops
 from rpg_story_adjuster.commands import table
 
 _DECODER = json.JSONDecoder()
@@ -61,7 +61,25 @@ def read_commands(lines: list) -> list:
         record(code, params)
 
     route = None                                        # a movement route being read: [head, commands]
+    shop = None                                         # a shop being read: [head, goods]
     for line in lines:
+        if shop is not None:
+            if line.strip() == shops.END:
+                (purchase_only, rest), goods = shop
+                params, conts = shops.build(purchase_only, goods)
+                record(302, params, tuple(json.loads(rest[2:]).items()) if rest else ())
+                for cont in conts:
+                    record(605, cont)
+                shop = None
+            else:
+                shop[1].append(shops.unsay_good(line.strip()))
+                assert shop[1][-1] is not None, line
+            continue
+        if line.strip().startswith(shops.HEAD + " "):
+            head = shops.unsay_head(line.strip())
+            assert head is not None and (head[1] == "" or head[1].startswith(" @{")), line
+            shop = (head, [])
+            continue
         if route is not None:
             if line.strip() == routes.END:
                 head, commands = route

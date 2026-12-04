@@ -62,6 +62,10 @@ def commands() -> list:
             add(405, ["Long ago..."])
         if code == 357:
             add(657, ["Label = Set Choice State"])
+    add(302, [0, 41, 0, 0, False])
+    add(605, [1, 3, 1, 500])
+    add(605, [2, 4, 1, 0])
+    add(302, [0, 7, 1, 40, True])
     add(108, ["A note"])
     add(408, ["and a second line "])
     add(355, ["var x = 1;"])

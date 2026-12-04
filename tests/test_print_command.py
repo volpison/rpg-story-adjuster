@@ -151,6 +151,65 @@ class PrintCommandTests(unittest.TestCase):
         self.assertEqual((code, out), (2, ""))
         self.assertIn("does not look like an RPG Maker MZ project", err)
 
+    def test_an_empty_out_is_still_an_out(self):
+        code, out, err = run("print", str(self.data), "--file", "Map001.json", "--event", "3", "--out", "")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("cannot be combined", err)
+
+    def test_a_page_whose_list_is_not_a_list_is_a_problem_not_silence(self):
+        value = corpus.project_data()["Map001.json"]
+        ev = next(e for e in value["events"] if e)
+        ev["pages"][0]["list"] = "broken"
+        corpus.write_corpus(self.data, {"Map001.json": value})
+        code, out, err = run("print", str(self.data), "--file", "Map001.json")
+        self.assertEqual(code, 1)
+        self.assertIn("Problem: Map001.json", err)
+        code, out, _ = run("print", str(self.data), "--out", str(self.out))
+        self.assertEqual(code, 1)
+        self.assertIn("Problem: Map001.json", out)
+
+    def _link(self, link: Path, target: Path):
+        try:
+            link.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("this system does not allow symbolic links here")
+
+    def test_a_link_in_the_folder_is_replaced_and_what_it_pointed_to_is_not_written(self):
+        self.out.mkdir()
+        self._link(self.out / "Map001.rpgsa", self.data / "Map001.json")
+        code, _, _ = run("print", str(self.data), "--out", str(self.out))
+        self.assertEqual(code, 0)
+        self.assertProjectUnchanged()
+        self.assertFalse((self.out / "Map001.rpgsa").is_symlink())
+        self.assertEqual((self.out / "Map001.rpgsa").read_bytes(), (GOLDEN / "Map001.rpgsa").read_bytes())
+
+    def test_a_hard_link_to_a_data_file_is_not_written_through(self):
+        import os
+        self.out.mkdir()
+        try:
+            os.link(self.data / "Map001.json", self.out / "Map001.rpgsa")
+        except (OSError, NotImplementedError, AttributeError):
+            self.skipTest("this system does not allow hard links here")
+        code, _, _ = run("print", str(self.data), "--out", str(self.out))
+        self.assertEqual(code, 0)
+        self.assertProjectUnchanged()
+        self.assertEqual((self.out / "Map001.rpgsa").read_bytes(), (GOLDEN / "Map001.rpgsa").read_bytes())
+
+    def test_no_temporary_file_is_left_behind(self):
+        run("print", str(self.data), "--out", str(self.out))
+        self.assertEqual([p.name for p in self.out.iterdir() if p.name.endswith(".tmp")], [])
+
+    def test_a_link_to_the_data_folder_is_refused_as_the_folder(self):
+        link = self.root / "alias"
+        self._link(link, self.data)
+        code, out, err = run("print", str(self.data), "--out", str(link))
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("must not be written inside the game's data folder", err)
+        self.assertProjectUnchanged()
+        code, _, err = run("print", str(self.data), "--out", str(link / "deeper"))
+        self.assertEqual(code, 2)
+        self.assertProjectUnchanged()
+
     def test_the_text_name(self):
         self.assertEqual(text_name("Map014.json"), "Map014.rpgsa")
         self.assertEqual(text_name("CommonEvents.JSON"), "CommonEvents.rpgsa")

@@ -195,6 +195,14 @@ event 1 "Every kind of command"
     open save screen
     game over
     return to title
+    shop purchase_only=false
+      item 41
+      weapon 3 price=500
+      armor 4 price=0
+    end shop
+    shop purchase_only=true
+      item 7 price=40
+    end shop
     comment
       |A note|
       |and a second line |

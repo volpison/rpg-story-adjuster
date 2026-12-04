@@ -123,7 +123,7 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 
 - [x] **The syntax, decided in its own pull request** ([the syntax page](docs/technical/syntax.md)) from real lists, under the rules on the pipeline page (dialogue cannot collide with syntax, JSON-quoted strings, one-line `raw`, ASCII keywords in the editor's words, deterministic, versioned header), with a decision-log entry for each choice
 - [x] Printer, first version: every command as a `raw` line, with the block words and `|text|` lines; golden tests for the corpus
-- [x] Printer, the families in order of frequency: every command seen in the three real games has words (switches and variables, branches, text and choices, comments and scripts, loops, labels, common events, waits, sounds, pictures, plugin commands, screen effects, moving the player, changes of state, battles and movement routes). Left as exact `raw` lines until a project needs them: Shop Processing with its item lines, the actor changes (311 to 318) and the rare condition kinds
+- [x] Printer, the families in order of frequency: every command seen in the three real games has words (switches and variables, branches, text and choices, comments and scripts, loops, labels, common events, waits, sounds, pictures, plugin commands, screen effects, moving the player, changes of state, battles, shops and movement routes). Left as exact `raw` lines until a project needs them: the actor changes (311 to 318) and the rare condition kinds
 - [x] `print` on the command line for one event or page, one file or the whole project (to the console or to a folder of `.rpgsa` files); golden tests for the corpus and for every family
 - [ ] The user guide gets its first real page: how to read the text
 
