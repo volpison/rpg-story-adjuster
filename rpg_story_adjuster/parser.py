@@ -29,13 +29,16 @@ import unicodedata
 from dataclasses import dataclass
 
 from . import forms, routes, shops
+from .patch import same_json
 from .commands import table
 from .textformat import FORMAT, HEADER, VERSION
+from .textjson import STRICT
 
 _NUMBER = r"(0|[1-9][0-9]*)"
 _SECTIONS = {"else": 411, "when cancel": 403, "if win": 601, "if escape": 602, "if lose": 603}
 _CLOSERS = {"end if": 412, "end loop": 413, "end choices": 404, "end battle": 604}
 _CLOSER_WORDS = {code: word for word, code in _CLOSERS.items()}
+_SECTION_BY_CODE = {code: word for word, code in _SECTIONS.items()}
 _TEXT_HEADS = frozenset({101, 105, 108, 355, 357})          # heads whose continuation lines can be `|text|`
 _STRUCTURE = frozenset({402, 403, 404, 411, 412, 413, 601, 602, 603, 604})
 _CONTINUATION_CODES = frozenset(table.CONTINUATIONS.values())
@@ -96,26 +99,10 @@ def _prepare(raw_lines, first: int) -> list:
     return out
 
 
-def _no_duplicates(pairs):
-    out = {}
-    for key, value in pairs:
-        if key in out:
-            raise ValueError(f"the key {key!r} is written twice")
-        out[key] = value
-    return out
-
-
-def _no_constant(name):
-    raise ValueError(f"{name} is not JSON; a number has to be a number")
-
-
-_DECODER = json.JSONDecoder(object_pairs_hook=_no_duplicates, parse_constant=_no_constant)
-
-
 def _json_at(ln: _Line, pos: int):
     """`(value, end)` for the JSON value that starts at `ln.text[pos]`."""
     try:
-        return _DECODER.raw_decode(ln.text, pos)
+        return STRICT.raw_decode(ln.text, pos)
     except json.JSONDecodeError as error:
         raise ParseError(f"this is not valid JSON ({error.msg}); write the parameters as JSON, as `print` does",
                          ln.no, ln.col + error.pos) from None
@@ -140,6 +127,12 @@ def _extras(ln: _Line, pos: int) -> tuple:
         if key in _RESERVED:
             raise ParseError(f"{key!r} is not an extra key; it is part of the command itself", ln.no, ln.col + pos + 2)
     return tuple(obj.items())
+
+
+def _is_one_text(params) -> bool:
+    """Parameters that the printer writes as a text line: one string with nothing a line cannot hold."""
+    return (isinstance(params, list) and len(params) == 1 and type(params[0]) is str
+            and _bad_char(params[0]) is None)
 
 
 def _bad_char(text: str):
@@ -341,19 +334,44 @@ class _ListReader:
                           "that it continues")
             if extras:
                 self.fail(ln, "a continuation line cannot have extra keys", end)
+            if self.cont in _TEXT_HEADS and _is_one_text(params):
+                self.fail(ln, f"this line is text; write it as `|{params[0]}|`")
             self.emit(code, params)
             return
         self.check_pending(ln)
         if frame is not None and code == frame.rule.closer:
             if extras:
                 self.fail(ln, "the end of a block cannot have extra keys", end)
+            if params == []:
+                self.has_words(ln, _CLOSER_WORDS[code])
             self.end(ln, code, params)
         elif frame is not None and any(s.code == code for s in frame.rule.sections):
+            word = self.section_word(frame, code, params)
+            if word is not None:
+                self.has_words(ln, word)
             self.section(ln, code, params, extras)
         elif code in _STRUCTURE:
             self.fail(ln, f"`raw {code}` belongs to a block that is not open here")
         else:
+            wanted = forms.say(code, params)
+            if wanted is not None:
+                self.has_words(ln, wanted)
             self.command(ln, code, params, extras, unknown=table.coverage_of(code) == "unknown")
+
+    def has_words(self, ln: _Line, wanted: str) -> None:
+        """A `raw` line for something the text has words for: the printer writes it with the words."""
+        self.fail(ln, f"this command has words; write it as `{wanted}` (a `raw` line is only for what the words "
+                  "cannot say)")
+
+    def section_word(self, frame: _Frame, code: int, params):
+        """The word the printer writes for this section of the open block, or None if it writes `raw`."""
+        if code == 402:
+            choices = frame.params[0]
+            if (isinstance(params, list) and len(params) == 2 and type(params[0]) is int
+                    and params[0] == frame.answers and params[0] < len(choices) and same_json(params[1], choices[params[0]])):
+                return f"when {params[0]}"
+            return None
+        return _SECTION_BY_CODE.get(code) if params == [] else None
 
     # ---- friendly lines ---------------------------------------------------------------------------------
     def friendly_line(self, ln: _Line, code: int, params, rest: str) -> None:

@@ -200,6 +200,30 @@ class BadInputTests(unittest.TestCase):
         self.assertEqual(the_records(page('raw 9001 [1] @{"collapsed":true}'))[0],
                          {"code": 9001, "indent": 0, "parameters": [1], "collapsed": True})
 
+    def test_numbers_that_cannot_be_written_again_are_refused(self):
+        refused(self, page("raw 9001 [1e999]"), 5, 14, "not valid JSON")
+        refused(self, page("raw 9001 [-1e999]"), 5, 14, "not valid JSON")
+        self.assertEqual(the_records(page("raw 9001 [1e300, 2.5, 10]"))[0]["parameters"], [1e300, 2.5, 10])
+        route = "set movement route character=-1 repeat=false skippable=false wait=true"
+        for bad in ('raw {"code":99,"parameters":[NaN]}', 'raw {"code":99,"parameters":[1e999]}',
+                    'raw {"code":99,"code":98}'):
+            refused(self, page(route, "  " + bad, "end route"), 6, 7, "not a movement route command")
+
+    def test_a_raw_line_for_something_that_has_words_is_refused_and_the_words_are_named(self):
+        refused(self, page("raw 230 [30]"), 5, 5, "write it as `wait 30`")
+        refused(self, page("raw 121 [1, 1, 0]"), 5, 5, "`set switch")
+        refused(self, page("raw 111 [0, 1, 0]", "end if"), 5, 5, "write it as `if switch")
+        refused(self, page("if switch 1 is ON", "raw 411 []", "end if"), 6, 5, "write it as `else`")
+        refused(self, page("if switch 1 is ON", "raw 412 []"), 6, 5, "write it as `end if`")
+        head = 'show choices ["A"] cancel=disallow default=0 position=right background=window'
+        refused(self, page(head, 'raw 402 [0, "A"]', "end choices"), 6, 5, "write it as `when 0`")
+        refused(self, page("show text face=\"\" index=0 background=window position=bottom speaker=\"\"",
+                           'raw 401 ["Hello"]'), 6, 5, "write it as `|Hello|`")
+        # what the words cannot say stays raw, and reads back
+        self.assertEqual(the_records(page("raw 230 [-1]"))[0]["parameters"], [-1])
+        self.assertEqual(the_records(page("if switch 1 is ON", "raw 411 [1]", "end if"))[2]["parameters"], [1])
+        self.assertEqual(the_records(page(head, 'raw 402 [1, "A"]', "end choices"))[1]["parameters"], [1, "A"])
+
     def test_a_raw_line_cannot_stand_for_a_structure_the_text_has_words_for(self):
         refused(self, page("raw 412 []"), 5, 5, "not open here")
         refused(self, page("raw 411 []"), 5, 5, "not open here")
