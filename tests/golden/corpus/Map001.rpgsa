@@ -15,8 +15,10 @@ event 1 "EV001"
       |arg = 1|
     raw 205 [-1, {"list": [{"code": 1, "indent": null}, {"code": 15, "parameters": [4], "indent": null}, {"code": 0}], "repeat": false, "skippable": false, "wait": true}]
       raw 505 [{"code": 15, "parameters": [4], "indent": null}]
-    raw 302 [0, 1, 0, 0, false]
-      raw 605 [0, 2, 0, 0]
+    shop purchase_only=false
+      item 1
+      item 2
+    end shop
     show scrolling text speed=2 no_fast=false
       |scrolling line|
     if switch 1 is ON

@@ -1,0 +1,236 @@
+#! rpg-story-text 1
+file "Map001.json"
+event 1 "Every kind of command"
+  page 1
+    show text face="" index=0 background=window position=bottom speaker=""
+      |Line one. |
+      |\C[2]Line two\C[0] with a | pipe|
+    show text face="Actor1" index=3 background=dim position=top speaker="Narrator"
+      |Line one. |
+      |\C[2]Line two\C[0] with a | pipe|
+    show text face="" index=0 background=transparent position=middle speaker="A \"q\" é"
+      |Line one. |
+      |\C[2]Line two\C[0] with a | pipe|
+    show text face="" index=0 background=7 position=-1 speaker=""
+      |Line one. |
+      |\C[2]Line two\C[0] with a | pipe|
+    show choices ["Yes", "No"] cancel=disallow default=1 position=right background=window
+    when 0
+      set switch 1 = ON
+    when 1
+      set switch 2 = ON
+    end choices
+    show choices ["A", "B"] cancel=branch default=0 position=left background=dim
+    when 0
+      set switch 1 = ON
+    when 1
+      set switch 2 = ON
+    when cancel
+    end choices
+    show choices ["A", "B"] cancel=1 default=-1 position=middle background=transparent
+    when 0
+      set switch 1 = ON
+    when 1
+      set switch 2 = ON
+    end choices
+    show choices ["a | b", ""] cancel=-3 default=4 position=9 background=9
+    when 0
+      set switch 1 = ON
+    when 1
+      set switch 2 = ON
+    end choices
+    show choices [] cancel=disallow default=0 position=right background=window
+    end choices
+    if switch 71 is OFF
+      set switch 1 = ON
+    else
+      set switch 1 = OFF
+    end if
+    if switch 5 is ON
+      set switch 1 = ON
+    else
+      set switch 1 = OFF
+    end if
+    if variable 71 <= 0
+      set switch 1 = ON
+    end if
+    if variable 4 >= 10
+      set switch 1 = ON
+    end if
+    if variable 4 != -5
+      set switch 1 = ON
+    end if
+    if variable 4 == variable 6
+      set switch 1 = ON
+    end if
+    if variable 4 > 3
+      set switch 1 = ON
+    end if
+    if variable 4 < 3
+      set switch 1 = ON
+    end if
+    if self switch "A" is ON
+      set switch 1 = ON
+    end if
+    if self switch "D" is OFF
+      set switch 1 = ON
+    end if
+    if character -1 faces up
+      set switch 1 = ON
+    end if
+    if character 0 faces down
+      set switch 1 = ON
+    end if
+    if character 3 faces 5
+      set switch 1 = ON
+    end if
+    if gold >= 100
+      set switch 1 = ON
+    end if
+    if gold <= 0
+      set switch 1 = ON
+    end if
+    if gold < -5
+      set switch 1 = ON
+    end if
+    if has item 33
+      set switch 1 = ON
+    end if
+    if button "ok" is pressed
+      set switch 1 = ON
+    end if
+    if button "shift" is triggered
+      set switch 1 = ON
+    end if
+    if button "tab" is repeated
+      set switch 1 = ON
+    end if
+    if button "x" is 7
+      set switch 1 = ON
+    end if
+    if script "$gameActors.actor(25).name() == \"A\""
+      set switch 1 = ON
+    end if
+    loop
+      label "Again"
+      break loop
+      jump to label "Again"
+    end loop
+    battle troop=21 can_escape=true can_lose=true
+    if win
+      set switch 2 = ON
+    if escape
+    if lose
+    end battle
+    show scrolling text speed=2 no_fast=false
+      |Long ago...|
+    show scrolling text speed=-1 no_fast=true
+      |Long ago...|
+    break loop
+    call common event 80
+    label "LoopStart"
+    label ""
+    jump to label "End \"x\" é"
+    wait 25
+    play bgm "04_Trouble" volume=100 pitch=150 pan=0
+    play bgs "Shower" volume=60 pitch=100 pan=-20
+    play me "" volume=0 pitch=50 pan=0
+    play se "Push" volume=90 pitch=100 pan=0
+    fade out bgm 5
+    fade out bgs 0
+    save bgm
+    replay bgm
+    stop se
+    show picture 1 "LightGradient" origin=upper_left designation=direct x=0 y=0 scale_x=100 scale_y=100 opacity=255 blend=normal
+    show picture 10 "A \"b\"" origin=center designation=variables x=3 y=4 scale_x=-100 scale_y=50 opacity=0 blend=screen
+    show picture 1 "x" origin=5 designation=2 x=0 y=0 scale_x=100 scale_y=100 opacity=255 blend=9
+    move picture 2 origin=upper_left designation=direct x=96 y=0 scale_x=100 scale_y=100 opacity=255 blend=normal duration=30 wait=true easing=slow_start
+    erase picture 1
+    plugin command "P" "Set" "Set Choice State" {"index":"1","visible":"true"}
+      |Label = Set Choice State|
+    plugin command "P" "C" "" {}
+      |Label = Set Choice State|
+    plugin command "P" "C" "L" {"a":{"b":[1,2.5,null,true]},"é":"x @{y}"}
+      |Label = Set Choice State|
+    fade out screen
+    fade in screen
+    erase event
+    exit event processing
+    tint screen [-255, -255, -255, 0] duration=60 wait=true
+    flash screen [255, 255, 255, 51] duration=33 wait=false
+    shake screen power=1 speed=1 duration=60 wait=false
+    show animation character=-1 animation=33 wait=true
+    show balloon character=0 balloon=8 wait=false
+    transfer player designation=direct map=6 x=44 y=40 direction=retain fade=black
+    transfer player designation=variables map=3 x=4 y=5 direction=up fade=none
+    transfer player designation=direct map=6 x=44 y=40 direction=3 fade=9
+    change gold -= 9999999
+    change gold += variable 5
+    change gold += -3
+    change items 96 -= 9999
+    change items 3 += variable 7
+    change weapons 22 += 1 include_equipment=false
+    change armors 2 -= variable 4 include_equipment=true
+    set self switch "A" = ON
+    set self switch "D" = OFF
+    change transparency ON
+    change transparency OFF
+    change transparency 2
+    change save access enable
+    change menu access disable
+    change encounter enable
+    change formation access disable
+    input number variable=2924 digits=2
+    select item variable=407 type=regular_item
+    select item variable=407 type=9
+    change party member actor=2 operation=add initialize=false
+    change party member actor=2 operation=remove initialize=true
+    set event location character=0 designation=direct x=7 y=12 direction=retain
+    set event location character=-1 designation=exchange x=3 y=0 direction=left
+    scroll map direction=right distance=5 speed=4 wait=false
+    rotate picture 17 speed=12
+    change battle background floor="battlebg1" wall=""
+    change name actor=36 name="an apple"
+    change actor images actor=1 character="!$P_Undies" character_index=0 face="Face" face_index=3 battler=""
+    open save screen
+    game over
+    return to title
+    shop purchase_only=false
+      item 41
+      weapon 3 price=500
+      armor 4 price=0
+    end shop
+    shop purchase_only=true
+      item 7 price=40
+    end shop
+    comment
+      |A note|
+      |and a second line |
+    script
+      |var x = 1;|
+      |if (x) { y(); }|
+    set movement route character=-1 repeat=false skippable=false wait=true
+      turn down
+      wait 30
+      switch ON 5
+      move down
+      jump x=1 y=-2
+      script "this.x += 1;"
+    end route
+    set movement route character=0 repeat=true skippable=false wait=false
+      move left
+    end route
+    raw 9001 [1, "unknown"] @{"collapsed":true}
+    set variable 74 = 0
+    set variable 5 += -3
+    set variable 72 = random 1..4
+    set variable 72 = random -3..4
+    set variable 5 += variable 6
+    set variable 1301 = game data type=7 param1=2 param2=0
+    set variable 9 = script "$gameParty.gold()"
+    set variable 1..3 %= 2
+    set switch 321 = OFF
+    set switch 10..12 = ON
+  end page
+end event
+end file

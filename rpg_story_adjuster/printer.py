@@ -2,9 +2,9 @@
 
 Pure: values in, text out. Nothing here reads or writes a file, and nothing can change a project.
 
-This first version prints every command as a `raw` line (its code and its parameters as JSON): the text is
-complete and exact for any project, and is what the friendly forms of later versions will replace one family
-at a time. What is already the final form:
+Every command has a friendly form in `forms.py` and `routes.py` when the text can say exactly what the
+parameters say, and is a `raw` line (its code and its parameters as JSON) when it cannot: the text is
+complete and exact for any project. Besides the friendly forms, the final forms are:
 
   * the header, the headings (file, event, page, common event, troop) and their closing lines;
   * the block keywords: `else`, `when N`, `when cancel`, `if win` / `if escape` / `if lose` and the closers
@@ -22,7 +22,7 @@ from __future__ import annotations
 import unicodedata
 from typing import Iterable
 
-from . import blocks, forms, routes
+from . import blocks, forms, routes, shops
 from .commands import table
 from .model import COMMANDS
 from .patch import same_json
@@ -45,11 +45,16 @@ _TEXT_CONTINUATIONS = frozenset({401, 405, 408, 655, 657})
 # Files
 # --------------------------------------------------------------------------------------------
 
-def print_file(name: str, value) -> str:
+def print_file(name: str, value, event: int | None = None, page: int | None = None) -> str:
     """The text of one data file: its header, then every event page, common event or troop page that has a
-    command list. `name` is the file's name ("Map014.json"); `value` is its parsed JSON."""
+    command list. `name` is the file's name ("Map014.json"); `value` is its parsed JSON.
+
+    `event` (an event, common event or troop ID) and `page` (counted from 1) keep only that part, for reading:
+    the result is then not the whole file and is not meant to be read back."""
     out = [HEADER, f"file {_json(name)}"]
     lists = [cl for cl in walk_files({name: value}).lists if cl.kind == COMMANDS]
+    if event is not None or page is not None:
+        lists = [cl for cl in lists if _wanted(name, value, cl, event, page)]
     if name == "CommonEvents.json":
         _common_events(value, lists, out)
     elif name == "Troops.json":
@@ -58,6 +63,16 @@ def print_file(name: str, value) -> str:
         _grouped(value, lists, out, "event", pages_at=("events",), depth=0)
     out.append("end file")
     return "\n".join(out) + "\n"
+
+
+def _wanted(name: str, value, cl, event, page) -> bool:
+    """Is this list the page asked for? A common event has no pages: only `event` selects it."""
+    if name == "CommonEvents.json":
+        return (event is None or _id(value[cl.path[0]], cl.path[0]) == event) and page in (None, 1)
+    offset = 0 if name == "Troops.json" else 1
+    owner = value[cl.path[offset]] if name == "Troops.json" else value["events"][cl.path[offset]]
+    return ((event is None or _id(owner, cl.path[offset]) == event)
+            and (page is None or cl.path[offset + 2] + 1 == page))
 
 
 def _common_events(value, lists, out: list) -> None:
@@ -180,6 +195,12 @@ def _nodes(nodes: Iterable, depth: int, out: list) -> None:
         elif isinstance(node, blocks.Command) and node.code == 205 \
                 and routes.say_route(node.parameters, node.continuation) is not None:
             head, *body, end = routes.say_route(node.parameters, node.continuation)
+            out.append(pad + head + _extras(node.extra))
+            out.extend(pad + INDENT + line for line in body)
+            out.append(pad + end)
+        elif isinstance(node, blocks.Command) and node.code == 302 \
+                and shops.say_shop(node.parameters, node.continuation) is not None:
+            head, *body, end = shops.say_shop(node.parameters, node.continuation)
             out.append(pad + head + _extras(node.extra))
             out.extend(pad + INDENT + line for line in body)
             out.append(pad + end)

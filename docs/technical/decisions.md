@@ -440,3 +440,28 @@ Decided while building it:
 * *Left out:* Shop Processing (302 and its 605 lines) and the actor changes (311 to 318).
 
 Checked locally on real games (not committed): all 3,448 routes print as blocks; the only `raw` lines left in game 2 are shops (1,267), the 218 unusual route commands (one line of JSON each) and six more; every list reads back exactly.
+
+## 2026-12-03: the `print` command
+
+What: `print PROJECT --file NAME [--event N [--page N]]` writes the text of one data file, event or page to the console; `print PROJECT --out FOLDER [--file NAME]` writes one `.rpgsa` file per data file into a folder. The logic is `printout.py`; `cli.py` only reads the arguments.
+
+Decided while building it:
+* *A whole project needs `--out`.* Hundreds of thousands of lines on the console help nobody. One file or one event may go to the console.
+* *The target folder must be outside the game's data folder* (the folder, or inside it, is refused), because nothing but `apply` writes into a game. A folder next to `data` in the project folder is allowed. Existing `.rpgsa` files of the same name are overwritten (they are derived); nothing else in the folder is touched.
+* *A part of a file (`--event`, `--page`) is for the console only* and cannot be combined with `--out`: a text file must hold the whole data file, or the parser would take a missing event for a deleted one.
+* *A data file that cannot be read is a problem, not a stop:* the others are still written, the problems are listed and the exit code is 1.
+* *Files with no command list* (Enemies.json) are not written.
+* *UTF-8, line feeds only, on every platform;* the console output may lose characters the console cannot show, so the help says to print to files for exact text.
+* *`tests/golden/families.rpgsa`:* one list with every kind of command, built from the tests' own tables, so the golden test of the printer covers every family and the file doubles as a sample for editor support.
+
+Checked locally on real games (not committed): all 313 files of game 2 (875,570 lines) print in about 14 seconds; only 1,491 commands (shops, the 218 unusual route commands and a few more) are `raw`.
+
+## 2026-12-04: shops, and four hardening changes to `print` after review
+
+Shops: Shop Processing (302) and its item lines (605) are one block, `shop purchase_only=... item N ... end shop`, built like the movement routes: the editor keeps the first good in the command and the others as 605 lines, so the text lists all of them and the parser rebuilds the lines. Goods are `item|weapon|armor ID` with the standard price, or `price=N`. In the real games every 605 line has the shape the rebuild gives back; anything else stays `raw`. The author's own files showed 302/605 as the commands still raw.
+
+`print`, after CodeRabbit's review of the pull request:
+* *Files are never written through a link.* Each text file is written to a new file next to its destination and renamed over the name, so a link (or a hard link to a data file) at that name is replaced, not followed. Left out: refusing links (a link that points at a data file would then block printing instead of being harmless).
+* *The target folder is compared after resolving links,* so a link to the data folder is refused like the folder itself.
+* *Walk problems reach the user.* A page whose `list` is not a list is reported as a problem (exit code 1), for the folder and for one file on the console, instead of being left out silently.
+* *`--out ""` counts as `--out`* when checking the options that cannot be combined.
