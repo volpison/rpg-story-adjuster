@@ -72,6 +72,7 @@ def commands() -> list:
     add(655, ["if (x) { y(); }"])
     out.extend(route_records([move(16), move(15, 30), move(27, 5), move(1), move(14, 1, -2), move(45, "this.x += 1;")]))
     out.extend(route_records([move(2)], character=0, repeat=True, wait=False))
+    out.extend(route_records([{"code": 17}, {"code": 15, "parameters": [3]}, {"code": 2, "indent": 0}]))
     add(9001, [1, "unknown"], collapsed=True)
     for params, _ in f.VariableTests.CASES:
         add(122, params)

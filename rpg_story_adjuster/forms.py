@@ -497,6 +497,7 @@ _FORMS = {
     211: ("change transparency", ((_ON_OFF, None),)),
     233: ("rotate picture", (("uint", None), ("int", "speed"))),
     283: ("change battle background", (("str", "floor"), ("str", "wall"))),
+    303: ("name input", (("uint", "actor"), ("uint", "max"))),
     320: ("change name", (("uint", "actor"), ("str", "name"))),
     322: ("change actor images", (("uint", "actor"), ("str", "character"), ("uint", "character_index"), ("str", "face"),
                                   ("uint", "face_index"), ("str", "battler"))),

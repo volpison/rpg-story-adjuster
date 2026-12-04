@@ -50,18 +50,38 @@ class CommandWordTests(unittest.TestCase):
                 self.assertTrue(same_json(routes.unsay_command(line), obj))
 
     def test_anything_else_is_a_raw_line_with_the_object(self):
-        for obj in ({"code": 15, "parameters": [5], "indent": 0}, {"code": 16}, {"code": 16, "indent": None, "x": 1},
-                    {"code": 16, "parameters": [], "indent": None}, {"code": 15, "parameters": [-1], "indent": None},
+        for obj in ({"code": 16, "indent": None, "x": 1}, {"code": 16, "indent": 1.5}, {"code": 16, "indent": True},
+                    {"code": 16, "indent": "0"}, {"code": 15, "parameters": [5], "indent": 0, "x": 1},
+                    {"indent": 0, "code": 16}, {"code": 16, "parameters": [], "indent": None}, {"code": 15, "parameters": [-1], "indent": None},
                     {"code": 15, "parameters": [1.5], "indent": None}, {"code": 99, "indent": None},
-                    {"code": 45, "parameters": [5], "indent": None}, {"code": 15, "indent": None}, {"code": "1"}):
+                    {"code": 45, "parameters": [5], "indent": None}, {"code": 15, "indent": None}, {"code": "1"},
+                    {"code": 15, "indent": 0}, {"code": 15}):
             with self.subTest(obj=obj):
                 line = routes.say_command(obj)
                 self.assertTrue(line.startswith("raw "), line)
                 self.assertTrue(same_json(routes.unsay_command(line), obj))
 
+    def test_other_indent_shapes_have_a_suffix_and_read_back_exactly(self):
+        for obj, line in (({"code": 2, "indent": 0}, "move left @indent=0"),
+                          ({"code": 17}, "turn left @noindent"),
+                          ({"code": 15, "parameters": [3]}, "wait 3 @noindent"),
+                          ({"code": 15, "parameters": [5], "indent": 0}, "wait 5 @indent=0"),
+                          ({"code": 27, "parameters": [402], "indent": 2}, "switch ON 402 @indent=2"),
+                          ({"code": 45, "parameters": ["a @indent=0"], "indent": None}, 'script "a @indent=0"'),
+                          ({"code": 45, "parameters": ["a"], "indent": 0}, 'script "a" @indent=0')):
+            with self.subTest(line):
+                self.assertEqual(routes.say_command(obj), line)
+                self.assertTrue(same_json(routes.unsay_command(line), obj))
+
+    def test_a_route_with_such_commands_prints_without_raw_lines(self):
+        commands = [{"code": 17}, {"code": 15, "parameters": [3]}, {"code": 2, "indent": 0}, move(16)]
+        out = lines_of(route_records(commands))
+        self.assertEqual(out[1:5], ["  turn left @noindent", "  wait 3 @noindent", "  move left @indent=0", "  turn down"])
+
     def test_unsay_refuses_what_is_not_a_command(self):
         for line in ("", "move", "move down now", "wait", "wait 05", "wait -1", "switch ON", "raw", "raw [1]", "raw {",
-                     "jump x=1", "script x", "move  down", "Move down"):
+                     "jump x=1", "script x", "move down @indent=", "move down @indent=01", "move down @indent=-0", "move down @noindent @indent=0",
+                     "move down @indent=0 ", "move down  @noindent", "move  down", "Move down"):
             with self.subTest(line):
                 self.assertIsNone(routes.unsay_command(line))
 
@@ -93,9 +113,9 @@ class RouteTests(unittest.TestCase):
                                "    move left", "  end route", "end if"])
 
     def test_unusual_route_commands_are_raw_lines_inside_the_route(self):
-        odd = {"code": 15, "parameters": [5], "indent": 0}
+        odd = {"code": 15, "parameters": [5], "indent": 0, "x": 1}
         out = lines_of(route_records([move(16), odd]))
-        self.assertEqual(out[2], '  raw {"code":15,"parameters":[5],"indent":0}')
+        self.assertEqual(out[2], '  raw {"code":15,"parameters":[5],"indent":0,"x":1}')
 
     def test_what_cannot_be_rebuilt_exactly_stays_a_raw_command_with_raw_lines(self):
         good = route_records([move(16), move(1)])

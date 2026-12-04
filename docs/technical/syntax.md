@@ -199,6 +199,7 @@ change weapons 22 += 1 include_equipment=false
 change armors 2 -= variable 4 include_equipment=true
 set self switch "A" = ON
 change transparency ON
+name input actor=1 max=8
 change name actor=36 name="an apple"
 change actor images actor=1 character="Name" character_index=0 face="Face" face_index=3 battler=""
 change party member actor=2 operation=add initialize=false
@@ -234,7 +235,7 @@ end route
 
 The route is written once. The editor also keeps a display copy of every route command in a Show-lines continuation (code 505); the text does not repeat them: the parser rebuilds them from the route, and the printer writes the route as text only if that rebuild gives back exactly the file's parameters and 505 lines (otherwise Set Movement Route stays `raw` with its `raw 505` lines). `character` is -1 for the player and 0 for this event.
 
-The words are the editor's, one line per route command: `move down|left|right|up`, `move lower left|lower right|upper left|upper right`, `move random`, `move toward player`, `move away from player`, `step forward`, `step backward`, `turn down|left|right|up`, `turn right 90`, `turn left 90`, `turn 180`, `turn 90 random`, `turn random`, `turn toward player`, `turn away from player`, `jump x=N y=N`, `wait N`, `switch ON N`, `switch OFF N`, `speed N`, `frequency N`, `walking animation ON|OFF`, `stepping animation ON|OFF`, `direction fix ON|OFF`, `through ON|OFF`, `transparent ON|OFF`, `image "name" index=N`, `opacity N`, `blend normal|additive|multiply|screen`, `play se ...` (as the event command) and `script "..."`. A route command with no word, or whose object is not the canonical shape (`{"code": 16, "indent": null}`, or with `"parameters"` before `"indent"` when it has parameters), is written `raw` followed by the whole object as one line of JSON. A route whose object has its `list` key after the flags (some other tools write it so) has ` list_last` after the flags; any other order is `raw`.
+The words are the editor's, one line per route command: `move down|left|right|up`, `move lower left|lower right|upper left|upper right`, `move random`, `move toward player`, `move away from player`, `step forward`, `step backward`, `turn down|left|right|up`, `turn right 90`, `turn left 90`, `turn 180`, `turn 90 random`, `turn random`, `turn toward player`, `turn away from player`, `jump x=N y=N`, `wait N`, `switch ON N`, `switch OFF N`, `speed N`, `frequency N`, `walking animation ON|OFF`, `stepping animation ON|OFF`, `direction fix ON|OFF`, `through ON|OFF`, `transparent ON|OFF`, `image "name" index=N`, `opacity N`, `blend normal|additive|multiply|screen`, `play se ...` (as the event command) and `script "..."`. The editor writes a route command as `{"code": 16, "indent": null}` (with `"parameters"` before `"indent"` when it has parameters). Files from other tools have `"indent": 0` (or another whole number) or no `indent` key; the line then ends with ` @indent=N` or ` @noindent` (`move left @indent=0`, `wait 3 @noindent`), and the editor's own shape has no suffix. A route command with no word, or whose object has any other shape, is written `raw` followed by the whole object as one line of JSON. A route whose object has its `list` key after the flags (some other tools write it so) has ` list_last` after the flags; any other order is `raw`.
 
 **Shops** (Shop Processing, 302)
 
