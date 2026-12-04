@@ -19,7 +19,7 @@ A command-line tool (Python, no dependencies in the core) for the event logic of
 
 ## Now
 
-Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write; **Phase 1**, the read-only scanner (command slots, scripts, message codes, conditions and triggers, movement routes). **Phase 2**, changing IDs (plan, apply, undo, the rescan proof), smoke-tested by the author on a real game; the optional label update in `System.json` is moved to the ideas for later. **Phase 3**, structure (blocks, list patching, the corpus and `check`), and the syntax of the readable text are done; the printer (**Phase 4**) is being built one family of commands at a time.
+Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write; **Phase 1**, the read-only scanner (command slots, scripts, message codes, conditions and triggers, movement routes). **Phase 2**, changing IDs (plan, apply, undo, the rescan proof), smoke-tested by the author on a real game; the optional label update in `System.json` is moved to the ideas for later. **Phase 3**, structure (blocks, list patching, the corpus and `check`), the syntax of the readable text and the printer with its `print` command (**Phase 4**) are done; the parser (**Phase 5**) is next.
 
 ## The road, in one picture
 
@@ -123,8 +123,8 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 
 - [x] **The syntax, decided in its own pull request** ([the syntax page](docs/technical/syntax.md)) from real lists, under the rules on the pipeline page (dialogue cannot collide with syntax, JSON-quoted strings, one-line `raw`, ASCII keywords in the editor's words, deterministic, versioned header), with a decision-log entry for each choice
 - [x] Printer, first version: every command as a `raw` line, with the block words and `|text|` lines; golden tests for the corpus
-- [ ] Printer, the families in order of frequency (done: Control Switches and Variables, Conditional Branch for switch, variable and script conditions, Show Text and Show Choices, Comment, Script, Scrolling Text, Loop, Break, Label, Jump, Common Event, Wait, sounds, pictures, Plugin Command, screen effects, Transfer Player, all the condition kinds seen, changes of gold, items, names, self switches and the like, Battle Processing): Set Movement Route): the rest of the table (Shop Processing and its lines, the actor changes 311 to 318)
-- [ ] `print` on the command line for one page, one file or the whole project; golden tests per family
+- [x] Printer, the families in order of frequency: every command seen in the three real games has words (switches and variables, branches, text and choices, comments and scripts, loops, labels, common events, waits, sounds, pictures, plugin commands, screen effects, moving the player, changes of state, battles and movement routes). Left as exact `raw` lines until a project needs them: Shop Processing with its item lines, the actor changes (311 to 318) and the rare condition kinds
+- [x] `print` on the command line for one event or page, one file or the whole project (to the console or to a folder of `.rpgsa` files); golden tests for the corpus and for every family
 - [ ] The user guide gets its first real page: how to read the text
 
 **Exit criteria:** the printed text of a real project is readable and deterministic; every unknown command is a `raw` line; golden tests pass.

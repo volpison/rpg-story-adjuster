@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from rpg_story_adjuster import blocks, printer  # noqa: E402
 from rpg_story_adjuster.patch import same_json  # noqa: E402
 from rpg_story_adjuster.walker import walk_files  # noqa: E402
-from tests import corpus  # noqa: E402
+from tests import corpus, families  # noqa: E402
 from tests.mini_reader import read_commands  # noqa: E402
 from tests.test_blocks import from_file  # noqa: E402
 
@@ -53,6 +53,38 @@ class GoldenTests(unittest.TestCase):
             self.assertNotIn("\r", text)
             self.assertNotIn("\t", text)
             text.encode("utf-8")
+
+
+class FamiliesTests(unittest.TestCase):
+    """Every kind of command the printer has words for, in one list: tests/golden/families.rpgsa."""
+
+    @staticmethod
+    def value():
+        return {"events": [None, {"id": 1, "name": "Every kind of command", "pages": [{"list": families.commands()}]}]}
+
+    def test_the_text_of_every_family_is_the_golden_file(self):
+        text = printer.print_file("Map001.json", self.value())
+        path = GOLDEN.parent / "families.rpgsa"
+        if os.environ.get("UPDATE_GOLDEN"):
+            path.write_bytes(text.encode("utf-8"))
+        self.assertEqual(text, path.read_bytes().decode("utf-8"))
+
+    def test_it_reads_back_exactly_and_only_the_unknown_command_is_raw(self):
+        records = families.commands()
+        out = printer.print_commands(blocks.lift(from_file_records(records)))
+        self.assertTrue(same_json(read_commands(out), records))
+        self.assertEqual([line.strip() for line in out if line.strip().startswith("raw ")],
+                         ['raw 9001 [1, "unknown"] @{"collapsed":true}'])
+
+    def test_every_command_with_words_is_in_it(self):
+        from rpg_story_adjuster import forms
+        have = {r["code"] for r in families.commands()}
+        for code in (*forms._SAY, 205, 108, 355, 301, 112, 113, 118, 119, 105, 357):
+            self.assertIn(code, have, code)
+
+
+def from_file_records(records):
+    return from_file(*records)
 
 
 class RoundTripTests(unittest.TestCase):

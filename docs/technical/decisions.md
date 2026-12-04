@@ -440,3 +440,18 @@ Decided while building it:
 * *Left out:* Shop Processing (302 and its 605 lines) and the actor changes (311 to 318).
 
 Checked locally on real games (not committed): all 3,448 routes print as blocks; the only `raw` lines left in game 2 are shops (1,267), the 218 unusual route commands (one line of JSON each) and six more; every list reads back exactly.
+
+## 2026-12-03: the `print` command
+
+What: `print PROJECT --file NAME [--event N [--page N]]` writes the text of one data file, event or page to the console; `print PROJECT --out FOLDER [--file NAME]` writes one `.rpgsa` file per data file into a folder. The logic is `printout.py`; `cli.py` only reads the arguments.
+
+Decided while building it:
+* *A whole project needs `--out`.* Hundreds of thousands of lines on the console help nobody. One file or one event may go to the console.
+* *The target folder must be outside the game's data folder* (the folder, or inside it, is refused), because nothing but `apply` writes into a game. A folder next to `data` in the project folder is allowed. Existing `.rpgsa` files of the same name are overwritten (they are derived); nothing else in the folder is touched.
+* *A part of a file (`--event`, `--page`) is for the console only* and cannot be combined with `--out`: a text file must hold the whole data file, or the parser would take a missing event for a deleted one.
+* *A data file that cannot be read is a problem, not a stop:* the others are still written, the problems are listed and the exit code is 1.
+* *Files with no command list* (Enemies.json) are not written.
+* *UTF-8, line feeds only, on every platform;* the console output may lose characters the console cannot show, so the help says to print to files for exact text.
+* *`tests/golden/families.rpgsa`:* one list with every kind of command, built from the tests' own tables, so the golden test of the printer covers every family and the file doubles as a sample for editor support.
+
+Checked locally on real games (not committed): all 313 files of game 2 (875,570 lines) print in about 14 seconds; only 1,491 commands (shops, the 218 unusual route commands and a few more) are `raw`.

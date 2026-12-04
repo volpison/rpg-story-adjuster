@@ -1,4 +1,4 @@
-"""The command line. Thin: reads arguments, calls the library, prints. `scan`, `plan` and `check` change nothing;
+"""The command line. Thin: reads arguments, calls the library, prints. `scan`, `plan`, `check` and `print` change nothing in the project;
 `apply` and `undo` are the only commands that write, and they do it through `apply.py`."""
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from rpg_story_adjuster import __version__
 from rpg_story_adjuster.apply import ApplyError, apply_plan, undo_operation
 from rpg_story_adjuster.check import GATES, check_project
 from rpg_story_adjuster.plan import make_plan
+from rpg_story_adjuster.printout import print_one, print_project
 from rpg_story_adjuster.project import ProjectError, read_snapshot, walk_project
 from rpg_story_adjuster.report import render, render_plan
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
@@ -52,6 +53,15 @@ def build_parser() -> argparse.ArgumentParser:
     check_parser = sub.add_parser("check", help="test that every command list of the project survives being read as "
                                   "blocks and written back exactly (read-only)")
     check_parser.add_argument("project", help="the project folder (or its data folder)")
+    print_parser = sub.add_parser("print", help="show the events of a project as readable text, to the console or to "
+                                  "a folder of .rpgsa files (read-only)")
+    print_parser.add_argument("project", help="the project folder (or its data folder)")
+    print_parser.add_argument("--file", metavar="NAME", help="only this data file, for example Map014.json")
+    print_parser.add_argument("--event", type=int, metavar="N", help="only this event (or common event, or troop) "
+                              "of --file, for reading on the console")
+    print_parser.add_argument("--page", type=int, metavar="N", help="only this page (counted from 1) of --event")
+    print_parser.add_argument("--out", metavar="FOLDER", help="write one .rpgsa file per data file into this folder "
+                              "(it must be outside the game's data folder); needed for a whole project")
     undo_parser = sub.add_parser("undo", help="put back the files of the last apply, from its backup")
     undo_parser.add_argument("project", help="the project folder (or its data folder)")
     undo_parser.add_argument("--operation", metavar="ID", help="undo this operation instead of the latest one")
@@ -94,6 +104,8 @@ def main(argv: list | None = None) -> int:
         return _undo(args)
     if args.command == "check":
         return _check(args)
+    if args.command == "print":
+        return _print(args)
     kind, number = (SWITCH, args.switch) if args.switch is not None else (VARIABLE, args.variable)
     if number < 1:
         print("A switch or variable number starts at 1.", file=sys.stderr)
@@ -122,6 +134,41 @@ def _plan(args) -> int:
     for line in render_plan(plan):
         print(line)
     return 0 if plan.ok else 1
+
+
+def _print(args) -> int:
+    if (args.event is not None or args.page is not None) and not args.file:
+        print("--event and --page need --file: say which data file the event is in, for example "
+              "--file Map014.json --event 3.", file=sys.stderr)
+        return 2
+    if args.page is not None and args.event is None:
+        print("--page needs --event: say which event the page belongs to.", file=sys.stderr)
+        return 2
+    if args.out and (args.event is not None or args.page is not None):
+        print("A single event or page is for reading on the console, so it cannot be combined with --out "
+              "(a file of text must hold the whole data file).", file=sys.stderr)
+        return 2
+    try:
+        if args.out is None:
+            if not args.file:
+                print("Printing a whole project needs a folder to put the files in: add --out FOLDER "
+                      "(outside the game's data folder), or choose one file with --file.", file=sys.stderr)
+                return 2
+            sys.stdout.write(print_one(Path(args.project), args.file, args.event, args.page))
+            return 0
+        report = print_project(Path(args.project), Path(args.out), args.file)
+    except ProjectError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    print(f"Wrote {len(report.written)} text files to {args.out} ({report.lines} lines). The project was not changed.")
+    if report.raw_lines or report.raw_lists:
+        print(f"  Not in words yet: {report.raw_lines} commands and {report.raw_lists} whole lists are written as "
+              "`raw` lines (exact, just not readable).")
+    for problem in report.problems[:10]:
+        print(f"  Problem: {problem}")
+    if len(report.problems) > 10:
+        print(f"  ... and {len(report.problems) - 10} more problems")
+    return 1 if report.problems else 0
 
 
 def _check(args) -> int:
