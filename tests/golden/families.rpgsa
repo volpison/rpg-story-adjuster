@@ -190,6 +190,7 @@ event 1 "Every kind of command"
     scroll map direction=right distance=5 speed=4 wait=false
     rotate picture 17 speed=12
     change battle background floor="battlebg1" wall=""
+    name input actor=1 max=8
     change name actor=36 name="an apple"
     change actor images actor=1 character="!$P_Undies" character_index=0 face="Face" face_index=3 battler=""
     open save screen
@@ -219,6 +220,11 @@ event 1 "Every kind of command"
     end route
     set movement route character=0 repeat=true skippable=false wait=false
       move left
+    end route
+    set movement route character=-1 repeat=false skippable=false wait=true
+      turn left @noindent
+      wait 3 @noindent
+      move left @indent=0
     end route
     raw 9001 [1, "unknown"] @{"collapsed":true}
     set variable 74 = 0

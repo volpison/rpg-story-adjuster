@@ -64,33 +64,56 @@ def _is_int(v) -> bool:
     return type(v) is int
 
 
+# The editor writes a route command with `"indent": null`. Files from other tools have `"indent": 0` (or another
+# number) or no `indent` key at all; those are written with a suffix so they read back exactly.
+_INDENT_SUFFIX = re.compile(r" @(?:indent=(0|-?[1-9][0-9]*)|noindent)$")
+
+
+def _shape(obj, has_parameters: bool):
+    """The suffix for a command object whose keys are `code`, `parameters` (if any) and maybe `indent`, or None."""
+    keys = ["code", "parameters"] if has_parameters else ["code"]
+    if list(obj) == keys + ["indent"]:
+        indent = obj["indent"]
+        if indent is None:
+            return ""
+        return f" @indent={indent}" if _is_int(indent) else None
+    return " @noindent" if list(obj) == keys else None
+
+
 def say_command(obj) -> str:
     """The line for one route command: its words, or `raw` and the object as JSON."""
     if isinstance(obj, dict) and _is_int(obj.get("code")):
         code = obj["code"]
-        if code in _WORDS and list(obj) == ["code", "indent"] and obj["indent"] is None:
-            return _WORDS[code]
-        if code in _PARAMETERS and list(obj) == ["code", "parameters", "indent"] and obj["indent"] is None:
-            line = _PARAMETERS[code][0](obj["parameters"])
-            if line is not None:
-                return line
+        if code in _WORDS:
+            suffix = _shape(obj, False)
+            if suffix is not None:
+                return _WORDS[code] + suffix
+        if code in _PARAMETERS and "parameters" in obj:
+            suffix = _shape(obj, True)
+            if suffix is not None:
+                line = _PARAMETERS[code][0](obj["parameters"])
+                if line is not None:
+                    return line + suffix
     return "raw " + dumps(obj, compact=True)
 
 
 def unsay_command(line: str):
     """The route command object for a line, or None if the line is not one."""
-    if line in _BY_WORDS:
-        return {"code": _BY_WORDS[line], "indent": None}
     if line.startswith("raw "):
         try:
             obj = json.loads(line[4:])
         except ValueError:
             return None
         return obj if isinstance(obj, dict) else None
+    m = _INDENT_SUFFIX.search(line)
+    body = line[:m.start()] if m else line
+    indent = {} if m and m.group(0) == " @noindent" else {"indent": int(m.group(1)) if m else None}
+    if body in _BY_WORDS:
+        return {"code": _BY_WORDS[body], **indent}
     for code, (_, unsay) in _PARAMETERS.items():
-        read = unsay(line)
+        read = unsay(body)
         if read is not None and read[2] == "":
-            return {"code": code, "parameters": read[1], "indent": None}
+            return {"code": code, "parameters": read[1], **indent}
     return None
 
 

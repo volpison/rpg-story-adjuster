@@ -440,6 +440,7 @@ class ChangeTests(unittest.TestCase):
         (204, [6, 5, 4, False], "scroll map direction=right distance=5 speed=4 wait=false"),
         (233, [17, 12], "rotate picture 17 speed=12"),
         (283, ["battlebg1", ""], 'change battle background floor="battlebg1" wall=""'),
+        (303, [1, 8], "name input actor=1 max=8"),
         (320, [36, "an apple"], 'change name actor=36 name="an apple"'),
         (322, [1, "!$P_Undies", 0, "Face", 3, ""],
          'change actor images actor=1 character="!$P_Undies" character_index=0 face="Face" face_index=3 battler=""'),
@@ -463,7 +464,7 @@ class ChangeTests(unittest.TestCase):
                              (123, ["A", 2]), (123, [1, 0]), (123, ["A"]), (211, []), (134, [0, 0]), (134, ["0"]),
                              (103, [1]), (103, [-1, 2]), (104, [1.5, 1]), (129, [2, 0]), (129, [2, 0, 1]),
                              (203, [0, 7, 12, 0]), (204, [6, 5, 4, 0]), (233, [17]), (283, ["a"]), (283, [1, "a"]),
-                             (320, ["x", 1]), (320, [1, 2]), (322, [1, "a", 0, "b", 0]), (352, [0]), (353, None), (354, [[]])):
+                             (303, [1]), (303, ["1", 8]), (303, [1, -8]), (320, ["x", 1]), (320, [1, 2]), (322, [1, "a", 0, "b", 0]), (352, [0]), (353, None), (354, [[]])):
             with self.subTest(code=code, params=params):
                 self.assertIsNone(forms.say(code, params))
 

@@ -465,3 +465,11 @@ Shops: Shop Processing (302) and its item lines (605) are one block, `shop purch
 * *The target folder is compared after resolving links,* so a link to the data folder is refused like the folder itself.
 * *Walk problems reach the user.* A page whose `list` is not a list is reported as a problem (exit code 1), for the folder and for one file on the console, instead of being left out silently.
 * *`--out ""` counts as `--out`* when checking the options that cannot be combined.
+
+## 2026-12-04: name input, and route commands with other indent shapes
+
+What: Name Input Processing (303) is `name input actor=N max=N`. A movement route command whose `indent` is a whole number, or is missing, has words and a suffix: ` @indent=N` or ` @noindent`; the editor's own shape (`"indent": null`) has none.
+
+Why: the author's print of game 2 showed 224 `raw` lines. Six were 303, which had no words. The rest were route commands that other tools wrote with `"indent": 0` or without `indent`; the printer had kept them `raw` because the editor's shape is the only one it was sure of. They are plain commands, and the whole game now prints with no `raw` line (checked locally: 313 files, same 875,962 lines, 24,500 lists read back exactly).
+
+Left out: a flag on the route's head line instead of a suffix on each command (routes mix shapes, and one wrong guess would change bytes); a general suffix for any key order (anything else stays `raw`, exact but unreadable).
