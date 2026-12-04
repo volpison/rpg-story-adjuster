@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from rpg_story_adjuster import blocks, printer, shops  # noqa: E402
 from rpg_story_adjuster.patch import same_json  # noqa: E402
-from tests.mini_reader import read_commands  # noqa: E402
+from rpg_story_adjuster.parser import parse_commands as read_commands  # noqa: E402
 from tests.test_blocks import from_file  # noqa: E402
 
 END = {"code": 0, "indent": 0, "parameters": []}

@@ -289,6 +289,20 @@ end raw list
 * **No comments written by the printer,** so that the text of a list is a function of the list alone.
 * **Friendly form only when it reads back exactly.** The alternative, printing every command in friendly form and repairing odd ones on the way back, would break "never lose, never guess".
 
+## What the parser refuses (version 1)
+
+`parser.py` reads the text back. It accepts what the printer writes and the freedoms above, and refuses everything else with the line and column and a sentence that says what to do. No lists are returned for a text with any mistake in it. The rules, beyond the ones already stated:
+
+* **The first line** is exactly the header (no blank line or byte order mark before it); a higher version is refused with "newer than this tool reads".
+* **No spaces or tabs at the end of a line,** except after the last `|` of a text line. (Refusing is the safe choice: it can be relaxed later; a relaxed rule cannot be tightened without breaking texts.)
+* **A friendly line is read and then said again;** it must be exactly the line the printer would write for what was read. `wait 05` is not `wait 5`. The same holds for every line of a movement route and a shop.
+* **A `raw` line has a number from 1 up and any JSON after it,** and only stands for what the printer left raw. `raw 412 []` where no `if` is open, `raw 401 [...]` below a command that has no such lines, and `raw 0 []` are refused. JSON keys must not repeat, and `NaN` and `Infinity` are not JSON.
+* **Blocks are whole and in order.** `else` only inside an `if`, at most once; `when N` in order, one for each choice, `when cancel` only when the choices cancel by branch; `end ...` only for the block that is open, and only when every part it must have has been written. A block never closed is reported at its first line.
+* **Text lines** need the command above them to be one that has them (`show text`, `script`, `comment`, a plugin command, or the same as `raw`); a `comment` or `script` with no text line is refused. A text line cannot hold a tab or other control character: write that line as `raw`.
+* **Headings** match the file: `event` and `page` in a map, `troop` and `page` in `Troops.json`, `common event` in `CommonEvents.json`; page numbers grow; an event or page appears once; every event has a page.
+* **Extra keys** (` @{...}`) are a non-empty JSON object that does not use `code`, `indent` or `parameters`, and nothing follows it.
+* **What the parser does not do:** it does not look at the project. Whether event 12 exists, or whether a heading's name is the project's, is for `apply-text` (Phase 5, next); the parser only says what the text says.
+
 ## What the printer pull requests must do with this page
 
 1. Print only `raw` nodes first (every command, every list), with the header, headings and `raw list`; golden tests for the corpus.
