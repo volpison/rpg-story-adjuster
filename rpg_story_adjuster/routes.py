@@ -18,12 +18,11 @@ canonical shape, is written `raw` followed by the whole object as JSON.
 
 from __future__ import annotations
 
-import json
 import re
 
 from . import forms
 from .patch import same_json
-from .textjson import dumps
+from .textjson import STRICT, dumps
 
 HEAD = "set movement route"
 END = "end route"
@@ -101,7 +100,7 @@ def unsay_command(line: str):
     """The route command object for a line, or None if the line is not one."""
     if line.startswith("raw "):
         try:
-            obj = json.loads(line[4:])
+            obj = STRICT.decode(line[4:])
         except ValueError:
             return None
         return obj if isinstance(obj, dict) else None

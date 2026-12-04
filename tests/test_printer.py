@@ -9,7 +9,7 @@ from rpg_story_adjuster import blocks, printer  # noqa: E402
 from rpg_story_adjuster.patch import same_json  # noqa: E402
 from rpg_story_adjuster.walker import walk_files  # noqa: E402
 from tests import corpus, families  # noqa: E402
-from tests.mini_reader import read_commands  # noqa: E402
+from rpg_story_adjuster.parser import parse_commands as read_commands  # noqa: E402
 from tests.test_blocks import from_file  # noqa: E402
 
 GOLDEN = Path(__file__).resolve().parent / "golden" / "corpus"
@@ -88,8 +88,7 @@ def from_file_records(records):
 
 
 class RoundTripTests(unittest.TestCase):
-    """Until the parser exists (phase 5), a throwaway reader rebuilds the records from the printed lines:
-    nothing the printer writes may lose anything."""
+    """The parser reads back what the printer writes: nothing the printer writes may lose anything."""
 
     def test_every_list_of_the_corpus_comes_back_exactly(self):
         data = corpus.project_data()

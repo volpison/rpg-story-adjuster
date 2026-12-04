@@ -26,13 +26,10 @@ from . import blocks, forms, routes, shops
 from .commands import table
 from .model import COMMANDS
 from .patch import same_json
+from .textformat import FORMAT, HEADER, INDENT, VERSION  # noqa: F401  (the printer's own names for them)
 from .textjson import dumps as _json
 from .walker import walk_files
 
-FORMAT = "rpg-story-text"
-VERSION = 1
-HEADER = f"#! {FORMAT} {VERSION}"
-INDENT = "  "
 
 # The words of the sections and closers (syntax.md). A section with parameters the word cannot say is a raw line.
 _SECTION_WORDS = {411: "else", 403: "when cancel", 601: "if win", 602: "if escape", 603: "if lose"}

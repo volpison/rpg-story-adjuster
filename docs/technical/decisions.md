@@ -473,3 +473,28 @@ What: Name Input Processing (303) is `name input actor=N max=N`. A movement rout
 Why: the author's print of game 2 showed 224 `raw` lines. Six were 303, which had no words. The rest were route commands that other tools wrote with `"indent": 0` or without `indent`; the printer had kept them `raw` because the editor's shape is the only one it was sure of. They are plain commands, and the whole game now prints with no `raw` line (checked locally: 313 files, same 875,962 lines, 24,500 lists read back exactly).
 
 Left out: a flag on the route's head line instead of a suffix on each command (routes mix shapes, and one wrong guess would change bytes); a general suffix for any key order (anything else stays `raw`, exact but unreadable).
+
+## 2026-12-04: the parser (Phase 5, first part)
+
+What: `parser.py` reads the text of a data file into lists of records: `parse_text(text)` for a file, `parse_commands(lines)` for one list. `ParseError` carries the line and the column. `tests/mini_reader.py` is deleted; the tests that used it now use the parser. Nothing in the command line uses the parser yet.
+
+Decided while building it:
+* *Say it again.* A friendly line, a route and a shop are read with the printer's tables and then said again; the line must be exactly the one the printer writes. The readers of `forms.py` are looser than the writers (they only have to read what the writers write), and a parser that accepted `wait 05` would be accepting text the printer can never produce. The error says the line to write when it can.
+* *Strict on the structure, free on the JSON.* Sections, closers and `raw` structure lines have to fit the block that is open, in order. The spacing inside the JSON of a `raw` line is free, because the value is the same.
+* *No spaces at the end of a line* (outside text lines). An editor that trims them changes nothing; a stray space is reported with its column. Relaxing later is compatible, tightening is not.
+* *Control characters in a text line are refused,* with "write it as `raw`": the printer would have written such a line as `raw`, and a tab typed by mistake in dialogue should not slip in. A test sweeps the characters and checks that the parser and the printer agree.
+* *The parser does not look at the project.* Names in headings, which events exist and which pages changed are for `apply-text`.
+* *The text format's name and version live in `textformat.py`,* so that the printer and the parser do not import each other (pipeline.md).
+
+Checked locally on real games (not committed): every list of both games reads back exactly (24,500 lists of game 2 in about 27 seconds with the printing, 501 of game 1; 0 differences).
+
+Left out: a lenient mode that guesses (a missing `end if`, a wrong `when` number): it would turn a typo into a different event.
+
+After CodeRabbit's review of the parser pull request (all three findings were valid):
+* *A command cannot come between `show choices` (or `battle`) and its first part.* The records would have had the right shape but the wrong structure. Commands, text heads, routes and shops now need an open body.
+* *An event, troop or common event appears once,* even if its second heading has other pages. The check by page became redundant (page numbers must grow inside one heading) and was removed.
+* *A negative command number is accepted in `raw` lines.* A damaged file can hold one, the walker keeps it as an unknown command, and the printer writes `raw -1 []`; the parser had refused it. Left out: making the printer write such lists as `raw list` (two ways to say the same thing).
+
+Second round of review on the same pull request (three minor findings, all valid):
+* *Numbers the printer cannot write are refused* (`1e999` reads as infinity in Python). The strict JSON reader now lives in `textjson.py` (`STRICT`: no repeated keys, no `NaN`, no overflow) and is used by the parser and by the `raw` lines of a movement route; a route command that cannot be read is reported at its line like any other.
+* *A `raw` line for something that has words is refused,* with the words to write. Before, `raw 230 [30]` and `wait 30` both read as the same record, two spellings of one command. Applies to commands, sections, closers and text continuation lines. Not done: the heads `raw 108`, `raw 355`, `raw 205`, `raw 302`, where knowing what the printer would write needs the lines that follow; they read as the same records either way (written in `syntax.md` as a known gap).

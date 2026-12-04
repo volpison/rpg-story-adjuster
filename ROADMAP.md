@@ -19,7 +19,7 @@ A command-line tool (Python, no dependencies in the core) for the event logic of
 
 ## Now
 
-Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write; **Phase 1**, the read-only scanner (command slots, scripts, message codes, conditions and triggers, movement routes). **Phase 2**, changing IDs (plan, apply, undo, the rescan proof), smoke-tested by the author on a real game; the optional label update in `System.json` is moved to the ideas for later. **Phase 3**, structure (blocks, list patching, the corpus and `check`), the syntax of the readable text and the printer with its `print` command (**Phase 4**) are done; the parser (**Phase 5**) is next.
+Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write; **Phase 1**, the read-only scanner (command slots, scripts, message codes, conditions and triggers, movement routes). **Phase 2**, changing IDs (plan, apply, undo, the rescan proof), smoke-tested by the author on a real game; the optional label update in `System.json` is moved to the ideas for later. **Phase 3**, structure (blocks, list patching, the corpus and `check`), the syntax of the readable text and the printer with its `print` command (**Phase 4**) are done. **Phase 5** has its reader, the parser, with gate R3; `apply-text` (writing the parsed lists into a project, with gate R4) is next.
 
 ## The road, in one picture
 
@@ -135,8 +135,9 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 
 **Goal:** parse the text back into command lists the editor and engine accept, and write only the pages that changed.
 
-- [ ] Parser for the Phase 4 syntax that accepts only what the printer could produce (plus the documented freedoms) and refuses the rest with a line and column, never a partial list
-- [ ] Gates R3 and R4: `parse(print(x)) == x` on the corpus; a table of bad inputs that must be refused; after an edit only the intended values changed
+- [x] Parser for the Phase 4 syntax that accepts only what the printer could produce (plus the documented freedoms) and refuses the rest with a line and column, never a partial list
+- [x] Gate R3: `parse(print(x)) == x` on the corpus; a table of bad inputs that must be refused
+- [ ] Gate R4: after an edit only the intended values changed
 - [ ] `apply-text`: plan, preview as a diff, signature check, backup, `ListPatch` per **dirty page**, rollback, Undo, rescan
 - [ ] **Range splitting** for reassign: a range that contains the ID becomes the parts before, the new ID and the parts after
 - [ ] Documented limit: for a given page, edit in the text or in the editor between two applies, not both (no three-way merge)
