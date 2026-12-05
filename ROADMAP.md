@@ -137,6 +137,7 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 
 - [x] Parser for the Phase 4 syntax that accepts only what the printer could produce (plus the documented freedoms) and refuses the rest with a line and column, never a partial list
 - [x] Gate R3: `parse(print(x)) == x` on the corpus; a table of bad inputs that must be refused
+- [x] `check-text`: read edited `.rpgsa` files and report the first mistake of each with file, line and column (changes nothing, needs no project)
 - [ ] Gate R4: after an edit only the intended values changed
 - [ ] `apply-text`: plan, preview as a diff, signature check, backup, `ListPatch` per **dirty page**, rollback, Undo, rescan
 - [ ] **Range splitting** for reassign: a range that contains the ID becomes the parts before, the new ID and the parts after

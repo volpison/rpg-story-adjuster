@@ -135,6 +135,15 @@ def _is_one_text(params) -> bool:
             and _bad_char(params[0]) is None)
 
 
+def _int(digits: str, line: int, column: int) -> int:
+    """A whole number written in the text. Python refuses to turn thousands of digits into a number; that is a
+    mistake in the text like any other, with its place."""
+    try:
+        return int(digits)
+    except ValueError:
+        raise ParseError("this number has far too many digits to be a number of the game", line, column) from None
+
+
 def _bad_char(text: str):
     return next((i for i, ch in enumerate(text) if unicodedata.category(ch) in _BAD_IN_TEXT), None)
 
@@ -324,7 +333,7 @@ class _ListReader:
         if not m:
             self.fail(ln, "after `raw` comes the command's number, then its parameters as JSON "
                       "(`raw 9001 [1, \"x\"]`)", 4)
-        code = int(m.group(1))
+        code = _int(m.group(1), ln.no, ln.col + 4)
         params, end = _json_at(ln, m.end())
         extras = _extras(ln, end)
         frame = self.stack[-1] if self.stack else None
@@ -404,7 +413,7 @@ class _ListReader:
         elif text in _SECTIONS:
             self.section(ln, _SECTIONS[text], [], _extras(ln, len(text)) if rest else ())
         elif m:
-            self.answer(ln, int(m.group(1)), _extras(ln, len(text)) if rest else ())
+            self.answer(ln, _int(m.group(1), ln.no, ln.col + 5), _extras(ln, len(text)) if rest else ())
         else:
             self.fail(ln, "this line is not a command the tool knows. Check the spelling against the documented "
                       "words, or write the command as `raw`, its number and its parameters as JSON")
@@ -472,7 +481,8 @@ class _ListReader:
                 self.fail(ln, "nothing may follow the record", end)
             return value
         params, end = _json_at(ln, m.end())
-        record = {"code": int(m.group(1)), "indent": int(m.group(3)), "parameters": params}
+        record = {"code": _int(m.group(1), ln.no, ln.col), "indent": _int(m.group(3), ln.no, ln.col + m.start(3)),
+                  "parameters": params}
         record.update(_extras(ln, end))
         return record
 
@@ -495,7 +505,7 @@ def _heading(ln: _Line, word: str):
     name, end = _json_at(ln, start)
     if end != len(ln.text):
         raise ParseError("nothing may follow the name", ln.no, ln.col + end)
-    return int(m.group(1)), name
+    return _int(m.group(1), ln.no, ln.col + len(word) + 1), name
 
 
 def parse_text(text: str) -> ParsedFile:
@@ -509,7 +519,7 @@ def parse_text(text: str) -> ParsedFile:
     first = raw_lines[0].rstrip("\r") if raw_lines else ""
     if first != HEADER:
         m = re.fullmatch(rf"#! {FORMAT} ([0-9]+)", first)
-        if m and int(m.group(1)) > VERSION:
+        if m and (len(m.group(1)) > 9 or int(m.group(1)) > VERSION):
             raise ParseError(f"this text is version {m.group(1)}, newer than this tool reads (version {VERSION}); "
                              "update the tool", 1, 1)
         raise ParseError(f"this is not a story text: the first line must be `{HEADER}`", 1, 1)
@@ -557,10 +567,10 @@ def parse_text(text: str) -> ParsedFile:
             if page.text == f"end {owner}":
                 break
             m = re.fullmatch(rf"page {_NUMBER}", page.text)
-            if not m or int(m.group(1)) <= last:
+            if not m or _int(m.group(1), page.no, page.col + 5) <= last:
                 raise ParseError(f"expected `page N` (with N larger than the page before) or `end {owner}`",
                                  page.no, page.col)
-            last = int(m.group(1))
+            last = _int(m.group(1), page.no, page.col + 5)
             region = _region(lines, pos, "end page", page)
             pos += len(region) + 1
             _add(parsed, owner, owner_id, owner_name, last, page, region)

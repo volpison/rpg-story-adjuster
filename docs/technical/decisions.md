@@ -498,3 +498,19 @@ After CodeRabbit's review of the parser pull request (all three findings were va
 Second round of review on the same pull request (three minor findings, all valid):
 * *Numbers the printer cannot write are refused* (`1e999` reads as infinity in Python). The strict JSON reader now lives in `textjson.py` (`STRICT`: no repeated keys, no `NaN`, no overflow) and is used by the parser and by the `raw` lines of a movement route; a route command that cannot be read is reported at its line like any other.
 * *A `raw` line for something that has words is refused,* with the words to write. Before, `raw 230 [30]` and `wait 30` both read as the same record, two spellings of one command. Applies to commands, sections, closers and text continuation lines. Not done: the heads `raw 108`, `raw 355`, `raw 205`, `raw 302`, where knowing what the printer would write needs the lines that follow; they read as the same records either way (written in `syntax.md` as a known gap).
+
+## 2026-12-04: `check-text`
+
+What: `python -m rpg_story_adjuster check-text PATH...` reads `.rpgsa` files (a file, or the `.rpgsa` files directly in a folder) with the parser and prints, per file, `fine` or `file:line:column: what to do`. Exit code 0 when every file reads, 1 when any does not, 2 for a path that is not there or a folder with no `.rpgsa` file. Code: `checktext.py` (library), `cli.py` (thin).
+
+Why: the parser has no use for a person until `apply-text` exists, and `apply-text` is the large and risky piece. A read-only check lets the author edit printed files now and find what the parser would refuse, which is also the best test of the parser's messages.
+
+Decided: the `file:line:column:` form, because terminals and editors (VS Code, Vim's quickfix) turn it into a jump. A file that is not UTF-8 is reported at the character where the bad byte is, with how to save it. The first mistake of each file only (the parser never returns part of a file; fixing and running again is the loop). No project argument: whether event 12 exists is for `apply-text`.
+
+Left out: a `--project` option that also compares headings and names with a game; reporting several mistakes per file (needs a parser that recovers, which would mean guessing); recursing into sub-folders (`print --out` writes a flat folder).
+
+Checked locally (not committed): the 313 files printed from game 2 are all `fine` (every file, ~30 seconds); a misspelled word in an edited copy is reported at the right line and column, exit code 1.
+
+After CodeRabbit's review of `check-text` (two minor findings, both valid):
+* *A folder that cannot be listed* (no permission) is now a message and exit code 2, not a traceback: the whole file selection is guarded for `OSError`.
+* *Thousands of digits in a number* made Python's own limit on `int()` raise a plain `ValueError` out of the parser, which would have stopped the whole run before the other files were reported. It is now a located `ParseError` in the parser (header version, event number, page number, `raw` code, `when N`, raw-list records), so the parser keeps its promise to raise only `ParseError`; a huge version number is reported as a newer version.
