@@ -18,6 +18,7 @@ class FileResult:
     path: str
     lists: int = 0                      # command lists read (when `error` is empty)
     commands: int = 0
+    has_base: bool = True               # the text says which event logic it was printed from (needed to apply it)
     error: str = ""                     # a sentence, with `path:line:column:` first, when the file was refused
 
 
@@ -78,7 +79,8 @@ def check_file(path: Path) -> FileResult:
         parsed = parse_text(text)
     except ParseError as error:
         return FileResult(shown, error=f"{shown}:{error.line}:{error.column}: {error.message}")
-    return FileResult(shown, lists=len(parsed.lists), commands=sum(len(p.records) for p in parsed.lists))
+    return FileResult(shown, lists=len(parsed.lists), commands=sum(len(p.records) for p in parsed.lists),
+                      has_base=parsed.base is not None)
 
 
 def check_text(paths) -> TextReport:

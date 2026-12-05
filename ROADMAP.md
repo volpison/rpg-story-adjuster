@@ -139,6 +139,7 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 - [x] Gate R3: `parse(print(x)) == x` on the corpus; a table of bad inputs that must be refused
 - [x] `check-text`: read edited `.rpgsa` files and report the first mistake of each with file, line and column (changes nothing, needs no project)
 - [ ] Gate R4: after an edit only the intended values changed
+- [x] Base fingerprint: `print` writes `#! base sha256:...` (a fingerprint of the file's command lists) so that `apply-text` can refuse text printed from event logic that has changed since
 - [ ] `apply-text`: plan, preview as a diff, signature check, backup, `ListPatch` per **dirty page**, rollback, Undo, rescan
 - [ ] **Range splitting** for reassign: a range that contains the ID becomes the parts before, the new ID and the parts after
 - [ ] Documented limit: for a given page, edit in the text or in the editor between two applies, not both (no three-way merge)
