@@ -6,6 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from rpg_story_adjuster import blocks, printer  # noqa: E402
+from rpg_story_adjuster.fingerprint import lists_fingerprint  # noqa: E402
 from rpg_story_adjuster.patch import same_json  # noqa: E402
 from rpg_story_adjuster.walker import walk_files  # noqa: E402
 from tests import corpus, families  # noqa: E402
@@ -48,7 +49,8 @@ class GoldenTests(unittest.TestCase):
     def test_the_text_is_utf8_with_lf_line_ends_and_no_tabs(self):
         for name, value in corpus.project_data().items():
             text = printer.print_file(name, value)
-            self.assertTrue(text.startswith("#! rpg-story-text 1\nfile "))
+            self.assertTrue(text.startswith("#! rpg-story-text 1\n#! base sha256:"))
+            self.assertEqual(text.split("\n")[2][:5], "file ")
             self.assertTrue(text.endswith("end file\n"))
             self.assertNotIn("\r", text)
             self.assertNotIn("\t", text)
@@ -234,7 +236,7 @@ class SkippedEntryTests(unittest.TestCase):
     def printed_list(self, entries):
         value = {"events": [None, {"id": 1, "name": "e", "pages": [{"list": entries}]}]}
         text = printer.print_file("Map001.json", value)
-        body = text.split("\n")[4:-4]            # between "page 1" and "end page"
+        body = text.split("\n")[5:-4]            # between "page 1" and "end page" (header, base, file, event, page)
         return value, body
 
     def test_a_command_without_parameters_makes_a_raw_list_of_the_files_entries(self):
@@ -291,7 +293,7 @@ class FileTests(unittest.TestCase):
                             {"id": 3, "name": "", "pages": [{"list": [cmd(121, 0, [1, 1, 0]), dict(END)]}]}]}
         text = printer.print_file("Map007.json", value)
         self.assertEqual(text, "\n".join([
-            "#! rpg-story-text 1", 'file "Map007.json"',
+            "#! rpg-story-text 1", "#! base " + lists_fingerprint("Map007.json", value), 'file "Map007.json"',
             'event 1 "A \\"quoted\\" é"', "  page 1", "  end page", "  page 2", "  end page", "end event",
             'event 3 ""', "  page 1", "    set switch 1 = ON", "  end page", "end event", "end file", ""]))
 
@@ -301,7 +303,8 @@ class FileTests(unittest.TestCase):
 
     def test_a_file_without_event_lists_prints_only_its_header(self):
         self.assertEqual(printer.print_file("Map001.json", {"events": []}),
-                         '#! rpg-story-text 1\nfile "Map001.json"\nend file\n')
+                         "#! rpg-story-text 1\n#! base " + lists_fingerprint("Map001.json", {"events": []})
+                         + '\nfile "Map001.json"\nend file\n')
 
 
 if __name__ == "__main__":

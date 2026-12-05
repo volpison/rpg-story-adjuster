@@ -1,4 +1,5 @@
 #! rpg-story-text 1
+#! base sha256:bc1c41c52e6bd08285782b99e612dc723f071885a651d3232fb736b5c530ca1c
 file "Troops.json"
 troop 1 "Slimes"
   page 1

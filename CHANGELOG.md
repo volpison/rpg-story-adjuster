@@ -5,6 +5,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Fixed
+- Printed `.rpgsa` files have a second line, `#! base sha256:...`, the fingerprint of the events the text was printed from. It prepares putting edited text back into a project safely; leave the line as it is. `check-text` says when a file has none. Files printed before this change are still read.
 - A search of a project with plugin commands no longer calls itself incomplete because of the editor's copy of the plugin command's arguments (command 657), which the game ignores.
 
 ### Added

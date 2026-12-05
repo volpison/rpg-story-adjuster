@@ -190,7 +190,8 @@ def _check_text(args) -> int:
         if result.error:
             print(result.error)
         else:
-            print(f"{result.path}: fine ({result.lists} command lists, {result.commands} commands)")
+            note = "" if result.has_base else "; it has no `#! base` line, so it cannot be applied to a project"
+            print(f"{result.path}: fine ({result.lists} command lists, {result.commands} commands{note})")
     bad = len(report.refused)
     if bad:
         print(f"{bad} of {len(report.results)} files cannot be read back yet. Each is reported at its first mistake: "

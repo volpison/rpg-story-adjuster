@@ -514,3 +514,20 @@ Checked locally (not committed): the 313 files printed from game 2 are all `fine
 After CodeRabbit's review of `check-text` (two minor findings, both valid):
 * *A folder that cannot be listed* (no permission) is now a message and exit code 2, not a traceback: the whole file selection is guarded for `OSError`.
 * *Thousands of digits in a number* made Python's own limit on `int()` raise a plain `ValueError` out of the parser, which would have stopped the whole run before the other files were reported. It is now a located `ParseError` in the parser (header version, event number, page number, `raw` code, `when N`, raw-list records), so the parser keeps its promise to raise only `ParseError`; a huge version number is reported as a newer version.
+
+## 2026-12-05: the text remembers what it was printed from (`#! base`)
+
+What: `print` writes a second line, `#! base sha256:<hex>`, the fingerprint (`fingerprint.py`) of the command lists of the data file the text came from: each list's place in the file and its JSON, in file order, nothing else. The parser reads it (`ParsedFile.base`) and refuses a damaged one at line 2; a missing one reads as "no base". `check-text` says when a file has none. The format version stays 1.
+
+Why: `apply-text` has to tell "you edited this list" from "the project changed since you printed". Without a memory in the text it cannot: old text would look like an edit of every list that changed in the meantime, and applying it would silently revert the editor's save or an `apply` renumbering. With the fingerprint it compares the project's lists as they are now with the lists the text was printed from, and refuses on any difference. (Agreed with the author 2026-12-05, with the rest of the `apply-text` plan; see the plan document in the project.)
+
+Decided:
+* *Event logic only,* not the whole file's bytes: moving a tile or renaming an event in the editor changes the file but not what a text edit can touch, so it must not make the text stale. Page conditions, names and everything else outside the command lists are outside the fingerprint, as they are outside the text.
+* *Optional and a comment,* so no version bump: an older reader treats it as a comment and ignores it, and every text the printer wrote before is still valid (it reads as "no base"). A text without it is read and checked but, later, refused by `apply-text`. **One exception, found in review:** a second line that starts with `#! base` is now reserved. A hand-written comment such as `#! base notes` on line 2 was valid before and is now refused as a damaged base. Kept on purpose: a damaged hash (a character lost, upper case, another algorithm) should be reported at once, with its line, instead of reading silently as "no base" and failing later with a vaguer message. The printer never wrote comments, so no printed text is affected, and the message says what to do.
+* *Only on line 2.* A `#! base` line anywhere else is an ordinary comment, so a pasted line cannot change meaning.
+* *A text for one event or page carries the base of the whole file,* because staleness is about the file.
+* `printout` decided "this file has no event lists" by counting lines; it now looks at what the lines are (the base line made the count wrong).
+
+Left out: a hash per page (so that the refusal could name the pages that changed; the text would carry thousands of hashes); a hash of the file bytes (stale after every tile edit).
+
+Checked locally on real data (not committed): game 2 prints 313 files with a base each (17 s), all read back and pass `check-text`; changing a tile in a copy of Map014 leaves its fingerprint as it was.

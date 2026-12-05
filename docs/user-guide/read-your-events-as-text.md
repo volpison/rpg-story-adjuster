@@ -38,6 +38,10 @@ That is file, line, column, and what to do. Fix it and run the command again. Th
 
 This command only checks that the text can be read. It does **not** put your edits into the game yet.
 
+## The second line of every file
+
+Every printed file starts with two lines: `#! rpg-story-text 1`, and `#! base sha256:...` (a long code). The second one is the tool's note of *which version of your events this text was printed from*. **Leave it as it is.** When the tool can put edited text back into your game, it will use that note to refuse text that is out of date (printed before the editor or another change altered the events), because applying old text would undo the newer changes. You can still check any text with `check-text`; a text without that line is fine to read but cannot be put into a project.
+
 ## How to read it
 
 ```

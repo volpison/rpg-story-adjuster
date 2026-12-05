@@ -25,6 +25,11 @@ class PrintReport:
     raw_lists: int = 0                                  # whole lists written as `raw list`
 
 
+def _has_no_lists(text: str) -> bool:
+    """Is the text only its header lines, the `file` line and `end file`?"""
+    return all(line.startswith(("#!", "file ", "end file")) for line in text.splitlines())
+
+
 def text_name(name: str) -> str:
     """`Map014.json` -> `Map014.rpgsa`."""
     return (name[:-5] if name.lower().endswith(".json") else name) + EXTENSION
@@ -41,7 +46,7 @@ def print_one(project: Path, name: str, event: int | None = None, page: int | No
         raise ProjectError(f"{name} is not one of this project's event files. Files with events here: "
                            + (", ".join(sorted(files)) or "none") + ".")
     text = print_file(name, files[name], event, page)
-    if (event is not None or page is not None) and text.count("\n") <= 3:
+    if (event is not None or page is not None) and _has_no_lists(text):
         wanted = f"event {event}" if event is not None else "any event"
         raise ProjectError(f"{name} has no {wanted}" + (f", page {page}" if page is not None else "")
                            + " with commands.")
@@ -67,7 +72,7 @@ def print_project(project: Path, out: Path, only: str | None = None) -> PrintRep
         if only not in (None, name):
             continue
         text = print_file(name, files[name])
-        if text.count("\n") <= 3:                           # a file with no command list (Enemies.json, say)
+        if _has_no_lists(text):                           # a file with no command list (Enemies.json, say)
             continue
         try:
             _write(out / text_name(name), text.encode("utf-8"))

@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from . import forms, routes, shops
 from .patch import same_json
 from .commands import table
-from .textformat import FORMAT, HEADER, VERSION
+from .textformat import BASE_WORD, FORMAT, HEADER, VERSION
 from .textjson import STRICT
 
 _NUMBER = r"(0|[1-9][0-9]*)"
@@ -70,6 +70,7 @@ class ParsedList:
 class ParsedFile:
     name: str
     lists: list
+    base: str | None = None     # the `#! base sha256:...` line: the fingerprint of the event logic it was printed from
 
 
 @dataclass(frozen=True)
@@ -523,6 +524,14 @@ def parse_text(text: str) -> ParsedFile:
             raise ParseError(f"this text is version {m.group(1)}, newer than this tool reads (version {VERSION}); "
                              "update the tool", 1, 1)
         raise ParseError(f"this is not a story text: the first line must be `{HEADER}`", 1, 1)
+    base = None
+    second = raw_lines[1].rstrip("\r") if len(raw_lines) > 1 else ""
+    if second == BASE_WORD or second.startswith(BASE_WORD + " "):
+        found = re.fullmatch(rf"{BASE_WORD} (sha256:[0-9a-f]{{64}})", second)
+        if not found:
+            raise ParseError("this base line is damaged. Leave it exactly as `print` wrote it (or delete the whole "
+                             "line: the text can then still be checked, but not applied)", 2, 1)
+        base = found.group(1)
     lines = _prepare(raw_lines[1:], 2)
     pos = 0
 
@@ -581,7 +590,7 @@ def parse_text(text: str) -> ParsedFile:
     if pos != len(lines):
         extra = lines[pos]
         raise ParseError("nothing may come after `end file`", extra.no, extra.col)
-    return ParsedFile(name, parsed)
+    return ParsedFile(name, parsed, base)
 
 
 def _region(lines: list, pos: int, end: str, opened: _Line) -> list:

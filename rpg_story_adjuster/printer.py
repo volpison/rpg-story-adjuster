@@ -26,7 +26,8 @@ from . import blocks, forms, routes, shops
 from .commands import table
 from .model import COMMANDS
 from .patch import same_json
-from .textformat import FORMAT, HEADER, INDENT, VERSION  # noqa: F401  (the printer's own names for them)
+from .fingerprint import lists_fingerprint
+from .textformat import BASE_WORD, FORMAT, HEADER, INDENT, VERSION  # noqa: F401  (the printer's own names for them)
 from .textjson import dumps as _json
 from .walker import walk_files
 
@@ -48,7 +49,8 @@ def print_file(name: str, value, event: int | None = None, page: int | None = No
 
     `event` (an event, common event or troop ID) and `page` (counted from 1) keep only that part, for reading:
     the result is then not the whole file and is not meant to be read back."""
-    out = [HEADER, f"file {_json(name)}"]
+    base = lists_fingerprint(name, value)
+    out = [HEADER, *([f"{BASE_WORD} {base}"] if base else []), f"file {_json(name)}"]
     lists = [cl for cl in walk_files({name: value}).lists if cl.kind == COMMANDS]
     if event is not None or page is not None:
         lists = [cl for cl in lists if _wanted(name, value, cl, event, page)]

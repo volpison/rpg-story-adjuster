@@ -1,4 +1,5 @@
 #! rpg-story-text 1
+#! base sha256:79db1cb0031087a877b8affc21d1a9147d16b9953550e715648bd6b1007c12d0
 file "Map001.json"
 event 1 "EV001"
   page 1

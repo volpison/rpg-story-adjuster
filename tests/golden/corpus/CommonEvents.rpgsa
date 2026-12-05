@@ -1,4 +1,5 @@
 #! rpg-story-text 1
+#! base sha256:d145f7c26e0cf0a543078497cbd3cbd388ff847e3d34f5d802a45c5f081058d3
 file "CommonEvents.json"
 common event 1 "Greeting"
   show text face="" index=0 background=window position=bottom speaker="Narrator"

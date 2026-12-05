@@ -39,7 +39,8 @@ class PrintCommandTests(unittest.TestCase):
     def test_the_project_folder_can_be_given_instead_of_its_data_folder(self):
         code, out, _ = run("print", str(self.data.parent), "--file", "CommonEvents.json")
         self.assertEqual(code, 0)
-        self.assertTrue(out.startswith('#! rpg-story-text 1\nfile "CommonEvents.json"\ncommon event'))
+        self.assertTrue(out.startswith("#! rpg-story-text 1\n#! base sha256:"))
+        self.assertIn('\nfile "CommonEvents.json"\ncommon event', out)
 
     def test_one_event_and_one_page(self):
         value = corpus.project_data()["Map001.json"]

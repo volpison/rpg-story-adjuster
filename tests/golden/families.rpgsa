@@ -1,4 +1,5 @@
 #! rpg-story-text 1
+#! base sha256:6e87d6f1068391c65b145217741ca2d34bc876ff1195b5c17c5bd9a6fd8657fd
 file "Map001.json"
 event 1 "Every kind of command"
   page 1
