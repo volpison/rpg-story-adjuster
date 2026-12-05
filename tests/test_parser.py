@@ -264,6 +264,16 @@ class BadInputTests(unittest.TestCase):
         refused(self, page(head, "when 0", "end choices", "end choices"), 8, 5, "not open here")
         self.assertTrue(the_records(page(head, "when 0", "wait 1", "end choices")))
 
+    def test_thousands_of_digits_are_a_located_mistake(self):
+        big = "9" * 5000
+        refused(self, f"#! rpg-story-text {big}\n", 1, 1, "newer than this tool")
+        refused(self, page(f"raw {big} []"), 5, 9, "far too many digits")
+        refused(self, page(f"raw list\n  {big} 0 []\nend raw list"), 6, 3, "far too many digits")
+        refused(self, page("raw 9001 [" + big + "]"), 5, 14, "not valid JSON")
+        refused(self, page('show choices ["A"] cancel=disallow default=0 position=right background=window',
+                           f"when {big}"), 6, 10, "far too many digits")
+        refused(self, page("x").replace('event 1 "EV001"', f'event {big} "EV001"'), 3, 7, "far too many digits")
+
     def test_a_negative_command_number_is_a_raw_line(self):
         self.assertEqual(the_records(page("raw -1 []"))[0], {"code": -1, "indent": 0, "parameters": []})
         refused(self, page("raw -0 []"), 5, 9, "after `raw`")

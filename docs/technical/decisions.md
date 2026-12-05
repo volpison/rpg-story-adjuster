@@ -510,3 +510,7 @@ Decided: the `file:line:column:` form, because terminals and editors (VS Code, V
 Left out: a `--project` option that also compares headings and names with a game; reporting several mistakes per file (needs a parser that recovers, which would mean guessing); recursing into sub-folders (`print --out` writes a flat folder).
 
 Checked locally (not committed): the 313 files printed from game 2 are all `fine` (every file, ~30 seconds); a misspelled word in an edited copy is reported at the right line and column, exit code 1.
+
+After CodeRabbit's review of `check-text` (two minor findings, both valid):
+* *A folder that cannot be listed* (no permission) is now a message and exit code 2, not a traceback: the whole file selection is guarded for `OSError`.
+* *Thousands of digits in a number* made Python's own limit on `int()` raise a plain `ValueError` out of the parser, which would have stopped the whole run before the other files were reported. It is now a located `ParseError` in the parser (header version, event number, page number, `raw` code, `when N`, raw-list records), so the parser keeps its promise to raise only `ParseError`; a huge version number is reported as a newer version.

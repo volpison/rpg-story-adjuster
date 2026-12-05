@@ -43,16 +43,20 @@ def find_files(paths) -> list:
     found = []
     for raw in paths:
         path = Path(raw)
-        if path.is_dir():
-            inside = sorted(p for p in path.iterdir() if p.is_file() and p.suffix.lower() == EXTENSION)
-            if not inside:
-                raise TextCheckError(f"There is no {EXTENSION} file in {raw}. Give the folder that `print --out` "
-                                     "wrote, or the name of one file.")
-            found.extend(inside)
-        elif path.is_file():
-            found.append(path)
-        else:
-            raise TextCheckError(f"{raw} is not a file or a folder. Check the spelling of the path.")
+        try:
+            if path.is_dir():
+                inside = sorted(p for p in path.iterdir() if p.is_file() and p.suffix.lower() == EXTENSION)
+                if not inside:
+                    raise TextCheckError(f"There is no {EXTENSION} file in {raw}. Give the folder that `print --out` "
+                                         "wrote, or the name of one file.")
+                found.extend(inside)
+            elif path.is_file():
+                found.append(path)
+            else:
+                raise TextCheckError(f"{raw} is not a file or a folder. Check the spelling of the path.")
+        except OSError as error:
+            raise TextCheckError(f"{raw} could not be opened ({error.strerror or error}). Check that you are "
+                                 "allowed to read it, or give another path.") from None
     return found
 
 

@@ -2,6 +2,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -71,6 +72,34 @@ class CheckTextTests(unittest.TestCase):
         self.assertIn("There is no .rpgsa file in", err)
         with self.assertRaises(TextCheckError):
             find_files([str(self.root / "nope")])
+
+    def test_a_folder_that_cannot_be_listed_is_a_usage_error_not_a_traceback(self):
+        with mock.patch.object(Path, "iterdir", side_effect=PermissionError(13, "Permission denied")):
+            code, out, err = run("check-text", str(self.text))
+        self.assertEqual(code, 2)
+        self.assertIn("could not be opened (Permission denied)", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_numbers_with_thousands_of_digits_are_a_mistake_in_the_file_not_a_crash(self):
+        big = "9" * 5000
+        head = '#! rpg-story-text 1\nfile "Map001.json"\n'
+        cases = {
+            "version": f"#! rpg-story-text {big}\n",
+            "event": head + f'event {big} "x"\n',
+            "page": head + f'event 1 "x"\n  page {big}\n',
+            "raw code": head + f'event 1 "x"\n  page 1\n    raw {big} []\n  end page\nend event\nend file\n',
+            "json": head + f'event 1 "x"\n  page 1\n    raw 9001 [{big}]\n  end page\nend event\nend file\n',
+        }
+        good = self.root / "Good.rpgsa"
+        good.write_bytes(self.one.read_bytes())
+        for name, text in cases.items():
+            bad = self.root / "Bad.rpgsa"
+            bad.write_bytes(text.encode("utf-8"))
+            with self.subTest(name):
+                code, out, err = run("check-text", str(bad), str(good))
+                self.assertEqual(code, 1, out + err)
+                self.assertIn("Bad.rpgsa:", out)
+                self.assertIn("Good.rpgsa: fine", out)           # the later file was still checked
 
     def test_other_files_in_a_folder_are_left_alone(self):
         (self.text / "notes.txt").write_text("not a story text", encoding="utf-8")
