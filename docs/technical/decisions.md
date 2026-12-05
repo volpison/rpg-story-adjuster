@@ -523,7 +523,7 @@ Why: `apply-text` has to tell "you edited this list" from "the project changed s
 
 Decided:
 * *Event logic only,* not the whole file's bytes: moving a tile or renaming an event in the editor changes the file but not what a text edit can touch, so it must not make the text stale. Page conditions, names and everything else outside the command lists are outside the fingerprint, as they are outside the text.
-* *Optional and a comment,* so no version bump: an older reader treats it as a comment and ignores it; everything valid before is valid now. A text without it is read and checked but, later, refused by `apply-text`.
+* *Optional and a comment,* so no version bump: an older reader treats it as a comment and ignores it, and every text the printer wrote before is still valid (it reads as "no base"). A text without it is read and checked but, later, refused by `apply-text`. **One exception, found in review:** a second line that starts with `#! base` is now reserved. A hand-written comment such as `#! base notes` on line 2 was valid before and is now refused as a damaged base. Kept on purpose: a damaged hash (a character lost, upper case, another algorithm) should be reported at once, with its line, instead of reading silently as "no base" and failing later with a vaguer message. The printer never wrote comments, so no printed text is affected, and the message says what to do.
 * *Only on line 2.* A `#! base` line anywhere else is an ordinary comment, so a pasted line cannot change meaning.
 * *A text for one event or page carries the base of the whole file,* because staleness is about the file.
 * `printout` decided "this file has no event lists" by counting lines; it now looks at what the lines are (the base line made the count wrong).

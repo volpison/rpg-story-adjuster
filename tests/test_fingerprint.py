@@ -88,6 +88,16 @@ class BaseLineTests(unittest.TestCase):
                 self.assertEqual((caught.exception.line, caught.exception.column), (2, 1))
                 self.assertIn("base line is damaged", caught.exception.message)
 
+    def test_a_hand_written_comment_that_starts_like_the_base_line_is_the_one_exception(self):
+        with self.assertRaises(ParseError) as caught:
+            parse_text(f'{HEADER}\n#! base notes\nfile "Map001.json"\nend file\n')
+        self.assertEqual(caught.exception.line, 2)
+        # any other comment on line 2, or the same words further down, are still comments
+        for text in (f'{HEADER}\n# base notes\nfile "Map001.json"\nend file\n',
+                     f'{HEADER}\n#! baseline\nfile "Map001.json"\nend file\n',
+                     f'{HEADER}\nfile "Map001.json"\n#! base notes\nend file\n'):
+            self.assertIsNone(parse_text(text).base)
+
     def test_a_good_base_line_with_crlf_and_a_note_after_it(self):
         text = f'{HEADER}\r\n#! base {SHA}\r\n# my note\r\nfile "Map001.json"\r\nend file\r\n'
         self.assertEqual(parse_text(text).base, SHA)
