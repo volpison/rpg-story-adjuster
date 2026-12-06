@@ -222,6 +222,21 @@ class WhatIsRefusedTests(Base):
         self.assertIn('"Innkeeper" in the project', said)
         self.assertIn('"Landlord" in the text', said)
 
+    def test_a_refused_plan_carries_nothing_from_the_files_that_passed(self):
+        good = self.write("Troops.json", self.edited(
+            "Troops.json", lambda v: v[1]["pages"][0]["list"].insert(0, command(121, [6, 6, 0]))))
+        bad = self.write("Map001.json", self.printed("Map001.json").replace('event 3 ""', 'event 8 ""'))
+        plan = self.plan(good, bad)
+        self.assertFalse(plan.ok)
+        self.assertEqual((plan.changes, plan.patches, plan.signatures, plan.files), ((), {}, {}, ()))
+
+    def test_a_file_the_strict_reader_refuses_is_refused_even_when_nothing_changes(self):
+        path = self.write("Map001.json", self.printed("Map001.json"))
+        raw = (self.folder / "Map001.json").read_bytes()
+        (self.folder / "Map001.json").write_bytes(raw.replace(b'"width":3', b'"width":3,"width":3', 1))
+        self.before = files_of(self.folder)
+        self.assertIn("cannot be read strictly", self.refused(path))
+
     def test_every_refusal_of_a_file_is_listed_not_only_the_first(self):
         text = (self.printed("Map001.json").replace('event 1 "Innkeeper"', 'event 1 "X"')
                 .replace('event 3 ""', 'event 8 ""'))
@@ -289,6 +304,16 @@ class WarningsTests(Base):
     def test_a_call_to_a_common_event_that_exists_is_not(self):
         self.assertEqual(self.warnings("Map001.json", lambda v: v["events"][2]["pages"][0]["list"].insert(
             0, command(117, [1]))), [])
+
+    def test_a_new_switch_step_in_a_movement_route_is_checked_like_any_switch(self):
+        route = {"list": [{"code": 27, "indent": None, "parameters": [30]}, {"code": 0}], "repeat": False,
+                 "skippable": False, "wait": True}
+
+        def add(v):
+            v["events"][2]["pages"][0]["list"][:0] = [command(205, [-1, route]),
+                                                      command(505, [route["list"][0]])]
+        self.assertEqual(self.warnings("Map001.json", add),
+                         ["uses switch 30, but the game's last switch is 2 (the engine ignores it)."])
 
     def test_the_report_shows_the_warning_under_its_list(self):
         plan = self.plan(self.write("Map001.json", self.edited("Map001.json", lambda v: v["events"][2]["pages"][0][

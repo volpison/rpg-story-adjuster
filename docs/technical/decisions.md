@@ -560,3 +560,9 @@ Left out: showing the lists that did not change; a `--confirm` for warnings (the
 
 Checked locally (not committed): the printed corpus, read back unedited, changes nothing for every file; an edited text previews as one changed list. Not checked here: Windows, CI, a real game (the author's `femu0_data` with `print --out` then `plan-text` is the test to run).
 
+After CodeRabbit's review of `plan-text` (five minor findings, all valid):
+* *A refused plan carries nothing.* When any file is refused, `make_text_plan` returns only the refusals (no changes, patches, signatures or files), so a library caller that forgets to look at `ok` cannot apply half of it.
+* *The strict reader also runs when nothing changed.* The dry run skipped files with no changed list, so a file with a duplicate key was accepted when the text was unedited. `parse_with_spans` now runs on every named file before the clean return.
+* *Movement route steps are warned about too:* Switch ON and OFF (codes 27 and 28) inside Set Movement Route (205) and its step lines (505), read from the route step table.
+* *Guide:* warnings are only about what is new in the list; no common-event warnings when `CommonEvents.json` cannot be read or is not a list.
+

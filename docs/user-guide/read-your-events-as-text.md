@@ -64,7 +64,7 @@ The tool refuses (and says what to do) when:
 
 A text may hold only some events: cut the rest out of the file and work on one event. What the text leaves out is not touched, and never deleted.
 
-The tool also warns (it does not stop) when a changed list uses a switch or variable number the game does not have, or calls a common event the project does not have.
+The tool also warns (it does not stop) when your edit adds a use of a switch or variable number the game does not have (also in the Switch ON and OFF steps of a movement route), or a call to a common event the project does not have. It warns only about what is new in the list: a problem that was already there is not repeated. If the project's `CommonEvents.json` cannot be read or is not a JSON list, there are no common-event warnings.
 
 ## The second line of every file
 

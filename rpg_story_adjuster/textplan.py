@@ -40,6 +40,7 @@ from .commands import table
 from .fingerprint import lists_fingerprint
 from .model import COMMANDS
 from .patch import ListPatch, PatchError, patch_lists, same_json
+from .span import SpanParseError, parse_with_spans
 from .printer import list_owner, print_list
 from .project import data_folder, event_file_names, system_limits
 from .walker import is_map_file, walk_file
@@ -122,6 +123,8 @@ def make_text_plan(project: Path, paths) -> TextPlan:
         signatures[name] = one.signature
         if one.patches:
             patches[name] = one.patches
+    if refusals:                                # no partial plan: a refused plan carries nothing to apply
+        return TextPlan(refusals=tuple(refusals))
     return TextPlan(tuple(changes), tuple(refusals), tuple(sorted(by_file)),
                     sum(len(f.lists) for _, f in by_file.values()), signatures, patches)
 
@@ -188,6 +191,11 @@ def _plan_file(data: Path, name: str, path: Path, found, limits: dict, common_id
         if not same_json(_value_at(value, cl.path), pl.records):
             dirty.append((cl, pl))
     if one.refusals:
+        return one
+    try:
+        parse_with_spans(raw)                   # the reader that will patch the file, also when nothing changes
+    except SpanParseError as e:
+        one.refusals.append(f"{name} cannot be read strictly ({e}), so {path} cannot be applied to it.")
         return one
     if not dirty:
         return one
@@ -289,15 +297,33 @@ def _uses(records: list, limits: dict, common_ids) -> set:
         if record["code"] == 117 and common_ids is not None and isinstance(params, list) and params \
                 and type(params[0]) is int and params[0] not in common_ids:
             found.add(f"calls common event {params[0]}, which the project does not have.")
-        if table.coverage_of(record["code"]) != "table":
-            continue
-        for role in table.get(record["code"]).roles(params):
-            kind = _SWITCH_KINDS.get(role.kind)
-            if kind is None:
-                continue
+        numbers = []                            # (kind, number) of every switch or variable slot of the command
+        if table.coverage_of(record["code"]) == "table":
+            for role in table.get(record["code"]).roles(params):
+                kind = _SWITCH_KINDS.get(role.kind)
+                if kind is not None:
+                    numbers += [(kind, params[slot]) for slot in (role.index, role.end_index) if slot is not None]
+        for step in _route_steps(record["code"], params):       # Switch ON / OFF steps of a movement route
+            held = table.route_step(step.get("code")) if type(step.get("code")) is int else None
+            sub = step.get("parameters")
+            if held and held[1].kind == "switch" and isinstance(sub, list) and sub:
+                numbers.append(("switch", sub[0]))
+        for kind, number in numbers:
             last = limits.get(kind)
-            for slot in (role.index, role.end_index):
-                number = params[slot] if slot is not None else None
-                if type(number) is int and last is not None and number > last:
-                    found.add(f"uses {kind} {number}, but the game's last {kind} is {last} (the engine ignores it).")
+            if type(number) is int and last is not None and number > last:
+                found.add(f"uses {kind} {number}, but the game's last {kind} is {last} (the engine ignores it).")
     return found
+
+
+def _route_steps(code: int, params) -> list:
+    """The movement route steps (dicts) a command holds: Set Movement Route (205) holds a whole route, each
+    step line (505) holds one."""
+    if not isinstance(params, list):
+        return []
+    if code == 205 and len(params) > 1 and isinstance(params[1], dict) and isinstance(params[1].get("list"), list):
+        steps = params[1]["list"]
+    elif code == 505 and params:
+        steps = [params[0]]
+    else:
+        return []
+    return [step for step in steps if isinstance(step, dict)]
