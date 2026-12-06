@@ -47,7 +47,8 @@ Measured while writing this page, so the plan rests on data, not on the brainsto
 | Replace one page's list, prove the rest unchanged | `patch.py` (`ListPatch`, `patch_lists`) | present |
 | Plan, apply, undo | `plan.py`, `apply.py` | planned |
 | Blocks → text | `printer.py` | present: every command that occurs in the three real games has words; the actor changes stay `raw`; the `print` command writes it |
-| Text → records | `parser.py` | done (reader); `apply-text` planned |
+| Text → records | `parser.py` | done (reader) |
+| Text → plan | `textplan.py` | done (`plan-text`, read only); `apply-text` planned |
 | Command line | `cli.py` | planned |
 | Window (explorer) | `gui/` | last |
 

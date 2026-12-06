@@ -5,6 +5,7 @@ from rpg_story_adjuster.commands import table
 from rpg_story_adjuster.model import Problem
 from rpg_story_adjuster.plan import Plan
 from rpg_story_adjuster.scan import NOT_SEARCHED, ScanResult
+from rpg_story_adjuster.textplan import PREVIEW_LINES
 
 _USE = {"set": "sets it", "read": "reads it", "condition": "tests it"}
 _NAME = {"switch": "Switch", "variable": "Variable"}
@@ -181,3 +182,29 @@ def render_plan(plan: Plan) -> list:
         lines.append("")
         lines.append(f"Note: {w}")
     return lines
+
+
+def render_text_plan(plan) -> list:
+    """A text plan as lines. Always says that nothing was changed."""
+    n = len(plan.changes)
+    lines = ["This is a preview. Nothing in your project was changed."]
+    if plan.refusals:
+        lines += ["", "These texts cannot be applied:"]
+        lines += [f"  {r}" for r in plan.refusals]
+        return lines
+    files = len(plan.files)
+    lines.append(f"{files} {'file' if files == 1 else 'files'} read, {plan.lists} command "
+                 f"{'list' if plan.lists == 1 else 'lists'}.")
+    if not plan.changes:
+        lines += ["", "The text says what the project already has, so there is nothing to change."]
+        return lines
+    lines.append(f"{n} command {'list' if n == 1 else 'lists'} would change:")
+    for change in plan.changes:
+        lines += ["", f"{change.label}: {change.added} added, {change.removed} removed"]
+        shown = change.diff[:PREVIEW_LINES]
+        lines += [f"    {line}" for line in shown]
+        if len(change.diff) > len(shown):
+            lines.append(f"    ... and {len(change.diff) - len(shown)} more lines")
+        lines += [f"  Warning: this list {w}" for w in change.warnings]
+    return lines
+

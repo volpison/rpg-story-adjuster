@@ -17,8 +17,9 @@ from rpg_story_adjuster.checktext import TextCheckError, check_text
 from rpg_story_adjuster.plan import make_plan
 from rpg_story_adjuster.printout import print_one, print_project
 from rpg_story_adjuster.project import ProjectError, read_snapshot, walk_project
-from rpg_story_adjuster.report import render, render_plan
+from rpg_story_adjuster.report import render, render_plan, render_text_plan
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
+from rpg_story_adjuster.textplan import make_text_plan
 
 _PLAIN_NUMBER = re.compile(r"[0-9]+")            # ASCII digits only: str.isdigit() accepts "\u00b2"
 
@@ -66,6 +67,10 @@ def build_parser() -> argparse.ArgumentParser:
     text_parser = sub.add_parser("check-text", help="check that edited .rpgsa text files can be read back, and say "
                                  "where the first mistake of each is (read-only, needs no project)")
     text_parser.add_argument("path", nargs="+", help="a .rpgsa file, or a folder with .rpgsa files in it")
+    plan_text_parser = sub.add_parser("plan-text", help="preview what edited .rpgsa text files would change in a "
+                                      "project (changes nothing)")
+    plan_text_parser.add_argument("project", help="the project folder (or its data folder)")
+    plan_text_parser.add_argument("path", nargs="+", help="a .rpgsa file, or a folder with .rpgsa files in it")
     undo_parser = sub.add_parser("undo", help="put back the files of the last apply, from its backup")
     undo_parser.add_argument("project", help="the project folder (or its data folder)")
     undo_parser.add_argument("--operation", metavar="ID", help="undo this operation instead of the latest one")
@@ -112,6 +117,8 @@ def main(argv: list | None = None) -> int:
         return _print(args)
     if args.command == "check-text":
         return _check_text(args)
+    if args.command == "plan-text":
+        return _plan_text(args)
     kind, number = (SWITCH, args.switch) if args.switch is not None else (VARIABLE, args.variable)
     if number < 1:
         print("A switch or variable number starts at 1.", file=sys.stderr)
@@ -199,6 +206,17 @@ def _check_text(args) -> int:
         return 1
     print(f"All {len(report.results)} files can be read back. Nothing was changed.")
     return 0
+
+
+def _plan_text(args) -> int:
+    try:
+        plan = make_text_plan(Path(args.project), args.path)
+    except (ProjectError, TextCheckError) as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    for line in render_text_plan(plan):
+        print(line)
+    return 0 if plan.ok else 1
 
 
 def _check(args) -> int:

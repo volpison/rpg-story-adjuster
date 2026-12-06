@@ -61,25 +61,33 @@ def find_files(paths) -> list:
     return found
 
 
-def check_file(path: Path) -> FileResult:
-    """Read one text file back. Never raises for a mistake in the file; the result says what is wrong."""
+def read_text_file(path: Path):
+    """Read and parse one text file: (ParsedFile, "") or (None, "path:line:column: what to do"). Never raises for
+    a mistake in the file."""
     shown = str(path)
     try:
         data = path.read_bytes()
     except OSError as error:
-        return FileResult(shown, error=f"{shown}: the file could not be read ({error.strerror or error}).")
+        return None, f"{shown}: the file could not be read ({error.strerror or error})."
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as error:
         line = data.count(b"\n", 0, error.start) + 1
         column = len(data[data.rfind(b"\n", 0, error.start) + 1:error.start].decode("utf-8", "replace")) + 1
-        return FileResult(shown, error=f"{shown}:{line}:{column}: this is not UTF-8 text. Save the file as UTF-8 "
-                                       "(in Notepad: Save As, Encoding: UTF-8).")
+        return None, (f"{shown}:{line}:{column}: this is not UTF-8 text. Save the file as UTF-8 "
+                      "(in Notepad: Save As, Encoding: UTF-8).")
     try:
-        parsed = parse_text(text)
+        return parse_text(text), ""
     except ParseError as error:
-        return FileResult(shown, error=f"{shown}:{error.line}:{error.column}: {error.message}")
-    return FileResult(shown, lists=len(parsed.lists), commands=sum(len(p.records) for p in parsed.lists),
+        return None, f"{shown}:{error.line}:{error.column}: {error.message}"
+
+
+def check_file(path: Path) -> FileResult:
+    """Read one text file back. Never raises for a mistake in the file; the result says what is wrong."""
+    parsed, error = read_text_file(path)
+    if parsed is None:
+        return FileResult(str(path), error=error)
+    return FileResult(str(path), lists=len(parsed.lists), commands=sum(len(p.records) for p in parsed.lists),
                       has_base=parsed.base is not None)
 
 

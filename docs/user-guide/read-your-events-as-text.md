@@ -36,7 +36,35 @@ Map014.rpgsa:21:7: this line is not a command the tool knows. Check the spelling
 
 That is file, line, column, and what to do. Fix it and run the command again. The tool stops at the first mistake of each file, so a file with several needs several rounds. A text is accepted only if it is written the way the tool writes it (the [syntax page](../technical/syntax.md) lists the few freedoms: blank lines, `#` notes, any indentation). Save the files as **UTF-8 without BOM** (Notepad's "Save As" has the choice).
 
-This command only checks that the text can be read. It does **not** put your edits into the game yet.
+This command only checks that the text can be read. To see what your edits would change in the game, use `plan-text` (next section). Neither of them puts your edits into the game yet.
+
+## Preview what your edits would change
+
+```
+python -m rpg_story_adjuster plan-text PROJECT FOLDER_OR_FILE
+```
+
+`PROJECT` is your game's folder (or its `data` folder); the second part is what you gave `check-text`. The tool reads the text and your project and shows which command lists your edits change, as the lines added (`+`) and removed (`-`), with a little around them:
+
+```
+Map014.json · event 7 (Innkeeper) · page 1: 1 added, 1 removed
+      show text face="" index=0 background=window position=bottom speaker="Mia"
+    -   |Welcome, traveller.|
+    +   |Welcome, friend.|
+```
+
+**It changes nothing in your project.** It says so every time. If your text says exactly what the project already has, it says there is nothing to change.
+
+The tool refuses (and says what to do) when:
+
+* a file cannot be read back (the same line and column as `check-text`);
+* **the text is old**: the events in the project are no longer the ones it was printed from, because the editor or another change saved something since. Applying it would undo that change, so print the file again and carry your edits over to the new text (a compare tool such as the one in VS Code helps). Moving a tile in the editor does not make a text old; changing a command does (renaming an event does not either, but the heading's name then no longer matches the project's, see the last point);
+* the text has no `#! base` line (see below);
+* the text has an event or page the project does not have, or an event whose name differs from the project's. This version changes commands **inside** events and pages that exist; it does not add, remove, rename or reorder them.
+
+A text may hold only some events: cut the rest out of the file and work on one event. What the text leaves out is not touched, and never deleted.
+
+The tool also warns (it does not stop) when a changed list uses a switch or variable number the game does not have, or calls a common event the project does not have.
 
 ## The second line of every file
 
@@ -76,6 +104,6 @@ end event
 
 ## What it does not do (yet)
 
-* It does not put your edited text into your project (`check-text` only checks that it can be read). That comes later and will go through the same safe steps as the other changes: a plan, a backup and a check.
+* It does not put your edited text into your project yet (`check-text` checks that it can be read, `plan-text` previews what it would change). That comes next and will go through the same safe steps as the other changes: a plan, a backup and a check.
 * Event page conditions (the switch that makes a page run) are not in the text yet.
 * Names from your Database (switches, variables, items, actors) are not shown yet.
