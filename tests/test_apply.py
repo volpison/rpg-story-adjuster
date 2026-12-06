@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from rpg_story_adjuster.apply import (APPLIED, ROLLED_BACK, UNDONE, ApplyError, apply_plan,  # noqa: E402
                                       backups_folder, list_operations, undo_operation)
+from rpg_story_adjuster import apply as apply_module  # noqa: E402
 from rpg_story_adjuster.jsonio import WriteError, write_atomic  # noqa: E402
 from rpg_story_adjuster.plan import make_plan  # noqa: E402
 from rpg_story_adjuster.project import read_snapshot  # noqa: E402
@@ -585,6 +586,58 @@ class ManifestFieldTests(Base):
                     undo_operation(self.folder)
                 with self.assertRaisesRegex(ApplyError, "manifest is damaged|not valid"):
                     undo_operation(self.folder, "anything")
+
+
+class OtherKindsOfOperationTests(Base):
+    """The steps of an apply are the same for every kind of operation (a `_Job`); this uses a made-up kind to
+    show that backup, manifest, rollback and undo do not depend on switch and variable numbers."""
+
+    def job(self, verify=None, known=None):
+        sigs = read_snapshot(self.folder).signatures
+
+        def patch(originals):
+            return {"Map001.json": originals["Map001.json"] + b" "}
+        return apply_module._Job(signatures={"Map001.json": sigs["Map001.json"]}, patch=patch,
+                                 verify=verify or (lambda data, originals, changed: None),
+                                 fields={"kind": "made-up", "things": 3}, known=known,
+                                 nothing="no change", result={"things": 3})
+
+    def run_job(self, job):
+        with apply_module._locked(self.folder):
+            return apply_module._run(self.folder, job, WHEN, write_atomic)
+
+    def test_it_backs_up_records_its_own_fields_and_can_be_undone(self):
+        result = self.run_job(self.job())
+        self.assertEqual((result["files"], result["things"]), (["Map001.json"], 3))
+        manifest = json.loads((result["folder"] / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual((manifest["kind"], manifest["things"], manifest["status"]), ("made-up", 3, APPLIED))
+        self.assertEqual((result["folder"] / "Map001.json").read_bytes(), self.before["Map001.json"])
+        undo_operation(self.folder)
+        self.assertEqual(files_of(self.folder), self.before)
+
+    def test_a_failed_check_after_writing_puts_everything_back(self):
+        def verify(data, originals, changed):
+            raise ApplyError("the check said no")
+        with self.assertRaises(ApplyError) as caught:
+            self.run_job(self.job(verify=verify))
+        self.assertIn("Your files were put back as they were.", str(caught.exception))
+        self.assertEqual(files_of(self.folder), self.before)
+
+    def test_nothing_to_change_says_the_kinds_own_sentence(self):
+        job = self.job()
+        job = apply_module._Job(job.signatures, lambda originals: {}, job.verify, job.fields, None, "no change")
+        with self.assertRaises(ApplyError) as caught:
+            self.run_job(job)
+        self.assertEqual(str(caught.exception), "no change")
+
+    def test_a_file_that_appears_matters_only_when_the_kind_asks_for_it(self):
+        (self.folder / "Map099.json").write_bytes(b'{"events": []}')
+        self.run_job(self.job(known=None))                         # not watched: applies
+        undo_operation(self.folder)
+        with self.assertRaises(ApplyError) as caught:
+            self.run_job(self.job(known=frozenset({"Map001.json"})))
+        self.assertIn("Map099.json", str(caught.exception))
+        self.assertIn("appeared after the plan was made", str(caught.exception))
 
 
 if __name__ == "__main__":

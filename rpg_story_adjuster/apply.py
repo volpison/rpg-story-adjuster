@@ -1,6 +1,8 @@
 """Apply a plan to a game's data folder, and undo it. The only module that writes to a game project.
 
-The order is fixed, and each step is a promise:
+The order is fixed, and each step is a promise. The steps are the same for every kind of operation; what is
+specific to one kind (which files, how to patch them, how to check the result) is a `_Job`, and `_run` carries
+it out. Today the only kind is renumbering switches and variables (`apply_plan`).
 
   1. Refuse a plan that cannot be applied, has nothing to change, or needs confirmation that was not given.
   2. Signature check: every file the plan was built from must still have the same checksum. A file the editor
@@ -35,6 +37,7 @@ import hashlib
 import json
 import os
 import secrets
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -118,27 +121,49 @@ def _locked(data: Path):
 # apply
 # --------------------------------------------------------------------------------------------
 
+@dataclass(frozen=True)
+class _Job:
+    """What is specific to one kind of operation. Everything else in an apply (the signature check, the backup,
+    the writes, the rollback, the manifest, the lock) is the same promise for every kind, in `_run`."""
+    signatures: dict            # file -> sha256 the operation was made from: every one must still match
+    patch: Callable             # (originals) -> {name: new bytes}, only the files that really change
+    verify: Callable            # (data, originals, changed) -> None; raises ApplyError at the first difference
+    fields: dict                # what the manifest records about this kind of operation
+    known: frozenset | None = None      # files that are not "new"; None: a file that appears does not matter
+    nothing: str = "The files already hold the new numbers, so there is nothing to write."
+    result: dict = field(default_factory=dict)      # added to what the run returns
+
+
 def apply_plan(project: Path, plan: Plan, *, confirm: bool = False, now: datetime | None = None,
                writer: Callable = write_atomic) -> dict:
     """Apply `plan` to the project. Returns {"operation", "folder", "files", "numbers"} or raises ApplyError."""
     _refuse_unless_ready(plan, confirm)
     data = data_folder(Path(project))
     with _locked(data):
-        return _apply_locked(data, plan, now or datetime.now(), writer)
+        return _run(data, _renumber_job(plan), now or datetime.now(), writer)
 
 
-def _apply_locked(data: Path, plan: Plan, when: datetime, writer: Callable) -> dict:
-    originals = _check_signatures(data, plan)
-    changed = _patched_files(originals, plan)                 # {name: new bytes}, only files that really change
+def _renumber_job(plan: Plan) -> _Job:
+    return _Job(
+        signatures=plan.signatures,
+        patch=lambda originals: _patched_files(originals, plan),
+        verify=lambda data, originals, changed: _verify(data, plan, originals, changed),
+        fields={"pairs": [list(p) for p in plan.pairs], "numbers": len(plan.changes)},
+        known=frozenset(plan.signatures) | {p.file for p in plan.coverage.problems},
+        result={"numbers": len(plan.changes)})
+
+
+def _run(data: Path, job: _Job, when: datetime, writer: Callable) -> dict:
+    originals = _check_signatures(data, job)
+    changed = job.patch(originals)                            # {name: new bytes}, only files that really change
     if not changed:
-        raise ApplyError("The files already hold the new numbers, so there is nothing to write.")
+        raise ApplyError(job.nothing)
     operation = when.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(2)
     folder = backups_folder(data) / operation
     manifest = {
         "file_type": FILE_TYPE, "schema_version": SCHEMA_VERSION, "min_reader_version": MIN_READER_VERSION,
         "tool_version": __version__, "operation": operation, "created": when.isoformat(timespec="seconds"),
-        "sequence": _next_sequence(data), "status": APPLYING, "pairs": [list(p) for p in plan.pairs],
-        "numbers": len(plan.changes),
+        "sequence": _next_sequence(data), "status": APPLYING, **job.fields,
         "files": {name: {"before": _sha(originals[name]), "after": _sha(new)} for name, new in changed.items()},
     }
     _write_backup(folder, changed, originals, manifest)
@@ -148,7 +173,7 @@ def _apply_locked(data: Path, plan: Plan, when: datetime, writer: Callable) -> d
             _still(data / name, manifest["files"][name]["before"])    # the editor may have saved since the check
             attempted.append(name)                                  # from here on a half-written file is ours
             writer(data / name, new)
-        _verify(data, plan, originals, changed)
+        job.verify(data, originals, changed)
     except (OSError, ApplyError, ProjectError) as e:
         failed = _restore(data, folder, attempted, manifest)
         if failed:
@@ -166,7 +191,7 @@ def _apply_locked(data: Path, plan: Plan, when: datetime, writer: Callable) -> d
         _update_manifest(folder, status=ROLLED_BACK, reason=str(e))
         raise ApplyError(f"{e}\nYour files were put back as they were.") from None
     _update_manifest(folder, status=APPLIED)
-    return {"operation": operation, "folder": folder, "files": sorted(changed), "numbers": len(plan.changes)}
+    return {"operation": operation, "folder": folder, "files": sorted(changed), **job.result}
 
 
 def _residual(path: Path) -> str | None:
@@ -207,25 +232,25 @@ def _refuse_unless_ready(plan: Plan, confirm: bool) -> None:
                          "incomplete search (see the preview). Applying it anyway needs your confirmation.")
 
 
-def _check_signatures(data: Path, plan: Plan) -> dict:
-    """The bytes of every file the plan depends on, after checking each against its signature."""
+def _check_signatures(data: Path, job: _Job) -> dict:
+    """The bytes of every file the operation depends on, after checking each against its signature."""
     originals = {}
-    names = set(plan.signatures)
+    names = set(job.signatures)
     for name in sorted(names):
         try:
             raw = (data / name).read_bytes()
         except OSError:
             raise ApplyError(f"{name} cannot be read now, but the plan was made from it. Make the plan again.") \
                 from None
-        if _sha(raw) != plan.signatures[name]:
+        if _sha(raw) != job.signatures[name]:
             raise ApplyError(f"{name} changed after the plan was made (the RPG Maker editor may have saved it). "
                              "Nothing was written. Close the editor and make the plan again.")
         originals[name] = raw
-    known = names | {p.file for p in plan.coverage.problems}      # a file that could not be read is not new
-    appeared = sorted(set(event_file_names(data)) - known)
-    if appeared:
-        raise ApplyError(f"{', '.join(appeared)} appeared after the plan was made. Nothing was written. "
-                         "Make the plan again.")
+    if job.known is not None:
+        appeared = sorted(set(event_file_names(data)) - job.known)      # a file that could not be read is not new
+        if appeared:
+            raise ApplyError(f"{', '.join(appeared)} appeared after the plan was made. Nothing was written. "
+                             "Make the plan again.")
     return originals
 
 
