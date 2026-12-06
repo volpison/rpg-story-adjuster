@@ -115,6 +115,23 @@ def _list_lines(value, cl, depth: int) -> list:
     return _raw_list(original, depth)
 
 
+def list_owner(name: str, value, cl) -> tuple:
+    """(id, name, page) of the event, common event or troop that the list `cl` belongs to, as the printer
+    writes them in the headings; `page` counts from 1 and is None for a common event."""
+    if name == "CommonEvents.json":
+        owner, index, page = value[cl.path[0]], cl.path[0], None
+    elif name == "Troops.json":
+        owner, index, page = value[cl.path[0]], cl.path[0], cl.path[2] + 1
+    else:
+        owner, index, page = value["events"][cl.path[1]], cl.path[1], cl.path[3] + 1
+    return _id(owner, index), _name(owner), page
+
+
+def print_list(value, cl, depth: int = 0) -> list:
+    """The lines of one command list of the parsed file `value`, exactly as `print_file` writes them."""
+    return _list_lines(value, cl, depth)
+
+
 def _id(owner, index: int) -> int:
     ident = owner.get("id") if isinstance(owner, dict) else None
     return ident if type(ident) is int else index

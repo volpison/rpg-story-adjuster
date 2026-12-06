@@ -140,6 +140,7 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 - [x] `check-text`: read edited `.rpgsa` files and report the first mistake of each with file, line and column (changes nothing, needs no project)
 - [ ] Gate R4: after an edit only the intended values changed
 - [x] Base fingerprint: `print` writes `#! base sha256:...` (a fingerprint of the file's command lists) so that `apply-text` can refuse text printed from event logic that has changed since
+- [x] `plan-text`: parse, match to the project by file, event and page, refuse old text, find the changed lists, preview them as a diff (changes nothing)
 - [ ] `apply-text`: plan, preview as a diff, signature check, backup, `ListPatch` per **dirty page**, rollback, Undo, rescan
 - [ ] **Range splitting** for reassign: a range that contains the ID becomes the parts before, the new ID and the parts after
 - [ ] Documented limit: for a given page, edit in the text or in the editor between two applies, not both (no three-way merge)

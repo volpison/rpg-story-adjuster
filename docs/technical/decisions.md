@@ -542,3 +542,29 @@ Decided: no behaviour change. The manifest gets no new field yet; the operation-
 
 Checked locally (not committed): the old and the new code, run on the same copies of a project, give byte-identical results for apply, Undo, a forced write failure with rollback, a stale plan and a file that appeared after the plan; the only manifest difference was the `undone` time stamp. New unit tests run the shared steps with a made-up kind of operation (backup, own manifest fields, rollback on a failed check, the "nothing to change" sentence, the "appeared" check only when asked for). Not checked here: Windows, CI.
 
+## 2026-12-06: `plan-text`, the read-only half of `apply-text`
+
+What: `python -m rpg_story_adjuster plan-text PROJECT PATH...` reads `.rpgsa` files and a project and says which command lists the text would change, and why it refuses when it refuses. Code: `textplan.py` (`make_text_plan`, pure apart from reading), `report.py` (`render_text_plan`), `cli.py` (thin). Exit code 0 when the text can be applied (also when there is nothing to change), 1 for a refusal, 2 for a path or project that is not there. It writes nothing.
+
+Why: `apply-text` is the one new piece that writes to a game from text. Everything it decides (what is dirty, what is refused, what the new bytes are) is made first, here, where a mistake costs nothing and the author can look at the preview; `apply-text` then only carries the plan out through the safe steps of `apply.py`.
+
+Decided:
+* *Order of refusals:* parse every text first (a mistake stops everything, with line and column), then per data file: it must be an editable one, named once; the base check; then matching. A stale file is refused before its lists are matched, because a mismatch in lists of old text is noise.
+* *Match by file, ID and page, and by heading name.* A name that differs is refused, once per event. Missing events or pages in the project are refused; events or pages left out of the text are never touched.
+* *Dirty means `same_json` differs* from the list as the file has it (not from the lists the walker kept): a project list with entries the walker skipped is a `raw list` in the text and is compared as the file has it.
+* *The dry run is part of the plan.* `patch_lists` runs in memory on the bytes that were read, so a file the strict reader refuses (duplicate keys) or a list that cannot be written is refused by the plan, not at apply time. The plan keeps the signature of each file it read and the patches for `apply-text`.
+* *The preview is printed by the printer,* old and new, and diffed as text (`difflib`), so what is shown is what the text says. The printer got two small public helpers for it (`list_owner`, `print_list`); `checktext.read_text_file` was split out of `check_file` so both read a file the same way.
+* *Warnings never block:* a switch or variable above the game's last (from `System.json`) and a call to a common event the project does not have, counted only when new in the list (the old list is compared), so an old oddity is not repeated.
+
+Left out: showing the lists that did not change; a `--confirm` for warnings (they are information); editing page conditions or names; plans across text for files the project lacks.
+
+Checked locally (not committed): the printed corpus, read back unedited, changes nothing for every file; an edited text previews as one changed list. Not checked here: Windows, CI, a real game (the author's `femu0_data` with `print --out` then `plan-text` is the test to run).
+
+After CodeRabbit's review of `plan-text` (five minor findings, all valid):
+* *A refused plan carries nothing.* When any file is refused, `make_text_plan` returns only the refusals (no changes, patches, signatures or files), so a library caller that forgets to look at `ok` cannot apply half of it.
+* *The strict reader also runs when nothing changed.* The dry run skipped files with no changed list, so a file with a duplicate key was accepted when the text was unedited. `parse_with_spans` now runs on every named file before the clean return.
+* *Movement route steps are warned about too:* Switch ON and OFF (codes 27 and 28) inside Set Movement Route (205) and its step lines (505), read from the route step table.
+* *Guide:* warnings are only about what is new in the list; no common-event warnings when `CommonEvents.json` cannot be read or is not a list.
+
+First run on a real game (the author's, 313 files printed by an older version, so none had a base line): `plan-text` refused all of them, correctly, but printed the same sentence 313 times. The report now lists the first 8 refusals, then "... and N more, most likely for the same reason", and when a `#! base` line is missing it says to print again (`print --out` overwrites the files in the folder). The plan itself still holds every refusal.
+

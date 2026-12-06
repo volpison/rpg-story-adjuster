@@ -61,6 +61,8 @@ Modules appear with their phase. Present:
 * `forms.py`: the friendly words for single commands, `say` and `unsay` (the same table both ways; `say` returns a line only if `unsay` reads it back to the same parameters). So far Control Switches, Control Variables, Show Text, Show Choices, Show Scrolling Text, Comment and Script (the word; the lines are text lines), Loop, Break Loop, Label, Jump to Label, Common Event, Wait, sounds, pictures, Plugin Command, screen effects, animations, Transfer Player, changes of gold, items, names and switches, Battle Processing and more condition kinds (declared as field lists, one declaration for both directions) and the switch, variable and script kinds of Conditional Branch (its opener line; the block words stay the printer's). `textjson.py`: JSON on one line for the text.
 * `cli.py` and `__main__.py`: the command line (`scan`, `plan` read only; `apply` and `undo` write through `apply.py`). Thin.
 
+* `textplan.py`: planning edited text against a project (`make_text_plan`): parse, base check, match by file, event ID and page, changed lists, dry-run patch, preview, warnings. Reads only. `report.py` words it (`render_text_plan`); the `plan-text` command in `cli.py` calls it.
+
 Planned: `plan` and `apply` (reassign, with backup, signature check, rollback and rescan), `apply-text` (carry parsed lists into a project).
 
 ### Changing a number in a file
