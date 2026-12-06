@@ -566,3 +566,5 @@ After CodeRabbit's review of `plan-text` (five minor findings, all valid):
 * *Movement route steps are warned about too:* Switch ON and OFF (codes 27 and 28) inside Set Movement Route (205) and its step lines (505), read from the route step table.
 * *Guide:* warnings are only about what is new in the list; no common-event warnings when `CommonEvents.json` cannot be read or is not a list.
 
+First run on a real game (the author's, 313 files printed by an older version, so none had a base line): `plan-text` refused all of them, correctly, but printed the same sentence 313 times. The report now lists the first 8 refusals, then "... and N more, most likely for the same reason", and when a `#! base` line is missing it says to print again (`print --out` overwrites the files in the folder). The plan itself still holds every refusal.
+

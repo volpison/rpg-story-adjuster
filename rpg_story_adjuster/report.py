@@ -5,7 +5,7 @@ from rpg_story_adjuster.commands import table
 from rpg_story_adjuster.model import Problem
 from rpg_story_adjuster.plan import Plan
 from rpg_story_adjuster.scan import NOT_SEARCHED, ScanResult
-from rpg_story_adjuster.textplan import PREVIEW_LINES
+from rpg_story_adjuster.textplan import PREVIEW_LINES, REFUSALS_SHOWN
 
 _USE = {"set": "sets it", "read": "reads it", "condition": "tests it"}
 _NAME = {"switch": "Switch", "variable": "Variable"}
@@ -190,7 +190,12 @@ def render_text_plan(plan) -> list:
     lines = ["This is a preview. Nothing in your project was changed."]
     if plan.refusals:
         lines += ["", "These texts cannot be applied:"]
-        lines += [f"  {r}" for r in plan.refusals]
+        lines += [f"  {r}" for r in plan.refusals[:REFUSALS_SHOWN]]
+        if len(plan.refusals) > REFUSALS_SHOWN:
+            lines.append(f"  ... and {len(plan.refusals) - REFUSALS_SHOWN} more, most likely for the same reason.")
+        if any("no `#! base` line" in r for r in plan.refusals):
+            lines += ["", "Texts printed by an older version of the tool have no `#! base` line. Print again "
+                      "(`print PROJECT --out FOLDER` overwrites the files there) and redo your edits."]
         return lines
     files = len(plan.files)
     lines.append(f"{files} {'file' if files == 1 else 'files'} read, {plan.lists} command "

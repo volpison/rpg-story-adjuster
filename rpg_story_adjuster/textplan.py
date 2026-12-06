@@ -45,6 +45,7 @@ from .printer import list_owner, print_list
 from .project import data_folder, event_file_names, system_limits
 from .walker import is_map_file, walk_file
 
+REFUSALS_SHOWN = 8               # refusals listed before "... and N more" (a whole folder can fail the same way)
 PREVIEW_LINES = 40              # the lines of one list's preview shown before "... and N more"
 _SWITCH_KINDS = {"switch": "switch", "switch_range": "switch", "variable": "variable", "variable_range": "variable"}
 

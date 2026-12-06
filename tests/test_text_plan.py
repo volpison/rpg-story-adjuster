@@ -323,6 +323,21 @@ class WarningsTests(Base):
         self.assertIn("Nothing in your project was changed.", text)
 
 
+class LongRefusalListTests(Base):
+    def test_a_folder_of_old_texts_is_reported_briefly_with_the_way_out(self):
+        for number in range(1, 13):                                  # twelve old texts, none with a base line
+            (self.folder / f"Map{number:03d}.json").write_bytes((self.folder / "Map001.json").read_bytes())
+            lines = self.printed("Map001.json").split("\n")
+            (self.texts / f"Map{number:03d}.rpgsa").write_text(
+                "\n".join(lines[:1] + lines[2:]).replace("Map001.json", f"Map{number:03d}.json"), encoding="utf-8")
+        plan = self.plan(self.texts)
+        self.assertEqual(len(plan.refusals), 12)
+        out = render_text_plan(plan)
+        self.assertEqual(sum("no `#! base` line, so" in line for line in out), 8)
+        self.assertIn("  ... and 4 more, most likely for the same reason.", out)
+        self.assertTrue(any("older version of the tool" in line for line in out))
+
+
 class CommandLineTests(Base):
     def test_plan_text_prints_the_preview_and_exits_0(self):
         path = self.write("Map001.json", self.edited(
