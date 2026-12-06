@@ -531,3 +531,14 @@ Decided:
 Left out: a hash per page (so that the refusal could name the pages that changed; the text would carry thousands of hashes); a hash of the file bytes (stale after every tile edit).
 
 Checked locally on real data (not committed): game 2 prints 313 files with a base each (17 s), all read back and pass `check-text`; changing a tile in a copy of Map014 leaves its fingerprint as it was.
+
+## 2026-12-05: `apply.py` is split into "what to write" and "how to write it safely" (pure refactor)
+
+What: the steps every operation shares (check the signatures, take the backup and manifest, write each file atomically, run the check, roll back on any failure) moved out of the renumbering code into one `_run(data, job, when, writer)`. What is particular to an operation is a small frozen `_Job`: the signatures to check, a function that makes the new bytes, a function that proves the result, the extra manifest fields, which files count as "known", and the sentence for "nothing to change". `apply_plan` now builds a `_Job` for renumbering and calls `_run`. `undo_operation` is untouched: it never knew about switches or variables, only about files and their hashes.
+
+Why: `apply-text` (the next two pull requests) must reuse backup, rollback and Undo as they are. A second copy of the safety code would be the most dangerous code in the project written twice. Doing the move first, alone, means a reviewer can check it as a move (CONVENTIONS: moves and behaviour changes are separate).
+
+Decided: no behaviour change. The manifest gets no new field yet; the operation-kind field (with `min_reader_version` 2) comes with `apply-text`, where it is needed and can be tested.
+
+Checked locally (not committed): the old and the new code, run on the same copies of a project, give byte-identical results for apply, Undo, a forced write failure with rollback, a stale plan and a file that appeared after the plan; the only manifest difference was the `undone` time stamp. New unit tests run the shared steps with a made-up kind of operation (backup, own manifest fields, rollback on a failed check, the "nothing to change" sentence, the "appeared" check only when asked for). Not checked here: Windows, CI.
+
