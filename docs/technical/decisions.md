@@ -570,7 +570,7 @@ First run on a real game (the author's, 313 files printed by an older version, s
 
 ## 2026-12-07: `apply-text` (PR 4 of the plan)
 
-What: `python -m rpg_story_adjuster apply-text PROJECT PATH...` makes the text plan (`plan-text`), prints it, and carries it into the project through the same safe steps as `apply`: signature check of every named file, lock, backup with manifest read back, `patch_lists` per file, signature check right before each write, atomic write, rollback on any failure, Undo. Code: `apply.py` (`apply_text_plan`, `_text_job`, `NothingToApply`), `textverify.py`, `cli.py`.
+What: `python -m rpg_story_adjuster apply-text PROJECT PATH...` makes the text plan (`plan-text`), prints it, and carries it into the project through the same safe steps as `apply`: signature check of every named file, lock, backup (the copies of the originals are read back and compared, then the manifest is written), `patch_lists` per file, signature check right before each write, atomic write, rollback on any failure, Undo. Code: `apply.py` (`apply_text_plan`, `_text_job`, `NothingToApply`), `textverify.py`, `cli.py`.
 
 Decided:
 * *Reuse, not copy.* The text operation is a second `_Job` for `_run` (PR 2). No safety step is written twice.
@@ -584,4 +584,9 @@ Decided:
 Left out: applying only some of the changed lists (`--only`); a dry-run flag (`plan-text` is it); adding or removing events and pages.
 
 Checked here: 602 tests, including injected write failures (first file, second file, a torn write), an editor save between two writes, a changed unnamed file, a file that appears, a lock left over, a wrong patcher, undo after apply, an old manifest without `kind`, and the corpus with every command shape. Mutation check: switching off part (a) of the check fails five tests; switching off (b) fails the wrong-patcher test. Not checked here: Windows, CI, a real game (the author's smoke test, R5: open the changed game in RPG Maker MZ).
+
+After CodeRabbit's review of `apply-text` (three minor findings, all valid):
+* *The decision entry overstated the backup check:* the copies of the original files are read back and compared; the manifest is written after that, not read back before the first write. Corrected above.
+* *An unreadable data folder is an error, not a traceback:* `textverify.capture` (run under the lock, before the first write) now reports an unreadable folder or project as `CheckFailed`, and `_text_job` turns that into an `ApplyError` saying nothing was changed.
+* *Read problems are compared without list positions.* A problem's sentence contains the index of the entry in its list, so a command added before an unreadable entry made the old problem look new and the apply was rolled back for nothing. `_problem_key` replaces the index after `list` with `*` and the check compares counted keys: the same problem moved is not new, an additional one still is. The test (an unreadable entry in a list, a command inserted before it) fails with the old comparison.
 

@@ -120,6 +120,35 @@ class ApplyTests(ApplyTextBase):
         self.assertEqual(files_of(folder), before)
 
 
+class ProblemsThatWereAlreadyThereTests(ApplyTextBase):
+    def with_an_unreadable_entry(self):
+        data = json.loads(json.dumps(self.data))
+        data["Map001.json"]["events"][2]["pages"][0]["list"].insert(0, "bogus")   # not a command: skipped, reported
+        from tests.fixtures import write_project
+        write_project(self.folder, data)
+        self.data = data
+        self.before = files_of(self.folder)
+
+    def test_a_command_added_before_an_unreadable_entry_is_not_a_new_problem(self):
+        self.with_an_unreadable_entry()
+        self.assertTrue(textverify.capture(self.folder).problems)             # the problem is there before
+        path = self.write("Map001.json", self.edited(
+            "Map001.json", lambda v: v["events"][2]["pages"][0]["list"].insert(0, command(121, [9, 9, 0]))))
+        result = self.apply([path])                                           # the entry moved from 0 to 1
+        self.assertEqual(result["files"], ["Map001.json"])
+
+    def test_the_place_of_a_problem_ignores_the_position_in_a_list_and_nothing_else(self):
+        from rpg_story_adjuster.model import Problem
+        key = textverify._problem_key
+        a = key(Problem("Map001.json", ("events", 2, "pages", 0, "list", 0), "is not a command, so it was skipped"))
+        b = key(Problem("Map001.json", ("events", 2, "pages", 0, "list", 5), "is not a command, so it was skipped"))
+        other_page = key(Problem("Map001.json", ("events", 2, "pages", 1, "list", 0), "is not a command, so it was skipped"))
+        other_event = key(Problem("Map001.json", ("events", 1, "pages", 0, "list", 0), "is not a command, so it was skipped"))
+        self.assertEqual(a, b)
+        self.assertNotEqual(a, other_page)
+        self.assertNotEqual(a, other_event)
+
+
 class UndoTests(ApplyTextBase):
     def test_undo_puts_every_byte_back(self):
         self.apply(self.two_files())
@@ -261,6 +290,16 @@ class WhenSomethingGoesWrongTests(ApplyTextBase):
             other.write_bytes(other.read_bytes() + b" ")
         with self.assertRaises(ApplyError):
             self.apply(paths, writer=sneaky)
+
+    def test_a_project_that_cannot_be_read_before_writing_is_an_error_not_a_traceback(self):
+        from unittest import mock
+        plan = self.plan(*self.one_file())
+        with mock.patch.object(textverify, "read_snapshot", side_effect=OSError("the disk is not there")):
+            with self.assertRaisesRegex(ApplyError, "could not be read before anything was written.*Nothing was changed"):
+                apply_text_plan(self.folder, plan, now=WHEN)
+        self.assertAllBack()
+        self.assertFalse(backups_folder(self.folder).exists())
+        self.assertFalse((self.folder / ".story-adjuster" / "lock").exists())          # the lock was let go
 
     def test_a_lock_left_over_stops_the_apply_before_anything_is_written(self):
         (self.folder / ".story-adjuster").mkdir()

@@ -180,7 +180,11 @@ def apply_text_plan(project: Path, plan: TextPlan, *, now: datetime | None = Non
 
 
 def _text_job(data: Path, plan: TextPlan) -> _Job:
-    before = textverify.capture(data)               # under the lock, before the first write
+    try:
+        before = textverify.capture(data)           # under the lock, before the first write
+    except textverify.CheckFailed as e:
+        raise ApplyError(f"The project could not be read before anything was written ({e}). "
+                         "Nothing was changed.") from None
 
     def patch(originals: dict) -> dict:
         changed = {}

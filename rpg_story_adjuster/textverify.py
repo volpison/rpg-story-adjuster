@@ -36,19 +36,38 @@ class CheckFailed(Exception):
 @dataclass(frozen=True)
 class State:
     files: dict          # every file directly in the data folder -> sha256
-    problems: tuple      # the read problems of the project, as sentences
+    problems: tuple      # the read problems of the project: (file, place without list positions, message)
 
 
 def capture(data: Path) -> State:
-    files = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(Path(data).iterdir()) if p.is_file()}
+    """The state of the data folder. Raises `CheckFailed` when it cannot be read (an unreadable file, no project)."""
+    try:
+        files = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                 for p in sorted(Path(data).iterdir()) if p.is_file()}
+    except OSError as e:
+        raise CheckFailed(f"the data folder cannot be read ({e.strerror or e})") from None
     return State(files, _problems(data))
 
 
 def _problems(data: Path) -> tuple:
     try:
-        return tuple(str(p) for p in read_snapshot(data).walk.problems)
-    except ProjectError as e:
+        return tuple(_problem_key(p) for p in read_snapshot(data).walk.problems)
+    except (ProjectError, OSError) as e:
         raise CheckFailed(f"the project cannot be read: {e}") from None
+
+
+def _problem_key(problem) -> tuple:
+    """A read problem without the position of its entry in a command list: a command added before an unreadable
+    entry moves that entry, and must not make the old problem look new. (Two problems of one kind in one list are
+    still two, because they are counted.)"""
+    place, after_list = [], False
+    for step in problem.path:
+        if after_list and isinstance(step, int):
+            place.append("*")
+        else:
+            place.append(str(step))
+        after_list = step == "list"
+    return (problem.file, "/".join(place), problem.message)
 
 
 def verify_text_result(data: Path, plan, before: State, changed: dict) -> None:
@@ -61,7 +80,8 @@ def verify_text_result(data: Path, plan, before: State, changed: dict) -> None:
         _prints_and_reads_back(name, value, mine)
     new = Counter(after.problems) - Counter(before.problems)
     if new:
-        raise CheckFailed("the project now has read problems it did not have before: " + "; ".join(sorted(new)))
+        raise CheckFailed("the project now has read problems it did not have before: " +
+                          "; ".join(sorted(f"{f} at {where}: {message}" for f, where, message in new)))
 
 
 def _nothing_else_changed(before: State, after: State, changed: dict) -> None:
