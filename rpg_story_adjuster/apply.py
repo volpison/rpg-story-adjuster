@@ -2,7 +2,8 @@
 
 The order is fixed, and each step is a promise. The steps are the same for every kind of operation; what is
 specific to one kind (which files, how to patch them, how to check the result) is a `_Job`, and `_run` carries
-it out. Today the only kind is renumbering switches and variables (`apply_plan`).
+it out. There are two kinds: renumbering switches and variables (`apply_plan`) and carrying edited text back into
+command lists (`apply_text_plan`, checked afterwards by `textverify.py`).
 
   1. Refuse a plan that cannot be applied, has nothing to change, or needs confirmation that was not given.
   2. Signature check: every file the plan was built from must still have the same checksum. A file the editor
@@ -37,6 +38,7 @@ import hashlib
 import json
 import os
 import secrets
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -44,16 +46,20 @@ from typing import Callable
 
 from rpg_story_adjuster import __version__
 from rpg_story_adjuster.jsonio import WriteError, write_atomic
-from rpg_story_adjuster.patch import IntPatch, PatchError, patch_ints
+from rpg_story_adjuster import textverify
+from rpg_story_adjuster.patch import IntPatch, PatchError, patch_ints, patch_lists
 from rpg_story_adjuster.plan import Plan
 from rpg_story_adjuster.project import ProjectError, data_folder, event_file_names, read_snapshot
 from rpg_story_adjuster.scan import scan
+from rpg_story_adjuster.textplan import TextPlan
 
 BACKUP_DIR = (".story-adjuster", "backups")
 MANIFEST = "manifest.json"
 FILE_TYPE = "rpg-story-adjuster-operation"
-SCHEMA_VERSION = 1                       # what this version writes
-MIN_READER_VERSION = 1                   # the oldest schema this version can still read
+SCHEMA_VERSION = 2                       # the newest manifest this version can read and write
+# Version history of the manifest: 1 = renumbering operations. 2 = adds the `kind` field and text operations.
+# A manifest says in `min_reader_version` which reader it needs: renumbering operations still say 1 (an older tool
+# can undo them), text operations say 2 (an older tool refuses them with "update the tool").
 
 LOCK = "lock"
 APPLYING, APPLIED, ROLLED_BACK, UNDONE = "applying", "applied", "rolled-back", "undone"
@@ -131,6 +137,8 @@ class _Job:
     fields: dict                # what the manifest records about this kind of operation
     known: frozenset | None = None      # files that are not "new"; None: a file that appears does not matter
     nothing: str = "The files already hold the new numbers, so there is nothing to write."
+    kind: str = "renumber"      # recorded in the manifest
+    schema: int = 1             # the manifest version this kind of operation needs a reader to know
     result: dict = field(default_factory=dict)      # added to what the run returns
 
 
@@ -153,6 +161,51 @@ def _renumber_job(plan: Plan) -> _Job:
         result={"numbers": len(plan.changes)})
 
 
+class NothingToApply(ApplyError):
+    """The text says what the project already has. Not a failure: nothing was written because nothing differs."""
+
+
+def apply_text_plan(project: Path, plan: TextPlan, *, now: datetime | None = None,
+                    writer: Callable = write_atomic) -> dict:
+    """Carry a text plan (`textplan.make_text_plan`) into the project. Returns {"operation", "folder", "files",
+    "lists"} or raises ApplyError (`NothingToApply` when the text changes nothing)."""
+    if not plan.ok:
+        raise ApplyError("This text cannot be applied: " + " ".join(plan.refusals[:3]) +
+                         (f" (and {len(plan.refusals) - 3} more)" if len(plan.refusals) > 3 else ""))
+    if not plan.changes:
+        raise NothingToApply("The text says what the project already has, so there is nothing to write.")
+    data = data_folder(Path(project))
+    with _locked(data):
+        return _run(data, _text_job(data, plan), now or datetime.now(), writer)
+
+
+def _text_job(data: Path, plan: TextPlan) -> _Job:
+    before = textverify.capture(data)               # under the lock, before the first write
+
+    def patch(originals: dict) -> dict:
+        changed = {}
+        for name, patches in sorted(plan.patches.items()):
+            try:
+                new = patch_lists(originals[name], list(patches))
+            except (PatchError, KeyError) as e:
+                raise ApplyError(f"{name}: {e}") from None
+            if new != originals[name]:
+                changed[name] = new
+        return changed
+
+    def verify(data: Path, originals: dict, changed: dict) -> None:
+        try:
+            textverify.verify_text_result(data, plan, before, changed)
+        except textverify.CheckFailed as e:
+            raise ApplyError(f"The check after writing failed: {e}.") from None
+
+    per_file = Counter(c.file for c in plan.changes)
+    return _Job(signatures=plan.signatures, patch=patch, verify=verify, kind="text", schema=2,
+                fields={"lists": len(plan.changes), "lists_per_file": dict(sorted(per_file.items()))},
+                nothing="The text says what the project already has, so there is nothing to write.",
+                result={"lists": len(plan.changes)})
+
+
 def _run(data: Path, job: _Job, when: datetime, writer: Callable) -> dict:
     originals = _check_signatures(data, job)
     changed = job.patch(originals)                            # {name: new bytes}, only files that really change
@@ -161,7 +214,7 @@ def _run(data: Path, job: _Job, when: datetime, writer: Callable) -> dict:
     operation = when.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(2)
     folder = backups_folder(data) / operation
     manifest = {
-        "file_type": FILE_TYPE, "schema_version": SCHEMA_VERSION, "min_reader_version": MIN_READER_VERSION,
+        "file_type": FILE_TYPE, "schema_version": job.schema, "min_reader_version": job.schema, "kind": job.kind,
         "tool_version": __version__, "operation": operation, "created": when.isoformat(timespec="seconds"),
         "sequence": _next_sequence(data), "status": APPLYING, **job.fields,
         "files": {name: {"before": _sha(originals[name]), "after": _sha(new)} for name, new in changed.items()},

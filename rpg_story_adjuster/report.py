@@ -184,18 +184,21 @@ def render_plan(plan: Plan) -> list:
     return lines
 
 
-def render_text_plan(plan) -> list:
-    """A text plan as lines. Always says that nothing was changed."""
+def render_text_plan(plan, *, applying: bool = False) -> list:
+    """A text plan as lines. As a preview it says that nothing was changed; before an apply it says nothing of the
+    kind (the apply follows), except that a refused plan wrote nothing."""
     n = len(plan.changes)
-    lines = ["This is a preview. Nothing in your project was changed."]
+    lines = [] if applying else ["This is a preview. Nothing in your project was changed."]
     if plan.refusals:
-        lines += ["", "These texts cannot be applied:"]
+        lines += ["", "These texts cannot be applied:"] if lines else ["These texts cannot be applied:"]
         lines += [f"  {r}" for r in plan.refusals[:REFUSALS_SHOWN]]
         if len(plan.refusals) > REFUSALS_SHOWN:
             lines.append(f"  ... and {len(plan.refusals) - REFUSALS_SHOWN} more, most likely for the same reason.")
         if any("no `#! base` line" in r for r in plan.refusals):
             lines += ["", "Texts printed by an older version of the tool have no `#! base` line. Print again "
                       "(`print PROJECT --out FOLDER` overwrites the files there) and redo your edits."]
+        if applying:
+            lines += ["", "Nothing was written."]
         return lines
     files = len(plan.files)
     lines.append(f"{files} {'file' if files == 1 else 'files'} read, {plan.lists} command "

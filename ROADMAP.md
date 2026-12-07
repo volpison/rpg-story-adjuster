@@ -141,9 +141,9 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 - [ ] Gate R4: after an edit only the intended values changed
 - [x] Base fingerprint: `print` writes `#! base sha256:...` (a fingerprint of the file's command lists) so that `apply-text` can refuse text printed from event logic that has changed since
 - [x] `plan-text`: parse, match to the project by file, event and page, refuse old text, find the changed lists, preview them as a diff (changes nothing)
-- [ ] `apply-text`: plan, preview as a diff, signature check, backup, `ListPatch` per **dirty page**, rollback, Undo, rescan
+- [x] `apply-text`: plan, preview as a diff, signature check, backup, `ListPatch` per **dirty list**, rollback, Undo, and a check after writing (gate R4: nothing else changed, the lists say what the text said, the files print and read back, no new read problem)
 - [ ] **Range splitting** for reassign: a range that contains the ID becomes the parts before, the new ID and the parts after
-- [ ] Documented limit: for a given page, edit in the text or in the editor between two applies, not both (no three-way merge)
+- [x] Documented limit: between a print and an apply, edit in the text or in the editor, not both: old text is refused (the base fingerprint) and you print again; there is no three-way merge
 
 **Exit criteria:** a page can go JSON → text → JSON and open in RPG Maker MZ with unchanged behaviour (R5, by the author's smoke test); a one-line text edit is a one-event diff; reassign handles ranges.
 

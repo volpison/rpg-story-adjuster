@@ -36,7 +36,7 @@ Map014.rpgsa:21:7: this line is not a command the tool knows. Check the spelling
 
 That is file, line, column, and what to do. Fix it and run the command again. The tool stops at the first mistake of each file, so a file with several needs several rounds. A text is accepted only if it is written the way the tool writes it (the [syntax page](../technical/syntax.md) lists the few freedoms: blank lines, `#` notes, any indentation). Save the files as **UTF-8 without BOM** (Notepad's "Save As" has the choice).
 
-This command only checks that the text can be read. To see what your edits would change in the game, use `plan-text` (next section). Neither of them puts your edits into the game yet.
+This command only checks that the text can be read. To see what your edits would change in the game, use `plan-text` (next section). Neither of them puts your edits into the game; `apply-text` does (below).
 
 ## Preview what your edits would change
 
@@ -65,6 +65,31 @@ The tool refuses (and says what to do) when:
 A text may hold only some events: cut the rest out of the file and work on one event. What the text leaves out is not touched, and never deleted.
 
 The tool also warns (it does not stop) when your edit adds a use of a switch or variable number the game does not have (also in the Switch ON and OFF steps of a movement route), or a call to a common event the project does not have. It warns only about what is new in the list: a problem that was already there is not repeated. If the project's `CommonEvents.json` cannot be read or is not a JSON list, there are no common-event warnings.
+
+## Put your edits into the game
+
+```
+python -m rpg_story_adjuster apply-text PROJECT FOLDER_OR_FILE
+```
+
+It does what `plan-text` shows, and then writes it. **Close the RPG Maker editor first, and work on a copy of the game the first time.** The steps, in this order:
+
+1. It shows the same preview as `plan-text`. If the text is refused, **nothing is written**.
+2. It makes a backup of every file it will change, in `data/.story-adjuster/backups/` (the same place as the other changes), and reads the backup back.
+3. It changes only the command lists your text changed. The rest of each file stays byte for byte as it was, and files your text did not name are not touched.
+4. It checks the result: no other file changed, every changed list says what your text said, and the changed files print and read back. If any check fails, or any write fails, **everything is put back from the backup** and the message says so.
+
+If it works, it prints where the backup is and the command to put everything back:
+
+```
+python -m rpg_story_adjuster undo PROJECT
+```
+
+`undo` restores the files byte for byte, and refuses (changing nothing) if a file was changed after the apply, so it cannot erase your later work.
+
+**After an apply, your text files are out of date** (the project changed), so applying them again is refused. Print again before the next edit. The same goes for changes you make in the RPG Maker editor: between a print and an apply, edit in the text or in the editor, not both.
+
+If the text says what the project already has, it says so and writes nothing.
 
 ## The second line of every file
 
@@ -104,6 +129,6 @@ end event
 
 ## What it does not do (yet)
 
-* It does not put your edited text into your project yet (`check-text` checks that it can be read, `plan-text` previews what it would change). That comes next and will go through the same safe steps as the other changes: a plan, a backup and a check.
+* It changes the commands **inside** existing events and pages. It does not add, remove, rename or reorder events or pages, and it does not change page conditions or anything outside the command lists (tiles, the Database).
 * Event page conditions (the switch that makes a page run) are not in the text yet.
 * Names from your Database (switches, variables, items, actors) are not shown yet.

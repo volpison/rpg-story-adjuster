@@ -34,7 +34,7 @@ If the old number is also used in places this version cannot edit (a range of se
 python -m rpg_story_adjuster undo PROJECT
 ```
 
-Puts back the files of the last apply, byte for byte, from its backup. Use `--operation ID` to pick another one (the ID is the name of the folder in the backups). Undo refuses, and changes nothing, when a file was **changed after the apply** (by you or by the editor), because restoring would erase that work. Then undo the later change first, or copy the file you want from the backup folder by hand.
+Puts back the files of the last apply (a renumbering, or an `apply-text` from [Read your events as text](read-your-events-as-text.md)), byte for byte, from its backup. Use `--operation ID` to pick another one (the ID is the name of the folder in the backups). Undo refuses, and changes nothing, when a file was **changed after the apply** (by you or by the editor), because restoring would erase that work. Then undo the later change first, or copy the file you want from the backup folder by hand.
 
 ## Where the backup is
 

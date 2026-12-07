@@ -62,6 +62,7 @@ class ListChange:
     added: int
     removed: int
     warnings: tuple = ()
+    key: tuple = ()             # (owner ID, page): where the text's own list is found again in a print
 
 
 @dataclass(frozen=True)
@@ -216,7 +217,7 @@ def _plan_file(data: Path, name: str, path: Path, found, limits: dict, common_id
         diff, added, removed = _diff(old_lines, new_lines)
         old = _value_at(value, cl.path)
         one.changes.append(ListChange(name, cl.label, cl.path, old, pl.records, diff, added, removed,
-                                      _warnings(old, pl.records, limits, common_ids)))
+                                      _warnings(old, pl.records, limits, common_ids), (pl.owner_id, pl.page)))
     one.patches = patches
     return one
 
