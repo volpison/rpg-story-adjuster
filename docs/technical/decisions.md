@@ -568,3 +568,26 @@ After CodeRabbit's review of `plan-text` (five minor findings, all valid):
 
 First run on a real game (the author's, 313 files printed by an older version, so none had a base line): `plan-text` refused all of them, correctly, but printed the same sentence 313 times. The report now lists the first 8 refusals, then "... and N more, most likely for the same reason", and when a `#! base` line is missing it says to print again (`print --out` overwrites the files in the folder). The plan itself still holds every refusal.
 
+## 2026-12-07: `apply-text` (PR 4 of the plan)
+
+What: `python -m rpg_story_adjuster apply-text PROJECT PATH...` makes the text plan (`plan-text`), prints it, and carries it into the project through the same safe steps as `apply`: signature check of every named file, lock, backup (the copies of the originals are read back and compared, then the manifest is written), `patch_lists` per file, signature check right before each write, atomic write, rollback on any failure, Undo. Code: `apply.py` (`apply_text_plan`, `_text_job`, `NothingToApply`), `textverify.py`, `cli.py`.
+
+Decided:
+* *Reuse, not copy.* The text operation is a second `_Job` for `_run` (PR 2). No safety step is written twice.
+* *Gate R4 re-reads the project and trusts nothing from the plan.* (a) the set of files in the data folder is the same, every unnamed file and every named-but-unchanged file has its checksum, every changed file has the checksum of the bytes written; (b) every changed list equals the text's list (`same_json`); (c) each changed file is printed and parsed again and each changed list read back equals the text's; (d) no read problem that was not there before. The "before" state is taken under the lock, right before the first write. (b) and (c) cannot fail while `patch_lists` is right, because (a) already pins the exact bytes; they are there for the day it is not, and a test makes `patch_lists` wrong on purpose to show that (b) sees it.
+* *Manifest schema 2.* New field `kind` (`renumber` or `text`). Text operations write `schema_version` 2 and `min_reader_version` 2, so an older tool refuses them with "update the tool" instead of guessing; renumbering operations keep 1, so older tools can still undo them. A manifest without `kind` is a renumbering operation. The manifest records the number of changed lists and per file, never the path of a text file (no local paths in project files).
+* *The plan is made before the lock, checked inside it.* The signature check under the lock is what makes this safe, as for `apply`. The preview printed is the plan that is applied (one plan, not two).
+* *No `--confirm`.* Warnings of `plan-text` are information, not a gate; the person has read the preview, the backup and Undo exist.
+* *After an apply the text is stale* (its base is the old project), so it cannot be applied twice. That is the base fingerprint doing its job, and the output says to print again.
+* *Nothing to change is not an error:* exit 0, nothing written, no backup folder.
+
+Left out: applying only some of the changed lists (`--only`); a dry-run flag (`plan-text` is it); adding or removing events and pages.
+
+Checked here: 602 tests, including injected write failures (first file, second file, a torn write), an editor save between two writes, a changed unnamed file, a file that appears, a lock left over, a wrong patcher, undo after apply, an old manifest without `kind`, and the corpus with every command shape. Mutation check: switching off part (a) of the check fails five tests; switching off (b) fails the wrong-patcher test. Not checked here: Windows, CI, a real game (the author's smoke test, R5: open the changed game in RPG Maker MZ).
+
+After CodeRabbit's review of `apply-text` (three minor findings, all valid):
+* *The decision entry overstated the backup check:* the copies of the original files are read back and compared; the manifest is written after that, not read back before the first write. Corrected above.
+* *An unreadable data folder is an error, not a traceback:* `textverify.capture` (run under the lock, before the first write) now reports an unreadable folder or project as `CheckFailed`, and `_text_job` turns that into an `ApplyError` saying nothing was changed.
+* *Read problems are compared without list positions.* A problem's sentence contains the index of the entry in its list, so a command added before an unreadable entry made the old problem look new and the apply was rolled back for nothing. `_problem_key` replaces the index after `list` with `*` and the check compares counted keys: the same problem moved is not new, an additional one still is. The test (an unreadable entry in a list, a command inserted before it) fails with the old comparison.
+* *A removed problem must not cancel a different new one* (a second CodeRabbit comment, on the fix above). With positions left out, replacing the unreadable `"bogus"` by a command and adding a `null` gave the same key, so the new unreadable entry passed. The key now also holds a short fingerprint of the offending value (read from the file, only for files that have a problem). The same entry moved is the same problem; a different one is new, even when the walker words it the same. An entry that is replaced by another unreadable one is therefore refused: the conservative side.
+

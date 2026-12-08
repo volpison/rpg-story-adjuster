@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from rpg_story_adjuster import __version__
-from rpg_story_adjuster.apply import ApplyError, apply_plan, undo_operation
+from rpg_story_adjuster.apply import ApplyError, NothingToApply, apply_plan, apply_text_plan, undo_operation
 from rpg_story_adjuster.check import GATES, check_project
 from rpg_story_adjuster.checktext import TextCheckError, check_text
 from rpg_story_adjuster.plan import make_plan
@@ -71,6 +71,10 @@ def build_parser() -> argparse.ArgumentParser:
                                       "project (changes nothing)")
     plan_text_parser.add_argument("project", help="the project folder (or its data folder)")
     plan_text_parser.add_argument("path", nargs="+", help="a .rpgsa file, or a folder with .rpgsa files in it")
+    apply_text_parser = sub.add_parser("apply-text", help="put edited .rpgsa text into a project: shows the "
+                                       "changes, makes a backup, checks the result, and can be undone")
+    apply_text_parser.add_argument("project", help="the project folder (or its data folder)")
+    apply_text_parser.add_argument("path", nargs="+", help="a .rpgsa file, or a folder with .rpgsa files in it")
     undo_parser = sub.add_parser("undo", help="put back the files of the last apply, from its backup")
     undo_parser.add_argument("project", help="the project folder (or its data folder)")
     undo_parser.add_argument("--operation", metavar="ID", help="undo this operation instead of the latest one")
@@ -119,6 +123,8 @@ def main(argv: list | None = None) -> int:
         return _check_text(args)
     if args.command == "plan-text":
         return _plan_text(args)
+    if args.command == "apply-text":
+        return _apply_text(args)
     kind, number = (SWITCH, args.switch) if args.switch is not None else (VARIABLE, args.variable)
     if number < 1:
         print("A switch or variable number starts at 1.", file=sys.stderr)
@@ -295,6 +301,40 @@ def _apply(args) -> int:
           "and every new number holds exactly the uses that moved to it.")
     print(f"Backup of the originals: {result['folder']}")
     print(f"To put everything back: python -m rpg_story_adjuster undo {_quote(args.project)}")
+    return 0
+
+
+def _apply_text(args) -> int:
+    try:
+        plan = make_text_plan(Path(args.project), args.path)
+    except (ProjectError, TextCheckError) as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    for line in render_text_plan(plan, applying=True):
+        print(line)
+    if not plan.ok:
+        return 1
+    print()
+    try:
+        result = apply_text_plan(Path(args.project), plan)
+    except NothingToApply as e:
+        print(str(e))
+        return 0
+    except ProjectError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    except ApplyError as e:
+        print(file=sys.stderr)
+        print(str(e), file=sys.stderr)
+        return 1
+    files = result["files"]
+    print(f"Done: {result['lists']} command {'list' if result['lists'] == 1 else 'lists'} changed in {len(files)} "
+          f"{'file' if len(files) == 1 else 'files'} ({', '.join(files)}).")
+    print("Checked after writing: no other file changed, every changed list says what your text said, and the "
+          "changed files print and read back.")
+    print(f"Backup of the originals: {result['folder']}")
+    print(f"To put everything back: python -m rpg_story_adjuster undo {_quote(args.project)}")
+    print("Your text files are now out of date (the project changed). Print again before the next edit.")
     return 0
 
 
