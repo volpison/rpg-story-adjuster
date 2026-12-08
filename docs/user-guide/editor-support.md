@@ -8,9 +8,11 @@ The files for the editors are in the `editors` folder of the tool.
 
 ## Visual Studio Code
 
-1. Copy the folder `editors/vscode` into the folder of your VS Code extensions, and name the copy `rpg-story-text`. On Windows that folder is `.vscode\extensions` inside your user folder; on Linux and macOS it is `~/.vscode/extensions`.
-2. Close VS Code and open it again.
+1. Copy the folder `editors/vscode` into the folder of your VS Code extensions, and name the copy `rpg-story-adjuster.rpg-story-text-0.0.0` (VS Code wants *publisher.name-version*; the version is the one in `package.json`). You do not edit `extensions.json`. On Windows that folder is `.vscode\extensions` inside your user folder; on Linux and macOS it is `~/.vscode/extensions`.
+2. Close every VS Code window (check that no VS Code is left running) and open it again.
 3. Open an `.rpgsa` file. The language in the bottom right corner should say "RPG Story Text". If it says "Plain Text", click it and choose "RPG Story Text".
+
+If nothing is coloured, try the extension without copying anything: in a terminal run `code --extensionDevelopmentPath="PATH\TO\editors\vscode"` and open an `.rpgsa` file in the window that opens. In VS Code, the command "Developer: Show Running Extensions" tells whether "RPG Story Text" is loaded.
 
 ## Vim and Neovim
 
