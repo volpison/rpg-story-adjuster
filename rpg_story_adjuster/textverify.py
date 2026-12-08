@@ -36,7 +36,7 @@ class CheckFailed(Exception):
 @dataclass(frozen=True)
 class State:
     files: dict          # every file directly in the data folder -> sha256
-    problems: tuple      # the read problems of the project: (file, place without list positions, message)
+    problems: tuple      # the read problems: (file, place without list positions, message, what was there)
 
 
 def capture(data: Path) -> State:
@@ -51,15 +51,27 @@ def capture(data: Path) -> State:
 
 def _problems(data: Path) -> tuple:
     try:
-        return tuple(_problem_key(p) for p in read_snapshot(data).walk.problems)
+        problems = read_snapshot(data).walk.problems
+        values = {}                                 # a file is read once, and only when it has a problem
+        return tuple(_problem_key(p, _file_value(Path(data), p.file, values)) for p in problems)
     except (ProjectError, OSError) as e:
         raise CheckFailed(f"the project cannot be read: {e}") from None
 
 
-def _problem_key(problem) -> tuple:
-    """A read problem without the position of its entry in a command list: a command added before an unreadable
-    entry moves that entry, and must not make the old problem look new. (Two problems of one kind in one list are
-    still two, because they are counted.)"""
+def _file_value(data: Path, name: str, cache: dict):
+    if name not in cache:
+        try:
+            cache[name] = json.loads((data / name).read_bytes().decode("utf-8-sig"))
+        except (OSError, ValueError):
+            cache[name] = None
+    return cache[name]
+
+
+def _problem_key(problem, file_value=None) -> tuple:
+    """A read problem as (file, place, message, what was there). The place leaves out the position of the entry in
+    a command list: a command added before an unreadable entry moves that entry, and must not make the old problem
+    look new. What was there (a short signature of the offending value) keeps a *different* unreadable entry from
+    passing as the old one that was removed. Problems are counted, so a second one of a kind is still new."""
     place, after_list = [], False
     for step in problem.path:
         if after_list and isinstance(step, int):
@@ -67,7 +79,19 @@ def _problem_key(problem) -> tuple:
         else:
             place.append(str(step))
         after_list = step == "list"
-    return (problem.file, "/".join(place), problem.message)
+    return (problem.file, "/".join(place), problem.message, _signature(file_value, problem.path))
+
+
+def _signature(value, path) -> str:
+    """A short fingerprint of the JSON at `path` in `value` ("" when it cannot be found: then the place and the
+    message alone decide)."""
+    try:
+        for step in path:
+            value = value[step]
+        text = json.dumps(value, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+    except (KeyError, IndexError, TypeError, ValueError):
+        return ""
+    return hashlib.sha256(text.encode("ascii")).hexdigest()[:16]
 
 
 def verify_text_result(data: Path, plan, before: State, changed: dict) -> None:
@@ -81,7 +105,7 @@ def verify_text_result(data: Path, plan, before: State, changed: dict) -> None:
     new = Counter(after.problems) - Counter(before.problems)
     if new:
         raise CheckFailed("the project now has read problems it did not have before: " +
-                          "; ".join(sorted(f"{f} at {where}: {message}" for f, where, message in new)))
+                          "; ".join(sorted(f"{f} at {where}: {message}" for f, where, message, _ in new)))
 
 
 def _nothing_else_changed(before: State, after: State, changed: dict) -> None:

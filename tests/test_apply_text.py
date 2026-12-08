@@ -137,6 +137,40 @@ class ProblemsThatWereAlreadyThereTests(ApplyTextBase):
         result = self.apply([path])                                           # the entry moved from 0 to 1
         self.assertEqual(result["files"], ["Map001.json"])
 
+    def test_an_edit_that_swaps_the_unreadable_entry_for_another_is_rolled_back(self):
+        self.with_an_unreadable_entry()
+        path = self.write("Map001.json", self.edited(
+            "Map001.json", lambda v: v["events"][2]["pages"][0]["list"].__setitem__(
+                slice(0, 1), [command(121, [9, 9, 0]), None])))
+        plan = self.plan(path)
+        self.assertTrue(plan.ok, plan.refusals)
+        with self.assertRaisesRegex(ApplyError, "(?s)check after writing failed.*read problems.*put back"):
+            apply_text_plan(self.folder, plan, now=WHEN)
+        for name, raw in self.before.items():
+            self.assertEqual((self.folder / name).read_bytes(), raw, name)
+
+    def test_replacing_the_unreadable_entry_by_a_different_one_is_a_new_problem(self):
+        """"bogus" is replaced by a command and a `null` is added: the walker words both problems the same, so only
+        what was there tells them apart."""
+        self.with_an_unreadable_entry()
+        before = textverify.capture(self.folder)
+        data = json.loads(json.dumps(self.data))
+        data["Map001.json"]["events"][2]["pages"][0]["list"][0:1] = [command(121, [9, 9, 0]), None]
+        from tests.fixtures import write_project
+        write_project(self.folder, data)
+        after = textverify.capture(self.folder)
+        self.assertEqual([k[:3] for k in after.problems], [k[:3] for k in before.problems])      # same words
+        self.assertNotEqual(after.problems, before.problems)                                       # not the same entry
+
+    def test_the_same_unreadable_entry_moved_is_the_same_problem(self):
+        self.with_an_unreadable_entry()
+        before = textverify.capture(self.folder)
+        data = json.loads(json.dumps(self.data))
+        data["Map001.json"]["events"][2]["pages"][0]["list"].insert(0, command(121, [9, 9, 0]))
+        from tests.fixtures import write_project
+        write_project(self.folder, data)
+        self.assertEqual(textverify.capture(self.folder).problems, before.problems)
+
     def test_the_place_of_a_problem_ignores_the_position_in_a_list_and_nothing_else(self):
         from rpg_story_adjuster.model import Problem
         key = textverify._problem_key
