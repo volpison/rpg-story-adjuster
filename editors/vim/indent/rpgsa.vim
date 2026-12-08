@@ -17,7 +17,7 @@ function! GetRpgsaIndent() abort
   let l:indent = indent(l:prev)
   let l:before = getline(l:prev)
   let l:now = getline(v:lnum)
-  if l:before =~# '^\s*\(set movement route\|common event\|show choices\|when cancel\|if escape\|raw list\|if lose\|if win\|event\|troop\|else\|file\|loop\|page\|shop\|when\|if\)\(\s\|$\)\|^\s*battle\s.*\<\(can_escape=true\|can_lose=true\)\>'
+  if l:before =~# '^\s*\(set movement route\|common event\|show choices\|when cancel\|if escape\|raw list\|if lose\|if win\|event\|troop\|else\|file\|loop\|page\|shop\|when\|if\)\(\s\|$\)\|^\s*battle\s\%(\%(\s@{\)\@!.\)*\<\(can_escape=true\|can_lose=true\)\>'
     let l:indent += shiftwidth()
   endif
   if l:now =~# '^\s*\(end common event\|end raw list\|end choices\|when cancel\|end battle\|end event\|end route\|end troop\|if escape\|end file\|end loop\|end page\|end shop\|if lose\|end if\|if win\|else\|when\)\(\s\|$\)'

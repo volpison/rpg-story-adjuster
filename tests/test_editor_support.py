@@ -129,6 +129,8 @@ class Samples(unittest.TestCase):
         self.assertTrue(up.match("battle troop=21 can_escape=true can_lose=false"))
         self.assertTrue(up.match("battle variable=3 can_escape=false can_lose=true"))
         self.assertFalse(up.match("battle troop=21 can_escape=false can_lose=false"))   # one line, no `end battle`
+        self.assertFalse(up.match('battle troop=21 can_escape=false can_lose=false @{"note":"can_lose=true"}'))
+        self.assertTrue(up.match('battle troop=21 can_escape=false can_lose=true @{"note":"x"}'))
         self.assertFalse(up.match("set switch 5 = ON"))
         self.assertFalse(down.match("set switch 5 = ON"))
 
@@ -153,7 +155,7 @@ class RealVim(unittest.TestCase):
                       "  call add(out, l.' '.synIDattr(synID(l,indent(l)+1,1),'name'))\nendfor\n"
                       "enew\nset filetype=rpgsa\n"
                       "call setline(1,['battle troop=1 can_escape=false can_lose=false','wait 1','battle troop=1 can_escape=true can_lose=true',"
-                      "'if win','wait 1','end battle','if variable 3 >= 1','wait 2','else','wait 3','end if','wait 4'])\n"
+                      "'if win','wait 1','end battle','battle troop=1 can_escape=false can_lose=false @{\"n\":\"can_lose=true\"}','wait 5','if variable 3 >= 1','wait 2','else','wait 3','end if','wait 4'])\n"
                       "normal! gg=G\ncall add(out, 'indent '.join(map(range(1,line('$')), 'indent(v:val)'), ','))\n"
                       f"call writefile(out, {q(tmp / 'out.txt')})\nqa!\n")
             (tmp / "t.vim").write_text(script, encoding="utf-8")
@@ -162,7 +164,7 @@ class RealVim(unittest.TestCase):
         self.assertEqual(out[0], "rpgsa")
         indents = out.pop()
         got = {int(a): b for a, b in (x.split(" ") for x in out[1:])}
-        self.assertEqual(indents, "indent 0,0,0,0,2,0,0,2,0,2,0,0")
+        self.assertEqual(indents, "indent 0,0,0,0,2,0,0,0,0,2,0,2,0,0")
         for line, group in expected.items():
             self.assertEqual(got[line], group, f"line {line}")
 

@@ -85,7 +85,7 @@ def textmate(vocab: dict) -> dict:
 def language_configuration(vocab: dict) -> dict:
     """Comments, brackets and the indent rules (indent after an opener, outdent at a closer or a divider)."""
     plain = rf"(?:{_alternation(vocab['openers'])})(?:\s.*)?"
-    conditional = [rf"{word}\s.*\b(?:{'|'.join(flags)})\b.*" for word, flags in vocab["conditional_openers"].items()]
+    conditional = [rf"{word}\s(?:(?!\s@\{{).)*\b(?:{'|'.join(flags)})\b.*" for word, flags in vocab["conditional_openers"].items()]
     increase = r"^\s*(?:" + "|".join([plain, *conditional]) + ")$"
     decrease = rf"^\s*(?:{_alternation(vocab['closers'] + vocab['dividers'])})(?:\s.*)?$"
     return {
@@ -198,7 +198,7 @@ def vim_ftplugin() -> str:
 def vim_indent(vocab: dict) -> str:
     increase = rf"^\s*{_vim_words(vocab['openers'])}\(\s\|$\)"
     for word, flags in vocab["conditional_openers"].items():
-        increase += r"\|^\s*" + word + r"\s.*\<\(" + r"\|".join(flags) + r"\)\>"
+        increase += r"\|^\s*" + word + r"\s\%(\%(\s@{\)\@!.\)*\<\(" + r"\|".join(flags) + r"\)\>"
     keys = ",".join("0=" + phrase.replace(" ", "\\ ") for phrase in sorted(vocab["closers"] + vocab["dividers"]))
     decrease = rf"^\s*{_vim_words(vocab['closers'] + vocab['dividers'])}\(\s\|$\)"
     return "\n".join([

@@ -11,8 +11,8 @@ The files for the editors are in the `editors` folder of the tool.
 You need Node.js 22 or newer (`node --version`; on Windows `winget install OpenJS.NodeJS.LTS` installs the current one). In a terminal, in the folder `editors/vscode` of the tool:
 
 ```
-npx @vscode/vsce package --allow-missing-repository
-code --install-extension rpg-story-text-0.0.0.vsix
+npx @vscode/vsce package --allow-missing-repository --out rpg-story-text.vsix
+code --install-extension rpg-story-text.vsix
 ```
 
 `vsce` asks about a missing LICENSE file; answer `y`. Then close every VS Code window and open it again. Open an `.rpgsa` file: the language in the bottom right corner should say "RPG Story Text". If it says "Plain Text", click it and choose "RPG Story Text". After a new version of the tool, build and install the `.vsix` again (copying the folder does not update an installed extension). To remove it, uninstall "RPG Story Text" in the Extensions panel.

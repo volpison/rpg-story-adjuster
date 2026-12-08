@@ -583,7 +583,7 @@ Decided:
 
 Left out: applying only some of the changed lists (`--only`); a dry-run flag (`plan-text` is it); adding or removing events and pages.
 
-Checked here: 602 tests, including injected write failures (first file, second file, a torn write), an editor save between two writes, a changed unnamed file, a file that appears, a lock left over, a wrong patcher, undo after apply, an old manifest without `kind`, and the corpus with every command shape. Mutation check: switching off part (a) of the check fails five tests; switching off (b) fails the wrong-patcher test. Not checked here: Windows, CI, a real game (the author's smoke test, R5: open the changed game in RPG Maker MZ).
+Checked here: 602 tests, including injected write failures (first file, second file, a torn write), an editor save between two writes, a changed unnamed file, a file that appears, a lock left over, a wrong patcher, undo after apply, an old manifest without `kind`, and the corpus with every command shape. Mutation check: switching off part (a) of the check fails five tests; switching off (b) fails the wrong-patcher test. Not checked here: Windows, CI, a real game. (The author's smoke test, R5, was run the day after and is recorded under "R5 smoke test of `apply-text`" below.)
 
 After CodeRabbit's review of `apply-text` (three minor findings, all valid):
 * *The decision entry overstated the backup check:* the copies of the original files are read back and compared; the manifest is written after that, not read back before the first write. Corrected above.
@@ -616,3 +616,5 @@ After CodeRabbit's review of the editor-support pull request (8 comments, all va
 * *Vim `indentkeys` has every full closer and divider phrase* (`0=end\ if` ...), so the line is re-indented after its last character.
 * *The Vim test escapes its paths* (spaces, commas, apostrophes), and also checks the indentation of battles and `if`/`else` in real Vim.
 * *Docs:* the packaging needs Node 22 or newer (the pinned `vsce` is not reliably usable with Node 18); the Vim steps say to enable `filetype plugin indent on` and `syntax on`; an installed VS Code extension is updated by building and installing the `.vsix` again.
+* *The battle flags are read before the extras.* A plain `battle ... can_lose=false @{"note":"can_lose=true"}` must not indent: both indent rules look for the flags only in the text before ` @{`. The tests and the Vim run have this line.
+* *The `.vsix` has a fixed file name* (`--out rpg-story-text.vsix`), so the install and update steps do not depend on the version.
