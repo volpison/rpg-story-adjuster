@@ -130,6 +130,7 @@ class Samples(unittest.TestCase):
         self.assertFalse(down.match("set switch 5 = ON"))
 
 
+@unittest.skipIf(sys.platform == "win32", "the Vim that Windows runners carry is not run headless here; checked on Linux")
 @unittest.skipUnless(shutil.which("vim"), "vim is not installed")
 class RealVim(unittest.TestCase):
     def test_syntax_groups(self):
