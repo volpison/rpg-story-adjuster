@@ -1,0 +1,150 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "RPG Story Text",
+  "scopeName": "source.rpgsa",
+  "fileTypes": [
+    "rpgsa"
+  ],
+  "patterns": [
+    {
+      "include": "#header"
+    },
+    {
+      "include": "#comment"
+    },
+    {
+      "include": "#textline"
+    },
+    {
+      "include": "#control"
+    },
+    {
+      "include": "#raw"
+    },
+    {
+      "include": "#command"
+    },
+    {
+      "include": "#extras"
+    },
+    {
+      "include": "#line"
+    }
+  ],
+  "repository": {
+    "header": {
+      "name": "meta.preprocessor.rpgsa",
+      "match": "^\\s*#!.*$"
+    },
+    "comment": {
+      "name": "comment.line.number-sign.rpgsa",
+      "match": "^\\s*#.*$"
+    },
+    "textline": {
+      "match": "^(\\s*)(\\|)(.*)(\\|)(\\s*)$",
+      "captures": {
+        "2": {
+          "name": "punctuation.definition.string.rpgsa"
+        },
+        "3": {
+          "name": "string.unquoted.text-line.rpgsa",
+          "patterns": [
+            {
+              "name": "constant.character.escape.message-code.rpgsa",
+              "match": "\\\\(?:[A-Za-z]+\\[[0-9]*\\]|[{}$.|!<>^\\\\])"
+            }
+          ]
+        },
+        "4": {
+          "name": "punctuation.definition.string.rpgsa"
+        }
+      }
+    },
+    "control": {
+      "match": "^(\\s*)(exit event processing|set movement route|call common event|end common event|jump to label|common event|show choices|end choices|when cancel|break loop|end battle|end event|end route|end troop|if escape|end file|end loop|end page|end shop|if lose|battle|end if|if win|event|label|troop|else|file|loop|page|shop|wait|when|if)(?=\\s|$)",
+      "captures": {
+        "2": {
+          "name": "keyword.control.rpgsa"
+        }
+      }
+    },
+    "raw": {
+      "match": "^(\\s*)(end raw list|raw list|raw)(?=\\s|$)",
+      "captures": {
+        "2": {
+          "name": "keyword.other.raw.rpgsa"
+        }
+      }
+    },
+    "command": {
+      "match": "^(\\s*)(change battle background|change formation access|move away from player|turn away from player|change actor images|change party member|change transparency|show scrolling text|change menu access|change save access|move toward player|set event location|stepping animation|turn toward player|walking animation|change encounter|move lower right|move upper right|open save screen|fade out screen|move lower left|move upper left|return to title|set self switch|transfer player|change weapons|fade in screen|plugin command|rotate picture|show animation|turn 90 random|change armors|direction fix|erase picture|step backward|turn right 90|change items|fade out bgm|fade out bgs|flash screen|input number|move picture|set variable|shake screen|show balloon|show picture|step forward|turn left 90|change gold|change name|erase event|move random|select item|tint screen|transparent|turn random|move right|name input|replay bgm|scroll map|set switch|turn right|frequency|game over|move down|move left|show text|turn down|turn left|play bgm|play bgs|save bgm|turn 180|comment|move up|opacity|play me|play se|stop se|through|turn up|script|switch|weapon|armor|blend|image|speed|item|jump)(?=\\s|$)",
+      "captures": {
+        "2": {
+          "name": "support.function.command.rpgsa"
+        }
+      }
+    },
+    "extras": {
+      "match": "(@)(\\{.*\\})\\s*$",
+      "captures": {
+        "1": {
+          "name": "keyword.operator.extras.rpgsa"
+        },
+        "2": {
+          "name": "meta.embedded.json.rpgsa",
+          "patterns": [
+            {
+              "include": "source.json"
+            }
+          ]
+        }
+      }
+    },
+    "line": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.rpgsa",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.rpgsa",
+              "match": "\\\\(?:[\"\\\\/bfnrt]|u[0-9A-Fa-f]{4})"
+            }
+          ]
+        },
+        {
+          "match": "(?<![\\w-])([a-z][a-z0-9_]*)(=)",
+          "captures": {
+            "1": {
+              "name": "variable.parameter.rpgsa"
+            },
+            "2": {
+              "name": "keyword.operator.rpgsa"
+            }
+          }
+        },
+        {
+          "name": "constant.language.rpgsa",
+          "match": "(?<![\\w-])(?:slow_start_and_end|include_equipment|constant_speed|hidden_item_a|hidden_item_b|regular_item|transparent|slow_start|upper_left|triggered|variables|additive|disallow|exchange|key_item|multiply|repeated|slow_end|disable|pressed|bottom|branch|center|direct|enable|middle|normal|remove|retain|screen|weapon|window|armor|black|false|right|white|down|item|left|none|true|OFF|add|dim|top|ON|up)(?![\\w-])"
+        },
+        {
+          "name": "keyword.other.word.rpgsa",
+          "match": "(?<![\\w-])(?:self switch|game data|has item|variable|button|player|random|script|switch|faces|price|gold|is)(?![\\w-])"
+        },
+        {
+          "name": "constant.numeric.rpgsa",
+          "match": "(?<![\\w.])-?[0-9]+(?![\\w])"
+        },
+        {
+          "name": "keyword.operator.rpgsa",
+          "match": "\\.\\.|==|>=|<=|!=|\\+=|-=|\\*=|/=|%=|=|<|>"
+        },
+        {
+          "name": "punctuation.section.brackets.rpgsa",
+          "match": "[\\[\\]{}]"
+        }
+      ]
+    }
+  }
+}

@@ -1,5 +1,6 @@
 {
   "files": [
-    { "file": "rpg_story_adjuster/__init__.py", "kind": "regex", "pattern": "(__version__ = \")([^\"]+)(\")" }
+    { "file": "rpg_story_adjuster/__init__.py", "kind": "regex", "pattern": "(__version__ = \")([^\"]+)(\")" },
+    { "file": "editors/vscode/package.json", "kind": "json" }
   ]
 }

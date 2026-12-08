@@ -19,7 +19,7 @@ A command-line tool (Python, no dependencies in the core) for the event logic of
 
 ## Now
 
-Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write; **Phase 1**, the read-only scanner (command slots, scripts, message codes, conditions and triggers, movement routes). **Phase 2**, changing IDs (plan, apply, undo, the rescan proof), smoke-tested by the author on a real game; the optional label update in `System.json` is moved to the ideas for later. **Phase 3**, structure (blocks, list patching, the corpus and `check`), the syntax of the readable text and the printer with its `print` command (**Phase 4**) are done. **Phase 5** has its reader, the parser, with gate R3; `apply-text` (writing the parsed lists into a project, with gate R4) is next.
+Done: the house skeleton; the command table (34 codes, written from MZ's own definitions and checked against the engine source and ten real maps); the span reader, the patcher with its proof and the safe file write; **Phase 1**, the read-only scanner (command slots, scripts, message codes, conditions and triggers, movement routes). **Phase 2**, changing IDs (plan, apply, undo, the rescan proof), smoke-tested by the author on a real game; the optional label update in `System.json` is moved to the ideas for later. **Phase 3**, structure (blocks, list patching, the corpus and `check`), the syntax of the readable text and the printer with its `print` command (**Phase 4**) are done. **Phase 5**: the parser (gate R3), `check-text`, `plan-text` and `apply-text` (gate R4, Undo) are done and smoke-tested by the author on a real game (R5); range splitting for reassign is what remains. In **Phase 7**, editor colours for `.rpgsa` (VS Code, Vim) are done; the language server, plugin schemas and dialogue to events are not.
 
 ## The road, in one picture
 
@@ -33,7 +33,7 @@ The picture is drawn from this file: the summary lines below and the checkboxes 
  Phase 2  reassign ............... plan, apply, undo, rescan proof (numbers only)
  Phase 3  structure .............. page lists, blocks (lift and lower), the corpus gates
  Phase 4  read the story ......... the readable text, one way
- Phase 5  write the story ........ the parser, page-list patches, range splitting
+ Phase 5  write the story ........ the parser, plan-text, apply-text, range splitting
  Phase 6  explore ................ a window: tree, inspector, source, then scan and apply
  Phase 7  later .................. plugin schemas, dialogue to events, interop
 ```
@@ -125,7 +125,7 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 - [x] Printer, first version: every command as a `raw` line, with the block words and `|text|` lines; golden tests for the corpus
 - [x] Printer, the families in order of frequency: every command seen in the three real games has words (switches and variables, branches, text and choices, comments and scripts, loops, labels, common events, waits, sounds, pictures, plugin commands, screen effects, moving the player, changes of state, battles, shops and movement routes). Left as exact `raw` lines until a project needs them: the actor changes (311 to 318) and the rare condition kinds
 - [x] `print` on the command line for one event or page, one file or the whole project (to the console or to a folder of `.rpgsa` files); golden tests for the corpus and for every family
-- [ ] The user guide gets its first real page: how to read the text
+- [x] The user guide gets its first real page: how to read the text
 
 **Exit criteria:** the printed text of a real project is readable and deterministic; every unknown command is a `raw` line; golden tests pass.
 
@@ -138,7 +138,7 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 - [x] Parser for the Phase 4 syntax that accepts only what the printer could produce (plus the documented freedoms) and refuses the rest with a line and column, never a partial list
 - [x] Gate R3: `parse(print(x)) == x` on the corpus; a table of bad inputs that must be refused
 - [x] `check-text`: read edited `.rpgsa` files and report the first mistake of each with file, line and column (changes nothing, needs no project)
-- [ ] Gate R4: after an edit only the intended values changed
+- [x] Gate R4: after an edit only the intended values changed
 - [x] Base fingerprint: `print` writes `#! base sha256:...` (a fingerprint of the file's command lists) so that `apply-text` can refuse text printed from event logic that has changed since
 - [x] `plan-text`: parse, match to the project by file, event and page, refuse old text, find the changed lists, preview them as a diff (changes nothing)
 - [x] `apply-text`: plan, preview as a diff, signature check, backup, `ListPatch` per **dirty list**, rollback, Undo, and a check after writing (gate R4: nothing else changed, the lists say what the text said, the files print and read back, no new read problem)
@@ -167,7 +167,8 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 
 - [ ] **Plugin schemas:** an optional file describing a plugin command's arguments (including which are switches or variables), upgrading `raw` nodes to named ones for that project; lets reassign and the scanner cover them
 - [ ] **Dialogue / text → events:** structured scenes (markdown-like or YAML) to Show Text, choices and waits, inserted into a page; must round-trip through Phases 4 and 5
-- [ ] **Editor support** for the text files (`.rpgsa`): a VS Code grammar (TextMate), a Vim syntax file and indent/fold rules for the common editors, generated from the word table in `forms.py` so that they cannot drift (a CI check); colours for keywords, named arguments, `|text lines|` with their `\C[2]` message codes, and the JSON after `@`. Needs the parser (Phase 5) only for the next step: an optional language server (errors as you type, go to definition for `call common event 80`), as a separate package so that the core stays standard-library only
+- [x] **Editor support** for the text files (`.rpgsa`): a VS Code grammar (TextMate), a Vim syntax file and indent/fold rules, generated from the word tables (`editorwords.py`) so that they cannot drift (a test fails when they are stale or when the printer writes a word they lack); colours for keywords, named arguments, `|text lines|` with their `\C[2]` message codes, and the JSON after `@`
+- [ ] **Language server** (optional, a separate package so that the core stays standard-library only): errors as you type, go to definition for `call common event 80`
 - [ ] Interop with rpg-asset-tools ("open this map's assets")
 - [ ] Packaging and versioned releases
 

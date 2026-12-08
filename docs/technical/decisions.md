@@ -583,7 +583,7 @@ Decided:
 
 Left out: applying only some of the changed lists (`--only`); a dry-run flag (`plan-text` is it); adding or removing events and pages.
 
-Checked here: 602 tests, including injected write failures (first file, second file, a torn write), an editor save between two writes, a changed unnamed file, a file that appears, a lock left over, a wrong patcher, undo after apply, an old manifest without `kind`, and the corpus with every command shape. Mutation check: switching off part (a) of the check fails five tests; switching off (b) fails the wrong-patcher test. Not checked here: Windows, CI, a real game (the author's smoke test, R5: open the changed game in RPG Maker MZ).
+Checked here: 602 tests, including injected write failures (first file, second file, a torn write), an editor save between two writes, a changed unnamed file, a file that appears, a lock left over, a wrong patcher, undo after apply, an old manifest without `kind`, and the corpus with every command shape. Mutation check: switching off part (a) of the check fails five tests; switching off (b) fails the wrong-patcher test. Not checked here: Windows, CI, a real game. (The author's smoke test, R5, was run the day after and is recorded under "R5 smoke test of `apply-text`" below.)
 
 After CodeRabbit's review of `apply-text` (three minor findings, all valid):
 * *The decision entry overstated the backup check:* the copies of the original files are read back and compared; the manifest is written after that, not read back before the first write. Corrected above.
@@ -591,3 +591,30 @@ After CodeRabbit's review of `apply-text` (three minor findings, all valid):
 * *Read problems are compared without list positions.* A problem's sentence contains the index of the entry in its list, so a command added before an unreadable entry made the old problem look new and the apply was rolled back for nothing. `_problem_key` replaces the index after `list` with `*` and the check compares counted keys: the same problem moved is not new, an additional one still is. The test (an unreadable entry in a list, a command inserted before it) fails with the old comparison.
 * *A removed problem must not cancel a different new one* (a second CodeRabbit comment, on the fix above). With positions left out, replacing the unreadable `"bogus"` by a command and adding a `null` gave the same key, so the new unreadable entry passed. The key now also holds a short fingerprint of the offending value (read from the file, only for files that have a problem). The same entry moved is the same problem; a different one is new, even when the walker words it the same. An entry that is replaced by another unreadable one is therefore refused: the conservative side.
 
+
+## 2026-12-08: editor support for `.rpgsa`
+
+What: `editors/vscode` (TextMate grammar, language configuration with indent rules, `package.json`) and `editors/vim` (syntax, ftdetect, ftplugin, indent), written by `scripts/make_editor_support.py` from `rpg_story_adjuster/editorwords.py`.
+
+Decided:
+* *Generated, checked in, checked by a test.* The words come from the same tables as the printer and parser. Tests fail if the files are stale, and if any line the printer writes (corpus) or the syntax page shows starts with a word the vocabulary lacks. A new command therefore cannot be added without the colours knowing it.
+* *Line-start words are matched as whole phrases, longest first* (`end common event` before `end`), so a command is never coloured as its prefix. Vim lists the line-start rules last because the later match wins.
+* *No language server now.* It needs the parser as a library and a separate package; it stays an open box on the roadmap.
+* *Install by copying a folder.* No marketplace publishing, no signing; the extension is `private`.
+
+Left out: semantic colours (an unknown switch number), folding rules beyond indent, other editors.
+
+Checked here: Python `re` on the grammar patterns (compile, line starts, message codes, indent rules), and real Vim 9.1 (file type, syntax groups on a sample, indent function not exercised). Not checked here: the real VS Code tokenizer (the npm registry is unreachable here), Windows, CI. The author checks the colours in VS Code.
+
+### R5 smoke test of `apply-text` (recorded 2026-12-08)
+
+The author ran the whole path on a real game on 2026-12-07: `print --out`, edit one line of dialogue in a map's text, `plan-text`, `apply-text`, open the changed game (the edited line was shown in the game), then `undo` (the project was put back). The manifest said `kind` text, schema 2. Result: worked, no problems. The game is the author's own and is not named here. This is the R5 check of the JSON → text → JSON round trip for a one-line edit; range splitting (the other Phase 5 item) is not done, so Phase 5 stays open.
+
+After CodeRabbit's review of the editor-support pull request (8 comments, all valid):
+* *The extension's version is a release file.* `editors/vscode/package.json` is in `version-files.json`, so `node scripts/version.mjs set X` changes it and the generated-files test keeps passing; before, a release would have failed that test.
+* *A plain `battle` line (no escape or lose branch) opens no block.* `editorwords` has `conditional_openers`; both indent rules increase only if the line has `can_escape=true` or `can_lose=true`.
+* *Vim `indentkeys` has every full closer and divider phrase* (`0=end\ if` ...), so the line is re-indented after its last character.
+* *The Vim test escapes its paths* (spaces, commas, apostrophes), and also checks the indentation of battles and `if`/`else` in real Vim.
+* *Docs:* the packaging needs Node 22 or newer (the pinned `vsce` is not reliably usable with Node 18); the Vim steps say to enable `filetype plugin indent on` and `syntax on`; an installed VS Code extension is updated by building and installing the `.vsix` again.
+* *The battle flags are read before the extras.* A plain `battle ... can_lose=false @{"note":"can_lose=true"}` must not indent: both indent rules look for the flags only in the text before ` @{`. The tests and the Vim run have this line.
+* *The `.vsix` has a fixed file name* (`--out rpg-story-text.vsix`), so the install and update steps do not depend on the version.

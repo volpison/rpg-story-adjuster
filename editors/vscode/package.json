@@ -1,0 +1,36 @@
+{
+  "name": "rpg-story-text",
+  "displayName": "RPG Story Text",
+  "description": "Colours, comments and indent rules for .rpgsa files (readable RPG Maker MZ events), from rpg-story-adjuster.",
+  "version": "0.0.0",
+  "publisher": "rpg-story-adjuster",
+  "private": true,
+  "engines": {
+    "vscode": "^1.60.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "rpgsa",
+        "aliases": [
+          "RPG Story Text",
+          "rpgsa"
+        ],
+        "extensions": [
+          ".rpgsa"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "rpgsa",
+        "scopeName": "source.rpgsa",
+        "path": "./syntaxes/rpgsa.tmLanguage.json"
+      }
+    ]
+  }
+}
