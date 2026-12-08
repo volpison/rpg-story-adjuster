@@ -8,11 +8,16 @@ The files for the editors are in the `editors` folder of the tool.
 
 ## Visual Studio Code
 
-1. Copy the folder `editors/vscode` into the folder of your VS Code extensions, and name the copy `rpg-story-adjuster.rpg-story-text-0.0.0` (VS Code wants *publisher.name-version*; the version is the one in `package.json`). You do not edit `extensions.json`. On Windows that folder is `.vscode\extensions` inside your user folder; on Linux and macOS it is `~/.vscode/extensions`.
-2. Close every VS Code window (check that no VS Code is left running) and open it again.
-3. Open an `.rpgsa` file. The language in the bottom right corner should say "RPG Story Text". If it says "Plain Text", click it and choose "RPG Story Text".
+You need Node.js 18 or newer (`node --version`). In a terminal, in the folder `editors/vscode` of the tool:
 
-If nothing is coloured, try the extension without copying anything: in a terminal run `code --extensionDevelopmentPath="PATH\TO\editors\vscode"` and open an `.rpgsa` file in the window that opens. In VS Code, the command "Developer: Show Running Extensions" tells whether "RPG Story Text" is loaded.
+```
+npx @vscode/vsce@2.31.1 package --allow-missing-repository
+code --install-extension rpg-story-text-0.0.0.vsix
+```
+
+`vsce` asks about a missing LICENSE file; answer `y`. (The newest `vsce` needs Node 22; if you have that, you can leave out `@2.31.1`.) Then close every VS Code window and open it again. Open an `.rpgsa` file: the language in the bottom right corner should say "RPG Story Text". If it says "Plain Text", click it and choose "RPG Story Text". To remove it, uninstall "RPG Story Text" in the Extensions panel.
+
+To try it once without installing, run `code --extensionDevelopmentPath="PATH\TO\editors\vscode"` and open an `.rpgsa` file in the window that opens. "Developer: Show Running Extensions" in the command palette tells whether "RPG Story Text" is loaded.
 
 ## Vim and Neovim
 
