@@ -591,3 +591,17 @@ After CodeRabbit's review of `apply-text` (three minor findings, all valid):
 * *Read problems are compared without list positions.* A problem's sentence contains the index of the entry in its list, so a command added before an unreadable entry made the old problem look new and the apply was rolled back for nothing. `_problem_key` replaces the index after `list` with `*` and the check compares counted keys: the same problem moved is not new, an additional one still is. The test (an unreadable entry in a list, a command inserted before it) fails with the old comparison.
 * *A removed problem must not cancel a different new one* (a second CodeRabbit comment, on the fix above). With positions left out, replacing the unreadable `"bogus"` by a command and adding a `null` gave the same key, so the new unreadable entry passed. The key now also holds a short fingerprint of the offending value (read from the file, only for files that have a problem). The same entry moved is the same problem; a different one is new, even when the walker words it the same. An entry that is replaced by another unreadable one is therefore refused: the conservative side.
 
+
+## 2026-12-08: editor support for `.rpgsa`
+
+What: `editors/vscode` (TextMate grammar, language configuration with indent rules, `package.json`) and `editors/vim` (syntax, ftdetect, ftplugin, indent), written by `scripts/make_editor_support.py` from `rpg_story_adjuster/editorwords.py`.
+
+Decided:
+* *Generated, checked in, checked by a test.* The words come from the same tables as the printer and parser. Tests fail if the files are stale, and if any line the printer writes (corpus) or the syntax page shows starts with a word the vocabulary lacks. A new command therefore cannot be added without the colours knowing it.
+* *Line-start words are matched as whole phrases, longest first* (`end common event` before `end`), so a command is never coloured as its prefix. Vim lists the line-start rules last because the later match wins.
+* *No language server now.* It needs the parser as a library and a separate package; it stays an open box on the roadmap.
+* *Install by copying a folder.* No marketplace publishing, no signing; the extension is `private`.
+
+Left out: semantic colours (an unknown switch number), folding rules beyond indent, other editors.
+
+Checked here: Python `re` on the grammar patterns (compile, line starts, message codes, indent rules), and real Vim 9.1 (file type, syntax groups on a sample, indent function not exercised). Not checked here: the real VS Code tokenizer (the npm registry is unreachable here), Windows, CI. The author checks the colours in VS Code.

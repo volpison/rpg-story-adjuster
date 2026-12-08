@@ -1,0 +1,57 @@
+{
+  "comments": {
+    "lineComment": "#"
+  },
+  "brackets": [
+    [
+      "[",
+      "]"
+    ],
+    [
+      "{",
+      "}"
+    ]
+  ],
+  "autoClosingPairs": [
+    {
+      "open": "[",
+      "close": "]"
+    },
+    {
+      "open": "{",
+      "close": "}"
+    },
+    {
+      "open": "\"",
+      "close": "\"",
+      "notIn": [
+        "string"
+      ]
+    }
+  ],
+  "surroundingPairs": [
+    [
+      "[",
+      "]"
+    ],
+    [
+      "{",
+      "}"
+    ],
+    [
+      "\"",
+      "\""
+    ],
+    [
+      "|",
+      "|"
+    ]
+  ],
+  "indentationRules": {
+    "increaseIndentPattern": "^\\s*(?:set movement route|common event|show choices|when cancel|if escape|raw list|if lose|battle|if win|event|troop|else|file|loop|page|shop|when|if)(?:\\s.*)?$",
+    "decreaseIndentPattern": "^\\s*(?:end common event|end raw list|end choices|when cancel|end battle|end event|end route|end troop|if escape|end file|end loop|end page|end shop|if lose|end if|if win|else|when)(?:\\s.*)?$"
+  },
+  "folding": {
+    "offSide": true
+  }
+}
