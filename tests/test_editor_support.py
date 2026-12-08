@@ -126,6 +126,9 @@ class Samples(unittest.TestCase):
             self.assertTrue(up.match(line), line)
         for line in ("else", "end if", "when 1", "end page", "end route", "if win"):
             self.assertTrue(down.match(line), line)
+        self.assertTrue(up.match("battle troop=21 can_escape=true can_lose=false"))
+        self.assertTrue(up.match("battle variable=3 can_escape=false can_lose=true"))
+        self.assertFalse(up.match("battle troop=21 can_escape=false can_lose=false"))   # one line, no `end battle`
         self.assertFalse(up.match("set switch 5 = ON"))
         self.assertFalse(down.match("set switch 5 = ON"))
 
@@ -142,16 +145,24 @@ class RealVim(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             (tmp / "s.rpgsa").write_text(sample, encoding="utf-8")
-            script = (f"set rtp^={(ROOT / 'editors/vim').as_posix()}\nfiletype plugin indent on\nsyntax on\n"
-                      f"edit {(tmp / 's.rpgsa').as_posix()}\nlet out=[&ft]\n"
+            def q(path) -> str:                      # a Vim string literal for a path
+                return "'" + str(path).replace("\\", "/").replace("'", "''") + "'"
+            script = (f"execute 'set rtp^=' . escape({q(ROOT / 'editors/vim')}, ' ,\\')\nfiletype plugin indent on\nsyntax on\n"
+                      f"execute 'edit ' . fnameescape({q(tmp / 's.rpgsa')})\nlet out=[&ft]\n"
                       "for l in range(1,line('$'))\n"
                       "  call add(out, l.' '.synIDattr(synID(l,indent(l)+1,1),'name'))\nendfor\n"
-                      f"call writefile(out,'{(tmp / 'out.txt').as_posix()}')\nqa!\n")
+                      "enew\nset filetype=rpgsa\n"
+                      "call setline(1,['battle troop=1 can_escape=false can_lose=false','wait 1','battle troop=1 can_escape=true can_lose=true',"
+                      "'if win','wait 1','end battle','if variable 3 >= 1','wait 2','else','wait 3','end if','wait 4'])\n"
+                      "normal! gg=G\ncall add(out, 'indent '.join(map(range(1,line('$')), 'indent(v:val)'), ','))\n"
+                      f"call writefile(out, {q(tmp / 'out.txt')})\nqa!\n")
             (tmp / "t.vim").write_text(script, encoding="utf-8")
             subprocess.run(["vim", "-es", "-u", "NONE", "-N", "-S", str(tmp / "t.vim")], check=False, timeout=60)
             out = (tmp / "out.txt").read_text(encoding="utf-8").splitlines()
         self.assertEqual(out[0], "rpgsa")
+        indents = out.pop()
         got = {int(a): b for a, b in (x.split(" ") for x in out[1:])}
+        self.assertEqual(indents, "indent 0,0,0,0,2,0,0,2,0,2,0,0")
         for line, group in expected.items():
             self.assertEqual(got[line], group, f"line {line}")
 

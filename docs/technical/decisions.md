@@ -605,3 +605,14 @@ Decided:
 Left out: semantic colours (an unknown switch number), folding rules beyond indent, other editors.
 
 Checked here: Python `re` on the grammar patterns (compile, line starts, message codes, indent rules), and real Vim 9.1 (file type, syntax groups on a sample, indent function not exercised). Not checked here: the real VS Code tokenizer (the npm registry is unreachable here), Windows, CI. The author checks the colours in VS Code.
+
+### R5 smoke test of `apply-text` (recorded 2026-12-08)
+
+The author ran the whole path on a real game on 2026-12-07: `print --out`, edit one line of dialogue in a map's text, `plan-text`, `apply-text`, open the changed game (the edited line was shown in the game), then `undo` (the project was put back). The manifest said `kind` text, schema 2. Result: worked, no problems. The game is the author's own and is not named here. This is the R5 check of the JSON → text → JSON round trip for a one-line edit; range splitting (the other Phase 5 item) is not done, so Phase 5 stays open.
+
+After CodeRabbit's review of the editor-support pull request (8 comments, all valid):
+* *The extension's version is a release file.* `editors/vscode/package.json` is in `version-files.json`, so `node scripts/version.mjs set X` changes it and the generated-files test keeps passing; before, a release would have failed that test.
+* *A plain `battle` line (no escape or lose branch) opens no block.* `editorwords` has `conditional_openers`; both indent rules increase only if the line has `can_escape=true` or `can_lose=true`.
+* *Vim `indentkeys` has every full closer and divider phrase* (`0=end\ if` ...), so the line is re-indented after its last character.
+* *The Vim test escapes its paths* (spaces, commas, apostrophes), and also checks the indentation of battles and `if`/`else` in real Vim.
+* *Docs:* the packaging needs Node 22 or newer (the pinned `vsce` is not reliably usable with Node 18); the Vim steps say to enable `filetype plugin indent on` and `syntax on`; an installed VS Code extension is updated by building and installing the `.vsix` again.

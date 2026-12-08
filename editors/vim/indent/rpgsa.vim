@@ -4,7 +4,7 @@ if exists('b:did_indent')
 endif
 let b:did_indent = 1
 setlocal indentexpr=GetRpgsaIndent()
-setlocal indentkeys=o,O,0=end,0=else,0=when,0=if\ win,0=if\ escape,0=if\ lose
+setlocal indentkeys=o,O,0=else,0=end\ battle,0=end\ choices,0=end\ common\ event,0=end\ event,0=end\ file,0=end\ if,0=end\ loop,0=end\ page,0=end\ raw\ list,0=end\ route,0=end\ shop,0=end\ troop,0=if\ escape,0=if\ lose,0=if\ win,0=when,0=when\ cancel
 let b:undo_indent = 'setlocal indentexpr< indentkeys<'
 if exists('*GetRpgsaIndent')
   finish
@@ -17,7 +17,7 @@ function! GetRpgsaIndent() abort
   let l:indent = indent(l:prev)
   let l:before = getline(l:prev)
   let l:now = getline(v:lnum)
-  if l:before =~# '^\s*\(set movement route\|common event\|show choices\|when cancel\|if escape\|raw list\|if lose\|battle\|if win\|event\|troop\|else\|file\|loop\|page\|shop\|when\|if\)\(\s\|$\)'
+  if l:before =~# '^\s*\(set movement route\|common event\|show choices\|when cancel\|if escape\|raw list\|if lose\|if win\|event\|troop\|else\|file\|loop\|page\|shop\|when\|if\)\(\s\|$\)\|^\s*battle\s.*\<\(can_escape=true\|can_lose=true\)\>'
     let l:indent += shiftwidth()
   endif
   if l:now =~# '^\s*\(end common event\|end raw list\|end choices\|when cancel\|end battle\|end event\|end route\|end troop\|if escape\|end file\|end loop\|end page\|end shop\|if lose\|end if\|if win\|else\|when\)\(\s\|$\)'

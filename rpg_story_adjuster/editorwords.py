@@ -19,6 +19,7 @@ vocabulary.
   words      the words inside a line that are not at its start (`is`, `variable`, `random`, `faces` ...)
   openers    first words of lines after which the next line is indented (for indent rules)
   closers    first words of lines that end an indented part (`end ...`)
+  conditional_openers  {first word: the words one of which must be on the line} for a line that opens a block only then
   dividers   first words of lines that close the part above them and open a new one (`else`, `when` ...)
 """
 
@@ -31,7 +32,9 @@ _HEADINGS = ("file", "end file", "event", "end event", "common event", "end comm
 _RAW = ("raw", "raw list", "end raw list")
 
 # printer.py: _SECTION_WORDS and _CLOSER_WORDS, and the openers of its blocks
-_BLOCK_OPENERS = ("if", "loop", "show choices", "battle", shops.HEAD, routes.HEAD)
+_BLOCK_OPENERS = ("if", "loop", "show choices", shops.HEAD, routes.HEAD)
+# a Battle Processing is a block (closed by `end battle`) only with an escape or lose branch; otherwise one line
+_CONDITIONAL_OPENERS = {"battle": ("can_escape=true", "can_lose=true")}
 _BLOCK_DIVIDERS = ("else", "when", "when cancel", "if win", "if escape", "if lose")
 _BLOCK_CLOSERS = ("end if", "end loop", "end choices", "end battle", shops.END, routes.END)
 
@@ -69,7 +72,7 @@ def vocabulary() -> dict:
                 values.update(kind.values())
     flow = set(_FLOW)
     commands -= flow
-    blocks = set(_BLOCK_OPENERS) | set(_BLOCK_DIVIDERS) | set(_BLOCK_CLOSERS)
+    blocks = set(_BLOCK_OPENERS) | set(_CONDITIONAL_OPENERS) | set(_BLOCK_DIVIDERS) | set(_BLOCK_CLOSERS)
     flow -= blocks
     commands -= blocks
     return {
@@ -85,6 +88,7 @@ def vocabulary() -> dict:
         "closers": sorted(set(_BLOCK_CLOSERS) | {"end file", "end event", "end common event", "end troop",
                                                   "end page", "end raw list"}),
         "dividers": sorted(_BLOCK_DIVIDERS),
+        "conditional_openers": {word: sorted(flags) for word, flags in sorted(_CONDITIONAL_OPENERS.items())},
     }
 
 
