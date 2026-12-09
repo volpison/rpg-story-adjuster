@@ -618,3 +618,19 @@ After CodeRabbit's review of the editor-support pull request (8 comments, all va
 * *Docs:* the packaging needs Node 22 or newer (the pinned `vsce` is not reliably usable with Node 18); the Vim steps say to enable `filetype plugin indent on` and `syntax on`; an installed VS Code extension is updated by building and installing the `.vsix` again.
 * *The battle flags are read before the extras.* A plain `battle ... can_lose=false @{"note":"can_lose=true"}` must not indent: both indent rules look for the flags only in the text before ` @{`. The tests and the Vim run have this line.
 * *The `.vsix` has a fixed file name* (`--out rpg-story-text.vsix`), so the install and update steps do not depend on the version.
+
+## 2026-12-09: reassign splits ranges
+
+What: a Control Switches or Control Variables command whose range contains an old number (`switch 5 to 15`, old 10) becomes several commands in the same place: `5 to 9`, `47`, `11 to 15`. `plan` shows it (a section of its own), `apply` writes it.
+
+Decided:
+* *Same list, same order.* The pieces replace the command at its index, copy it (key order, `indent`, every other parameter, so a Control Variables operand is the same in each piece) and only change the two range numbers. The game sets IDs in increasing order, and so do the pieces, so even a script operand that reads an ID set earlier in the range sees the same values. A moved ID is a piece of its own, written at its old place in the order.
+* *The plan carries the new lists.* `plan.patches` is a `ListPatch` per command list that holds a split, with the number edits inside that list already made (a route step's number, the operand of the same command). Every other edit stays an `IntPatch` (`plan.int_changes`). Apply runs `patch_lists` first and `patch_ints` second on the result; each proves that nothing else changed. The old list in the patch is the one the plan read (the records' own dicts), so a file that changed since is refused by the list patcher as well as by the signature check.
+* *No new confirmation, no new manifest schema.* A split range is no longer "left on the old number", so it does not need `--confirm`. The manifest stays schema 1 (undo only needs the files and their checksums); it gains a `splits` count that older readers ignore.
+* *A range that contains a new number still blocks it,* unless the plan moves that number too (then the range is split and the number leaves it: a swap inside one range works).
+* *Check after writing:* the old number is in no range and has no uses; a new number has the uses that moved to it, and a split ID counts as a command of one ID (two numbers).
+* *Fallback:* if a list cannot be rebuilt from the records (an element the reader skipped), its ranges stay listed as before and the plan says so.
+
+Left out: merging neighbouring ranges that happen to touch afterwards; splitting for ranges in text (`apply-text` already writes whatever the text says).
+
+Checked here: unit tests on pieces (including a randomised check that the IDs set and their order stay the same), plans, apply, undo, and the byte-for-byte checks on a test project; the CLI run by hand on a test project. Not checked here: Windows, CI, a real game (the author's smoke test: split a range in a real map, open the game, undo).

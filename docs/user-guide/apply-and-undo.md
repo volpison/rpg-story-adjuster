@@ -26,7 +26,7 @@ If anything fails in steps 4 or 5, the files are put back from the backup and th
 
 ### When it asks you to confirm
 
-If the old number is also used in places this version cannot edit (a range of several numbers, a script, a message with `\V[n]`), or if the search had a hole (a file that could not be read, a command it does not know), the preview says so and `apply` stops. Run it again with `--confirm` to go ahead anyway. **The uses it could not edit keep the old number**, so the game may behave differently there; fix them by hand in the editor.
+If the old number is also used in places this version cannot edit (a script, a message with `\V[n]`), or if the search had a hole (a file that could not be read, a command it does not know), the preview says so and `apply` stops. Run it again with `--confirm` to go ahead anyway. **The uses it could not edit keep the old number**, so the game may behave differently there; fix them by hand in the editor.
 
 ## Undo
 

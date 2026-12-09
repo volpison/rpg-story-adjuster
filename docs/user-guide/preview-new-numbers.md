@@ -34,6 +34,7 @@ Map001.json
 
 * The first lines always say that nothing was changed.
 * Each line says **where** and **what** would change. "Control Switches" with a range of one switch has two numbers (the first and the last), which is why the number count can be higher than the place count.
+* **A range is split.** Control Switches and Control Variables can set several IDs at once ("switches 5 to 15"). If the number you move is inside such a range, the preview has a section "ranges of IDs would be split into several commands": that one command becomes several in the same place, for example `IDs 5 to 15 become 5 to 9, 47 (was 10), 11 to 15`. Every other ID of the range is still set, in the same order, with the same ON/OFF or the same operation, and the same indent. Only the moved ID gets the new number. In the editor you will see two or three commands where there was one.
 * **Swaps and chains work:** `--switch 10:47 --switch 47:10` swaps two switches; `--switch 10:47 --switch 47:48` moves 47 out of the way first.
 
 ## When the preview says "cannot be applied"
@@ -58,7 +59,7 @@ A "Switch ON" or "Switch OFF" step of a Set Movement Route is stored twice in th
 
 Some uses of the old number are found but cannot be changed by editing one number. They are listed under their own headings, and **a plan that has them will ask you to confirm before it is applied** (a later version):
 
-* a **range** such as "switches 5 to 15" that contains the old number;
+* a **range** that contains the old number, only when its command list could not be rebuilt (rare; the preview says so);
 * a **script** that names it (`$gameSwitches.value(10)`);
 * a **message** that shows a variable (`\V[10]`).
 

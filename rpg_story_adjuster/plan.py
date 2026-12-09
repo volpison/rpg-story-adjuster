@@ -10,18 +10,26 @@ Rules, each of them a refusal in `conflicts` so that nothing is left to guess:
   * a new number must not be used already. A number that the same plan moves away is free (swaps and chains
     work), but only for the uses the plan edits: a range, script or message that names it is not edited, so
     after the change it would silently mean something else;
-  * a range that contains a new number is a use of it, for the same reason.
+  * a range that contains a new number is a use of it, for the same reason (unless that number is moved by the
+    same plan: then the range is split, and the number leaves it).
 
-Uses of an old number that the plan cannot edit (a range that contains it, a script, a message text) are listed
-as `left`. Applying a plan that has any of them needs the person's confirmation (`needs_confirmation`). A
+A Control Switches or Control Variables command that sets a *range* containing an old number is split: the one
+command becomes several in the same place (the IDs before, the new number alone, the IDs after), with the same
+indent and the same other parameters. Every other ID of the range is still set, in the same order. The plan
+carries the new command lists (`patches`, for `patch_lists`) with every number edit inside those lists already in
+them; the edits elsewhere stay `changes` for `patch_ints` (`int_changes`).
+
+Uses of an old number that the plan cannot edit (a script, a message text, or a range in a list that could not be
+rebuilt) are listed as `left`. Applying a plan that has any of them needs the person's confirmation (`needs_confirmation`). A
 number built by a script (`value(x)`) may or may not be the old one: it is a warning, not a stop.
 """
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 
-from rpg_story_adjuster.model import Path, Walk
-from rpg_story_adjuster.patch import MAX_INT
+from rpg_story_adjuster.model import COMMANDS, Path, Walk
+from rpg_story_adjuster.patch import MAX_INT, ListPatch, same_json
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, Coverage, ScanResult, scan
 
 _NAME = {SWITCH: "switch", VARIABLE: "variable"}
@@ -46,6 +54,21 @@ class Change:
 
 
 @dataclass(frozen=True)
+class Split:
+    """One Control Switches / Variables command whose range contains old numbers: it becomes `pieces`."""
+    file: str
+    path: Path                  # where the command sits in its file
+    label: str
+    where: str                  # "command 4"
+    command: str                # the command's name
+    kind: str
+    first: int
+    last: int
+    pieces: tuple               # ((first, last), ...) in order: the IDs before, a moved ID alone, the IDs after
+    moves: tuple                # ((old, new), ...) the numbers moved out of this range
+
+
+@dataclass(frozen=True)
 class Left:
     """A use of an old number that this plan cannot edit."""
     category: str               # "range", "script", "message", "computed"
@@ -66,6 +89,8 @@ class Plan:
     warnings: tuple = ()
     signatures: dict = field(default_factory=dict)       # file -> sha256 at the time of the scan
     coverage: Coverage = Coverage()                      # what the scan could not read or did not know
+    splits: tuple = ()                                   # Split: ranges that become several commands
+    patches: dict = field(default_factory=dict)          # file -> tuple of ListPatch (new lists, edits inside them)
 
     @property
     def ok(self) -> bool:
@@ -84,7 +109,13 @@ class Plan:
 
     @property
     def files(self) -> list:
-        return sorted({c.file for c in self.changes})
+        return sorted({c.file for c in self.changes} | {s.file for s in self.splits})
+
+    @property
+    def int_changes(self) -> tuple:
+        """The changes that are not inside a list the plan replaces: they are made by `patch_ints`."""
+        return tuple(c for c in self.changes if not any(c.path[:len(p.path)] == p.path
+                                                         for p in self.patches.get(c.file, ())))
 
 
 def make_plan(walk: Walk, pairs, limits: dict | None = None, signatures: dict | None = None) -> Plan:
@@ -108,8 +139,9 @@ def make_plan(walk: Walk, pairs, limits: dict | None = None, signatures: dict | 
         result = scanned(kind, old)
         coverage = result.coverage                         # the same walk for every scan, so the same holes
         found = _changes_of(result, kind, old, new)
-        left.extend(_left_of(result, kind, old))
-        if not found and not _left_of(result, kind, old):
+        kept = _left_of(result, kind, old)
+        left.extend(kept)
+        if not found and not kept and not result.ranges:
             warnings.append(f"{_label(kind, old)} is not used anywhere that was searched, so there is nothing "
                             "to change for it.")
         changes.extend(found)
@@ -131,8 +163,20 @@ def make_plan(walk: Walk, pairs, limits: dict | None = None, signatures: dict | 
         return Plan(pairs, left=tuple(left), conflicts=tuple(conflicts), warnings=tuple(warnings),
                     signatures=dict(signatures or {}), coverage=coverage)
     changes.extend(_editor_copies(walk, changes, warnings))
+    try:
+        splits, patches, unsplit = _splits(walk, pairs, scanned, changes)
+    except ValueError as e:                               # a bug, never a reason to write anything
+        conflicts.append(f"{e}. Nothing was planned.")
+        return Plan(pairs, left=tuple(left), conflicts=tuple(conflicts), warnings=tuple(warnings),
+                    signatures=dict(signatures or {}), coverage=coverage)
+    for r, kind, old in unsplit:
+        left.append(Left("range", kind, old, r.file, r.label, f"command {r.index + 1}",
+                         f"{r.command}: IDs {r.first} to {r.last}"))
+    if unsplit:
+        warnings.append("A range of IDs sits in a command list that could not be rebuilt, so it was not split "
+                        "and it stays as it is (listed below).")
     return Plan(pairs, tuple(sorted(changes, key=lambda c: (c.file, c.path))), tuple(left), (), tuple(warnings),
-                dict(signatures or {}), coverage)
+                dict(signatures or {}), coverage, tuple(splits), patches)
 
 
 # --------------------------------------------------------------------------------------------
@@ -225,10 +269,8 @@ def _changes_of(result: ScanResult, kind: str, old: int, new: int) -> list:
 
 
 def _left_of(result: ScanResult, kind: str, old: int) -> list:
+    """The uses that are not edited. Ranges are not here: they are split (`_splits`), or listed there."""
     out = []
-    for r in result.ranges:
-        out.append(Left("range", kind, old, r.file, r.label, f"command {r.index + 1}",
-                        f"{r.command}: IDs {r.first} to {r.last}"))
     for t in result.scripts:
         out.append(Left("script", kind, old, t.file, t.label, f"{'step' if t.step else 'command'} {t.index + 1}",
                         t.snippet))
@@ -248,10 +290,93 @@ def _blocking_uses(result: ScanResult, edited_ones_move: bool) -> str:
             parts.append(_n(len(result.hits), "command", "commands"))
         if result.conditions:
             parts.append(_n(len(result.conditions), "condition or trigger", "conditions or triggers"))
-    if result.ranges:
+    if result.ranges and not edited_ones_move:
         parts.append(_n(len(result.ranges), "range that contains it", "ranges that contain it"))
     if result.scripts:
         parts.append(_n(len(result.scripts), "script", "scripts"))
     if result.texts:
         parts.append(_n(len(result.texts), "message", "messages"))
     return ", ".join(parts)
+
+
+# --------------------------------------------------------------------------------------------
+# splitting ranges
+# --------------------------------------------------------------------------------------------
+
+def _pieces(first: int, last: int, moves: dict) -> tuple:
+    """The ranges that replace `first`..`last` when the numbers in `moves` ({old: new}) leave it: the IDs before,
+    the new number alone, the IDs after, in the order of the old numbers."""
+    out, start = [], first
+    for old in sorted(moves):
+        if old > start:
+            out.append((start, old - 1))
+        out.append((moves[old], moves[old]))
+        start = old + 1
+    if start <= last:
+        out.append((start, last))
+    return tuple(out)
+
+
+def _splits(walk: Walk, pairs: tuple, scanned, changes: list):
+    """(splits, patches, unsplit): for every Control Switches / Variables range that contains an old number, the
+    pieces; for every command list that holds one, a `ListPatch` to the new list (with the number edits inside it
+    already made). `unsplit` is [(range hit, kind, old)] for ranges whose list could not be rebuilt."""
+    work: dict = {}
+    for kind, old, new in pairs:
+        for r in scanned(kind, old).ranges:
+            entry = work.setdefault((r.file, r.path), [r, kind, {}])
+            entry[2][old] = new
+    if not work:
+        return [], {}, []
+    lists = {(l.file, l.path): l for l in walk.lists if l.kind == COMMANDS}
+    by_list: dict = {}
+    for (file, path), entry in work.items():
+        by_list.setdefault((file, path[:-1]), []).append(entry)
+    splits, patches, unsplit = [], {}, []
+    for (file, list_path), entries in sorted(by_list.items()):
+        current = lists.get((file, list_path))
+        old_list = _list_of(current)
+        if old_list is None:
+            for r, kind, moves in entries:
+                unsplit.extend((r, kind, old) for old in sorted(moves))
+            continue
+        new_list = copy.deepcopy(old_list)
+        for c in changes:
+            if c.file == file and c.path[:len(list_path)] == list_path:
+                _set_number(new_list, c.path[len(list_path):], c.old, c.new)
+        for r, kind, moves in sorted(entries, key=lambda e: e[0].index, reverse=True):
+            pieces = _pieces(r.first, r.last, moves)
+            command = new_list[r.index]
+            first_slot, last_slot = r.slots
+            replaced = []
+            for a, b in pieces:
+                part = copy.deepcopy(command)
+                part["parameters"][first_slot], part["parameters"][last_slot] = a, b
+                replaced.append(part)
+            new_list[r.index:r.index + 1] = replaced
+            splits.append(Split(file, r.path, r.label, f"command {r.index + 1}", r.command, kind, r.first, r.last,
+                                pieces, tuple(sorted(moves.items()))))
+        patches.setdefault(file, []).append(ListPatch(list_path, old_list, new_list))
+    return (sorted(splits, key=lambda s: (s.file, s.path)),
+            {file: tuple(items) for file, items in patches.items()}, unsplit)
+
+
+def _list_of(command_list):
+    """The command list as the file has it (a list of dicts), or None if the records do not give all of it."""
+    if command_list is None:
+        return None
+    out = []
+    for position, record in enumerate(command_list.records):
+        if record.index != position or not isinstance(record.source, dict):
+            return None
+        out.append(record.source)
+    return out
+
+
+def _set_number(value, path: Path, old: int, new: int) -> None:
+    """Replace the whole number at `path` in `value`, which must be `old` (a mismatch is a bug in the plan)."""
+    for step in path[:-1]:
+        value = value[step]
+    if not same_json(value[path[-1]], old):
+        raise ValueError(f"internal error: expected {old} at {'/'.join(map(str, path))}, found {value[path[-1]]!r}")
+    value[path[-1]] = new

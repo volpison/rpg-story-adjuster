@@ -295,8 +295,13 @@ def _apply(args) -> int:
         if plan.needs_confirmation and not args.confirm:
             print("Run the same command again with --confirm to go ahead.", file=sys.stderr)
         return 1
-    print(f"Done: {result['numbers']} numbers changed in {len(result['files'])} "
-          f"{'file' if len(result['files']) == 1 else 'files'} ({', '.join(result['files'])}).")
+    files = f"{len(result['files'])} {'file' if len(result['files']) == 1 else 'files'} ({', '.join(result['files'])})"
+    if result["numbers"]:
+        print(f"Done: {result['numbers']} numbers changed in {files}.")
+    else:
+        print(f"Done: changed {files}.")
+    if result["splits"]:
+        print(f"{result['splits']} {'range' if result['splits'] == 1 else 'ranges'} of IDs split into several commands.")
     print("Checked after writing: the files the plan did not name are unchanged, every old number lost its uses "
           "and every new number holds exactly the uses that moved to it.")
     print(f"Backup of the originals: {result['folder']}")
