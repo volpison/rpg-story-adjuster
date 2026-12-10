@@ -629,7 +629,8 @@ Decided:
 * *No new confirmation, no new manifest schema.* A split range is no longer "left on the old number", so it does not need `--confirm`. The manifest stays schema 1 (undo only needs the files and their checksums); it gains a `splits` count that older readers ignore.
 * *A range that contains a new number still blocks it,* unless the plan moves that number too (then the range is split and the number leaves it: a swap inside one range works).
 * *Check after writing:* the old number is in no range and has no uses; a new number has the uses that moved to it, and a split ID counts as a command of one ID (two numbers).
-* *Fallback:* if a list cannot be rebuilt from the records (an element the reader skipped), its ranges stay listed as before and the plan says so.
+* *Fallback:* if a list cannot be rebuilt from the records (an element the reader skipped, also a trailing one: `CommandList.size` is the length in the file), its ranges stay listed as before and the plan says so. A range that stays unsplit and holds a *new* number is a conflict (the exemption for moving numbers is only for ranges that really are split).
+* *Control Variables reads its operand once for the whole range* (the game computes the value before the loop). Splitting is therefore refused (the range stays, with the reason on its line, and needs `--confirm`) for a random operand (one draw per piece), a script operand (one run per piece), and a variable operand that any piece sets (a later piece would read the changed value). Constant and game-data operands, and a variable operand outside the pieces, are copied into every piece. Control Switches sets one value and is always split. An operand that moves with the split is read by every piece: the check after writing adds those copies (`Split.copies`).
 
 Left out: merging neighbouring ranges that happen to touch afterwards; splitting for ranges in text (`apply-text` already writes whatever the text says).
 

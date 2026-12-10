@@ -118,7 +118,7 @@ def problems_text(problems) -> list:
 
 
 _LEFT_HEADS = {
-    "range": "Ranges that contain an old number and could not be split (their command list cannot be rebuilt)",
+    "range": "Ranges that contain an old number and could not be split (the reason is on each line)",
     "script": "Scripts that name an old number (not edited by this version)",
     "message": "Messages that show an old variable with \\V[n] (not edited by this version)",
     "computed": "Numbers built by a script, which may or may not be an old number (not checked)",

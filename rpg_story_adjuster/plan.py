@@ -66,6 +66,8 @@ class Split:
     last: int
     pieces: tuple               # ((first, last), ...) in order: the IDs before, a moved ID alone, the IDs after
     moves: tuple                # ((old, new), ...) the numbers moved out of this range
+    copies: tuple = ()          # ((old, n), ...) a moved number that the command also reads (its operand) is now
+                                # read by n more commands
 
 
 @dataclass(frozen=True)
@@ -169,12 +171,19 @@ def make_plan(walk: Walk, pairs, limits: dict | None = None, signatures: dict | 
         conflicts.append(f"{e}. Nothing was planned.")
         return Plan(pairs, left=tuple(left), conflicts=tuple(conflicts), warnings=tuple(warnings),
                     signatures=dict(signatures or {}), coverage=coverage)
-    for r, kind, old in unsplit:
+    for r, kind, old, reason in unsplit:
+        for k, o, n in pairs:                             # an unsplit range that holds a new number is a use of it
+            if k == kind and r.first <= n <= r.last:
+                conflicts.append(f"{kind} {n} is already used: a range of IDs {r.first} to {r.last} contains it "
+                                 f"and cannot be split ({reason}). Choose a free number.")
+    if conflicts:
+        return Plan(pairs, left=tuple(left), conflicts=tuple(dict.fromkeys(conflicts)), warnings=tuple(warnings),
+                    signatures=dict(signatures or {}), coverage=coverage)
+    for r, kind, old, reason in unsplit:
         left.append(Left("range", kind, old, r.file, r.label, f"command {r.index + 1}",
-                         f"{r.command}: IDs {r.first} to {r.last}"))
+                         f"{r.command}: IDs {r.first} to {r.last} ({reason})"))
     if unsplit:
-        warnings.append("A range of IDs sits in a command list that could not be rebuilt, so it was not split "
-                        "and it stays as it is (listed below).")
+        warnings.append("A range of IDs was not split (the reason is in its line below), so it stays as it is.")
     return Plan(pairs, tuple(sorted(changes, key=lambda c: (c.file, c.path))), tuple(left), (), tuple(warnings),
                 dict(signatures or {}), coverage, tuple(splits), patches)
 
@@ -338,7 +347,7 @@ def _splits(walk: Walk, pairs: tuple, scanned, changes: list):
         old_list = _list_of(current)
         if old_list is None:
             for r, kind, moves in entries:
-                unsplit.extend((r, kind, old) for old in sorted(moves))
+                unsplit.extend((r, kind, old, "its command list cannot be rebuilt") for old in sorted(moves))
             continue
         new_list = copy.deepcopy(old_list)
         for c in changes:
@@ -347,6 +356,10 @@ def _splits(walk: Walk, pairs: tuple, scanned, changes: list):
         for r, kind, moves in sorted(entries, key=lambda e: e[0].index, reverse=True):
             pieces = _pieces(r.first, r.last, moves)
             command = new_list[r.index]
+            reason = _unsafe_to_split(command, pieces)
+            if reason:
+                unsplit.extend((r, kind, old, reason) for old in sorted(moves))
+                continue
             first_slot, last_slot = r.slots
             replaced = []
             for a, b in pieces:
@@ -354,16 +367,47 @@ def _splits(walk: Walk, pairs: tuple, scanned, changes: list):
                 part["parameters"][first_slot], part["parameters"][last_slot] = a, b
                 replaced.append(part)
             new_list[r.index:r.index + 1] = replaced
+            copies = ()
+            original = old_list[r.index]["parameters"]
+            if r.code == 122 and original[3] == 1 and original[4] in moves_of(pairs, kind):
+                copies = ((original[4], len(pieces) - 1),)
             splits.append(Split(file, r.path, r.label, f"command {r.index + 1}", r.command, kind, r.first, r.last,
-                                pieces, tuple(sorted(moves.items()))))
-        patches.setdefault(file, []).append(ListPatch(list_path, old_list, new_list))
+                                pieces, tuple(sorted(moves.items())), copies))
+        if any(s.file == file and s.path[:-1] == list_path for s in splits):   # a list nothing splits stays as it is
+            patches.setdefault(file, []).append(ListPatch(list_path, old_list, new_list))
     return (sorted(splits, key=lambda s: (s.file, s.path)),
             {file: tuple(items) for file, items in patches.items()}, unsplit)
 
 
+def moves_of(pairs: tuple, kind: str) -> dict:
+    return {old: new for k, old, new in pairs if k == kind}
+
+
+def _unsafe_to_split(command: dict, pieces: tuple):
+    """Why this command must stay one command, or None. Control Switches sets one value, so it can always be split.
+    Control Variables reads its operand ONCE for the whole range: a random number or a script would be drawn or run
+    once per piece instead, and a variable operand would be read again after earlier pieces changed it, if the
+    pieces set that very variable."""
+    if command["code"] != 122:
+        return None
+    parameters = command["parameters"]
+    kind = parameters[3] if len(parameters) > 3 else None
+    if kind in (0, 3):                                    # a constant, or game data (no variable changes it)
+        return None
+    if kind == 1 and len(parameters) > 4 and type(parameters[4]) is int:
+        if any(a <= parameters[4] <= b for a, b in pieces):
+            return "its operand is a variable that the range itself sets, and the operand is read once"
+        return None
+    if kind == 2:
+        return "its random number is drawn once for the whole range"
+    if kind == 4:
+        return "its script is run once for the whole range"
+    return "its operand is of a kind this tool does not know"
+
+
 def _list_of(command_list):
     """The command list as the file has it (a list of dicts), or None if the records do not give all of it."""
-    if command_list is None:
+    if command_list is None or command_list.size != len(command_list.records):
         return None
     out = []
     for position, record in enumerate(command_list.records):

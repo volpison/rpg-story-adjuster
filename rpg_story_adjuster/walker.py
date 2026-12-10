@@ -99,7 +99,7 @@ class _Collector:
                 route = self._route_of(record)
                 if route is not None:
                     routes.append((record, route))
-        self.lists.append(CommandList(self.file, path, kind, label, tuple(records)))
+        self.lists.append(CommandList(self.file, path, kind, label, tuple(records), len(items)))
         for record, route in routes:
             self.add_list(record.path + ("parameters", 1, "list"), ROUTE,
                           f"{label} · command {record.index + 1} (movement route)", route)

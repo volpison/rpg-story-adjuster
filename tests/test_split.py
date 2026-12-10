@@ -72,16 +72,56 @@ class PlanTests(unittest.TestCase):
         plan = make_plan(walk_of(command(121, [10, 10, 0]), command(121, [40, 50, 1])), [(S, 10, 47)])
         self.assertIn("1 range that contains it", plan.conflicts[0])
 
-    def test_variables_keep_their_other_parameters_and_an_operand_that_moves_too(self):
-        plan = make_plan(walk_of(command(122, [10, 15, 0, 1, 12], 1)), [(V, 12, 99)])
-        parts = new_list(plan)[:3]
-        self.assertEqual(parts, [command(122, [10, 11, 0, 1, 99], 1), command(122, [99, 99, 0, 1, 99], 1),
-                                 command(122, [13, 15, 0, 1, 99], 1)])
+    def test_variables_keep_their_other_parameters(self):
+        plan = make_plan(walk_of(command(122, [10, 15, 1, 0, 5], 1)), [(V, 12, 99)])
+        self.assertEqual(new_list(plan)[:3], [command(122, [10, 11, 1, 0, 5], 1), command(122, [99, 99, 1, 0, 5], 1),
+                                              command(122, [13, 15, 1, 0, 5], 1)])
 
-    def test_random_and_game_data_operands_are_copied_unchanged(self):
-        for operand in ([2, 1, 6], [3, 0, 17, 0], [4, "a.b"]):
-            plan = make_plan(walk_of(command(122, [10, 15, 0] + operand)), [(V, 12, 99)])
-            self.assertEqual([c["parameters"][2:] for c in new_list(plan)[:3]], [[0] + operand] * 3)
+    def test_game_data_operands_are_copied_unchanged(self):
+        plan = make_plan(walk_of(command(122, [10, 15, 0, 3, 0, 17, 0])), [(V, 12, 99)])
+        self.assertEqual([c["parameters"][2:] for c in new_list(plan)[:3]], [[0, 3, 0, 17, 0]] * 3)
+
+    def test_an_operand_that_is_read_once_is_not_split_when_that_would_change_it(self):
+        # the game reads the operand ONCE for the whole range: a random number, a script, or a variable that
+        # the range itself sets would give other values after a split
+        for operand, why in (([2, 1, 6], "random"), ([4, "a.b"], "script"), ([1, 5], "operand is a variable"),
+                             ([1, 12], "operand is a variable")):
+            plan = make_plan(walk_of(command(122, [5, 15, 0] + operand)), [(V, 12, 47)])
+            self.assertEqual((plan.splits, plan.patches), ((), {}), operand)
+            self.assertEqual([(l.category, l.old) for l in plan.left], [("range", 12)], operand)
+            self.assertIn(why, plan.left[0].detail)
+            self.assertTrue(plan.needs_confirmation)
+
+    def test_the_operand_of_the_examples_in_review(self):
+        for parameters in ([5, 15, 1, 1, 5], [5, 15, 0, 1, 10]):
+            plan = make_plan(walk_of(command(122, parameters)), [(V, 10, 47)])
+            self.assertEqual(plan.splits, (), parameters)
+
+    def test_an_operand_outside_the_range_is_copied_and_may_move(self):
+        plan = make_plan(walk_of(command(122, [10, 15, 0, 1, 40])), [(V, 12, 99), (V, 40, 41)])
+        self.assertEqual([c["parameters"] for c in new_list(plan)[:3]],
+                         [[10, 11, 0, 1, 41], [99, 99, 0, 1, 41], [13, 15, 0, 1, 41]])
+        self.assertEqual(plan.splits[0].copies, ((40, 2),))
+
+    def test_a_destination_range_that_cannot_be_split_stays_a_conflict(self):
+        # [None, range 5..15, if switch 30, end]: the None cannot be read, so the list cannot be rebuilt
+        page = {"conditions": {}, "moveRoute": {"list": [{"code": 0, "parameters": []}]},
+                "list": [None, command(121, [5, 15, 1]), command(111, [0, 30, 0]), command(0, [])]}
+        from rpg_story_adjuster.walker import walk_files
+        walk = walk_files({"Map001.json": {"events": [None, {"id": 1, "name": "E", "pages": [page]}]}})
+        plan = make_plan(walk, [(S, 30, 10), (S, 10, 47)])
+        self.assertFalse(plan.ok)
+        self.assertIn("cannot be split", plan.conflicts[0])
+
+    def test_a_list_that_ends_with_something_unreadable_is_not_rebuilt(self):
+        page = {"conditions": {}, "moveRoute": {"list": [{"code": 0, "parameters": []}]},
+                "list": [command(121, [5, 15, 1]), command(111, [0, 10, 0]), command(0, []), None]}
+        from rpg_story_adjuster.walker import walk_files
+        walk = walk_files({"Map001.json": {"events": [None, {"id": 1, "name": "E", "pages": [page]}]}})
+        plan = make_plan(walk, [(S, 10, 47)])
+        self.assertEqual((plan.splits, plan.patches), ((), {}))
+        self.assertEqual(len(plan.changes), 1)                 # the condition is still edited, by itself
+        self.assertEqual([l.category for l in plan.left], ["range"])
 
     def test_edits_in_the_same_list_are_folded_into_the_new_list(self):
         plan = make_plan(walk_of(command(121, [5, 15, 1]), command(111, [0, 10, 0])), [(S, 10, 47)])
@@ -171,6 +211,19 @@ class ApplyTests(Base):
         page = json.loads((self.folder / "Troops.json").read_bytes())[1]["pages"][0]["list"]
         self.assertEqual(ids_in_order(page, 122), [4, 5, 80, 7, 8, 9])
         self.assertTrue(all(c["parameters"][2:] == [0, 0, 3] for c in page if c["code"] == 122))
+
+    def test_an_operand_that_moves_with_the_split_passes_the_check_after_writing(self):
+        data = self.data()
+        data["Troops.json"][1]["pages"][0]["list"] = [command(122, [10, 15, 0, 1, 40]), command(0, [])]
+        from tests.fixtures import write_project
+        import shutil
+        shutil.rmtree(self.folder)
+        write_project(self.folder, data)
+        plan = plan_for(self.folder, (V, 12, 99), (V, 40, 41))
+        result = apply_plan(self.folder, plan, now=WHEN)
+        page = json.loads((self.folder / "Troops.json").read_bytes())[1]["pages"][0]["list"]
+        self.assertEqual([c["parameters"] for c in page[:3]], [[10, 11, 0, 1, 41], [99, 99, 0, 1, 41], [13, 15, 0, 1, 41]])
+        self.assertEqual(result["splits"], 1)
 
     def test_a_changed_file_still_stops_a_split_plan(self):
         plan = plan_for(self.folder, (S, 5, 90))

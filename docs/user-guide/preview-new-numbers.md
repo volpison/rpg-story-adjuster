@@ -59,7 +59,7 @@ A "Switch ON" or "Switch OFF" step of a Set Movement Route is stored twice in th
 
 Some uses of the old number are found but cannot be changed by editing one number. They are listed under their own headings, and **a plan that has them will ask you to confirm before it is applied** (a later version):
 
-* a **range** that contains the old number, only when its command list could not be rebuilt (rare; the preview says so);
+* a **range** that contains the old number and cannot be split safely; the line says why. This happens when a Control Variables range uses a random number or a script (the game draws or runs it once for the whole range, so one command per piece would give other values), or uses a variable as its value that the range itself sets, and, rarely, when its command list cannot be rebuilt;
 * a **script** that names it (`$gameSwitches.value(10)`);
 * a **message** that shows a variable (`\V[10]`).
 

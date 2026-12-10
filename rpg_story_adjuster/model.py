@@ -40,6 +40,7 @@ class CommandList:
     kind: str                           # COMMANDS or ROUTE
     label: str                          # for people: "Map001.json · event 3 (Innkeeper) · page 1"
     records: tuple = ()
+    size: int = -1                      # how many entries the list has in the file (records may be fewer: skipped ones)
 
 
 @dataclass(frozen=True)

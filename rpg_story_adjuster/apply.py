@@ -404,6 +404,8 @@ def _verify(data: Path, plan: Plan, originals: dict, changed: dict) -> None:
     for split in plan.splits:                       # a moved ID leaves its range as a command of one ID: 2 numbers
         for old, _ in split.moves:
             moved[(split.kind, old)] = moved.get((split.kind, old), 0) + 2
+        for old, extra in split.copies:                 # an operand that moved is now read by `extra` more commands
+            moved[(split.kind, old)] = moved.get((split.kind, old), 0) + extra
     news = {(k, n): (k, o) for k, o, n in plan.pairs}
     for kind, old, new in plan.pairs:
         for number in (old, new):
