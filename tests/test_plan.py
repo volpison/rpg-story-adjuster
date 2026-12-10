@@ -72,11 +72,12 @@ class PlanTests(unittest.TestCase):
         plan = make_plan(walk_of(command(121, [10, 10, 0]), command(121, [40, 50, 1])), [(S, 10, 47)])
         self.assertIn("1 range that contains it", plan.conflicts[0])
 
-    def test_a_range_that_contains_the_old_number_is_left_and_needs_confirmation(self):
+    def test_a_range_that_contains_the_old_number_is_split_not_left(self):
         plan = make_plan(walk_of(command(121, [10, 10, 0]), command(121, [5, 15, 1])), [(S, 10, 47)])
         self.assertTrue(plan.ok)
-        self.assertEqual([(i.category, i.detail) for i in plan.left], [("range", "Control Switches: IDs 5 to 15")])
-        self.assertTrue(plan.needs_confirmation)
+        self.assertEqual(plan.left, ())
+        self.assertEqual([s.pieces for s in plan.splits], [((5, 9), (47, 47), (11, 15))])
+        self.assertFalse(plan.needs_confirmation)
 
     def test_scripts_and_messages_are_left_computed_ones_only_warn(self):
         w = walk_of(command(121, [10, 10, 0]), command(355, ["$gameSwitches.value(10)"]),

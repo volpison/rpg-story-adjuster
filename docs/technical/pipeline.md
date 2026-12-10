@@ -86,7 +86,7 @@ The syntax is decided on [its own page](syntax.md), from real lists; the rules i
 
 ### Reassigning IDs on top of it
 
-The scanner finds literal IDs through the table's roles. The reassign plan uses an `IntPatch` for every slot that holds exactly the old ID. A *range* (Control Switches 10 to 15, Control Variables) that contains the ID is first only reported. Once `ListPatch` exists, the plan can split the range into the parts before, the new ID and the parts after (Gemini's range splitting), which changes the number of commands. After the write, the scanner runs again and the counts must match (old ID zero hits, new ID exactly old plus previous), and untouched files must have the same checksum as before.
+The scanner finds literal IDs through the table's roles. The reassign plan uses an `IntPatch` for every slot that holds exactly the old ID. A *range* (Control Switches 10 to 15, Control Variables) that contains the ID is split into the parts before, the new ID and the parts after: the one command becomes several in the same list (a `ListPatch`, made first, with the other edits of that list folded in; `IntPatch` for the rest, made second). After the write, the scanner runs again and the counts must match (old ID zero hits and in no range, new ID exactly old plus previous; a split ID leaves its range as a command of one ID, two numbers), and untouched files must have the same checksum as before.
 
 ### The explorer (window)
 

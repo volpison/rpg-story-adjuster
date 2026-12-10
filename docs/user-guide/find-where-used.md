@@ -31,7 +31,7 @@ Not searched, because they can hold an ID and are not read yet: ...
 ```
 
 * Each line says **where** (file, event, page and the command's number in that page, counted as the RPG Maker MZ editor counts) and **what the command does** with it: *sets it*, *reads it* (for example as the amount in Control Variables, or the place Transfer Player goes to) or *tests it* (Conditional Branch).
-* **A range:** Control Switches and Control Variables can change several IDs at once ("switches 10 to 15"). If your number is inside such a range, it is listed in its own section. One number cannot be edited to move just that ID, so these need care when you change IDs later.
+* **A range:** Control Switches and Control Variables can change several IDs at once ("switches 10 to 15"). If your number is inside such a range, it is listed in its own section. When you give the number a new ID with `plan` and `apply`, such a range is split into several commands, so that only that ID moves (see [Preview new numbers](preview-new-numbers.md)).
 * **What was not searched:** the last lines always say what the report did not look at. **No result is not proof that nothing uses the number**, as long as that list is not empty.
 
 * **Scripts and messages:** a script that names the number (`$gameSwitches.value(10)`, `.setValue(10, ...)`) and a message that shows a variable (`\V[10]`) are listed in their own section. They are found by reading the text, and this version lists them but does not change them. A match inside a `//` comment or a quoted string says so, because it may not run. Core RPG Maker MZ has no text code for switches, so message text is searched for variables only.

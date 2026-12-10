@@ -156,9 +156,9 @@ def _renumber_job(plan: Plan) -> _Job:
         signatures=plan.signatures,
         patch=lambda originals: _patched_files(originals, plan),
         verify=lambda data, originals, changed: _verify(data, plan, originals, changed),
-        fields={"pairs": [list(p) for p in plan.pairs], "numbers": len(plan.changes)},
+        fields={"pairs": [list(p) for p in plan.pairs], "numbers": len(plan.changes), "splits": len(plan.splits)},
         known=frozenset(plan.signatures) | {p.file for p in plan.coverage.problems},
-        result={"numbers": len(plan.changes)})
+        result={"numbers": len(plan.changes), "splits": len(plan.splits)})
 
 
 class NothingToApply(ApplyError):
@@ -279,7 +279,7 @@ def _next_sequence(data: Path) -> int:
 def _refuse_unless_ready(plan: Plan, confirm: bool) -> None:
     if not plan.ok:
         raise ApplyError("This plan cannot be applied: " + " ".join(plan.conflicts or ["it has no numbers."]))
-    if not plan.changes:
+    if not plan.changes and not plan.splits:
         raise ApplyError("There is nothing to change: the old numbers are not used anywhere that was searched.")
     if not plan.signatures:
         raise ApplyError("This plan does not say which files it was built from, so it cannot be checked "
@@ -312,15 +312,20 @@ def _check_signatures(data: Path, job: _Job) -> dict:
 
 
 def _patched_files(originals: dict, plan: Plan) -> dict:
+    """The new bytes of every file the plan changes: first the command lists it replaces (ranges split, the number
+    edits inside those lists already made), then the numbers everywhere else. Each step proves that nothing but
+    what it was given changed."""
     per_file: dict = {}
-    for c in plan.changes:
+    for c in plan.int_changes:
         per_file.setdefault(c.file, []).append(IntPatch(c.path, c.old, c.new))
+    names = sorted(set(per_file) | set(plan.patches))
     changed = {}
-    for name in sorted(per_file):
+    for name in names:
         if name not in originals:
             raise ApplyError(f"{name} is in the plan but not among the files it was built from. Make the plan again.")
         try:
-            patched = patch_ints(originals[name], per_file[name])
+            patched = patch_lists(originals[name], list(plan.patches.get(name, ())))
+            patched = patch_ints(patched, per_file.get(name, []))
         except PatchError as e:
             raise ApplyError(f"{name}: {e}") from None
         if patched != originals[name]:
@@ -396,6 +401,11 @@ def _verify(data: Path, plan: Plan, originals: dict, changed: dict) -> None:
     for c in plan.changes:
         if "editor's copy" not in c.what:
             moved[(c.kind, c.old)] = moved.get((c.kind, c.old), 0) + 1
+    for split in plan.splits:                       # a moved ID leaves its range as a command of one ID: 2 numbers
+        for old, _ in split.moves:
+            moved[(split.kind, old)] = moved.get((split.kind, old), 0) + 2
+        for old, extra in split.copies:                 # an operand that moved is now read by `extra` more commands
+            moved[(split.kind, old)] = moved.get((split.kind, old), 0) + extra
     news = {(k, n): (k, o) for k, o, n in plan.pairs}
     for kind, old, new in plan.pairs:
         for number in (old, new):

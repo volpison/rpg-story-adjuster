@@ -118,11 +118,23 @@ def problems_text(problems) -> list:
 
 
 _LEFT_HEADS = {
-    "range": "Ranges that contain an old number (one number cannot be edited to move just that ID)",
+    "range": "Ranges that contain an old number and could not be split (the reason is on each line)",
     "script": "Scripts that name an old number (not edited by this version)",
     "message": "Messages that show an old variable with \\V[n] (not edited by this version)",
     "computed": "Numbers built by a script, which may or may not be an old number (not checked)",
 }
+
+
+def _pieces_text(split) -> str:
+    """`10 to 11, 99 (was 12), 13 to 15`."""
+    was = {new: old for old, new in split.moves}
+    out = []
+    for a, b in split.pieces:
+        if a == b and a in was:
+            out.append(f"{a} (was {was[a]})")
+        else:
+            out.append(str(a) if a == b else f"{a} to {b}")
+    return ", ".join(out)
 
 
 def render_plan(plan: Plan) -> list:
@@ -153,9 +165,17 @@ def render_plan(plan: Plan) -> list:
                 lines.append("")
                 lines.append(file)
             lines.append(f"  {_place(label, file)} · {where} · {what}: {_NAME[kind].lower()} {old} -> {new}")
-    elif not plan.conflicts:
+    elif not plan.conflicts and not plan.splits:
         lines.append("")
         lines.append("No numbers would change.")
+    if plan.splits:
+        lines.append("")
+        count = len(plan.splits)
+        lines.append(f"{count} {'range' if count == 1 else 'ranges'} of IDs would be split into several commands "
+                     "(every other ID of the range is still set, in the same order):")
+        for s in plan.splits:
+            lines.append(f"  {s.file} · {_place(s.label, s.file)} · {s.where} · {s.command}: IDs {s.first} to "
+                         f"{s.last} become {_pieces_text(s)}")
     for category, head in _LEFT_HEADS.items():
         items = [i for i in plan.left if i.category == category]
         if not items:
