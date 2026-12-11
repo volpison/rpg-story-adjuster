@@ -635,3 +635,17 @@ Decided:
 Left out: merging neighbouring ranges that happen to touch afterwards; splitting for ranges in text (`apply-text` already writes whatever the text says).
 
 Checked here: unit tests on pieces (including a randomised check that the IDs set and their order stay the same), plans, apply, undo, and the byte-for-byte checks on a test project; the CLI run by hand on a test project. Not checked here: Windows, CI, a real game (the author's smoke test: split a range in a real map, open the game, undo).
+
+## 2026-12-10: the explorer model comes before the window
+
+What: `explore.py` (pure) and the `explore` command, before any Qt code.
+
+Decided:
+* *The window is a view.* The tree, the source map and the inspector data are plain functions with unit tests; the window (PySide6, in a package of its own, as in the sibling project) only shows them. PySide6 cannot be installed where this was written, so everything that can be tested without it is, and the window gets a smoke-test step that the author runs on Windows.
+* *The source map is computed, not matched.* A node's `records` come from `blocks.record_count` (what `lower` writes) and its `lines` from `printer.node_lines` (what the printer writes); both walk the same lifted tree. Tests check, on a corpus with every block shape, that the ranges are contiguous, nested, start on the right line and end blocks on their closer record. If a block's pieces ever failed to add up, it would be shown as one command rather than with a wrong map.
+* *The text range is relative to the list's own text* (a page printed alone, no indent), not to the whole `.rpgsa` file: the file's heading lines and indent depend on the event, and the window shows one list at a time.
+* *Skeleton first, commands when opened* (`build_tree`, `list_nodes`), so a big project opens quickly.
+
+Left out: movement routes of pages as tree nodes, partly understood commands as a mark of their own (only `raw` is marked), search, any editing.
+
+Checked here: unit tests and the command on test projects. Not checked here: Windows, CI, a real game (the author runs `explore` on one), and the window itself (not written yet).

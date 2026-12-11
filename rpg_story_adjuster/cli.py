@@ -16,10 +16,12 @@ from rpg_story_adjuster.check import GATES, check_project
 from rpg_story_adjuster.checktext import TextCheckError, check_text
 from rpg_story_adjuster.plan import make_plan
 from rpg_story_adjuster.printout import print_one, print_project
-from rpg_story_adjuster.project import ProjectError, read_snapshot, walk_project
+from rpg_story_adjuster import explore
+from rpg_story_adjuster.project import ProjectError, data_folder, load_files, read_snapshot, walk_project
 from rpg_story_adjuster.report import render, render_plan, render_text_plan
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
 from rpg_story_adjuster.textplan import make_text_plan
+from rpg_story_adjuster.walker import walk_files
 
 _PLAIN_NUMBER = re.compile(r"[0-9]+")            # ASCII digits only: str.isdigit() accepts "\u00b2"
 
@@ -64,6 +66,16 @@ def build_parser() -> argparse.ArgumentParser:
     print_parser.add_argument("--page", type=int, metavar="N", help="only this page (counted from 1) of --event")
     print_parser.add_argument("--out", metavar="FOLDER", help="write one .rpgsa file per data file into this folder "
                               "(it must be outside the game's data folder); needed for a whole project")
+    explore_parser = sub.add_parser("explore", help="show a project as a tree of files, events and pages; with "
+                                    "--commands, the commands of the chosen pages with the records and the text "
+                                    "lines each one is made of (read-only)")
+    explore_parser.add_argument("project", help="the project folder (or its data folder)")
+    explore_parser.add_argument("--file", metavar="NAME", help="only this data file, for example Map014.json")
+    explore_parser.add_argument("--event", type=int, metavar="N", help="only this event (or common event, or troop) "
+                                "of --file")
+    explore_parser.add_argument("--page", type=int, metavar="N", help="only this page (counted from 1) of --event")
+    explore_parser.add_argument("--commands", action="store_true", help="also list the commands of the chosen pages "
+                                "(choose a file, an event or a page: a whole project is long)")
     text_parser = sub.add_parser("check-text", help="check that edited .rpgsa text files can be read back, and say "
                                  "where the first mistake of each is (read-only, needs no project)")
     text_parser.add_argument("path", nargs="+", help="a .rpgsa file, or a folder with .rpgsa files in it")
@@ -119,6 +131,8 @@ def main(argv: list | None = None) -> int:
         return _check(args)
     if args.command == "print":
         return _print(args)
+    if args.command == "explore":
+        return _explore(args)
     if args.command == "check-text":
         return _check_text(args)
     if args.command == "plan-text":
@@ -153,6 +167,33 @@ def _plan(args) -> int:
     for line in render_plan(plan):
         print(line)
     return 0 if plan.ok else 1
+
+
+def _explore(args) -> int:
+    if (args.event is not None or args.page is not None) and not args.file:
+        print("--event and --page need --file: say which data file the event is in, for example "
+              "--file Map014.json --event 3.", file=sys.stderr)
+        return 2
+    if args.page is not None and args.event is None:
+        print("--page needs --event: say which event the page belongs to.", file=sys.stderr)
+        return 2
+    if args.commands and not args.file:
+        print("--commands lists every command of the chosen pages, which is long for a whole project: add --file "
+              "(and --event, or --page, to narrow it).", file=sys.stderr)
+        return 2
+    try:
+        files, problems = load_files(data_folder(Path(args.project)))
+        walk = walk_files(files)
+        tree = explore.select(explore.build_tree(files, walk), args.file, args.event, args.page)
+    except (ProjectError, ValueError) as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    for line in explore.render_tree(files, walk, tree, expand=args.commands):
+        print(line)
+    problems = [f"{p}." for p in walk.problems] + [f"{p.file} {p.message}." for p in problems]
+    for problem in problems[:10]:
+        print(f"Problem: {problem}", file=sys.stderr)
+    return 1 if problems else 0
 
 
 def _print(args) -> int:
