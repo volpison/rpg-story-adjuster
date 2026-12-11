@@ -649,3 +649,17 @@ Decided:
 Left out: movement routes of pages as tree nodes, partly understood commands as a mark of their own (only `raw` is marked), search, any editing.
 
 Checked here: unit tests and the command on test projects. Not checked here: Windows, CI, a real game (the author runs `explore` on one), and the window itself (not written yet).
+
+## 2026-12-11: the window is a separate package, read-only first
+
+What: `rpg_story_window/` (PySide6) with the tree and the inspector.
+
+Decided:
+* *Separate package, as in the sibling project.* The core stays standard-library only; the window imports it, never the other way round. Without PySide6 the window says how to install it and the command line is untouched.
+* *The window decides looks, `viewmodel.py` decides content.* Records, text and the ranges to mark come from `explore` through `viewmodel`, so they are unit-tested without Qt. The records pane shows the file's own entries as one compact JSON line each, so the line numbers match the source map.
+* *Read-only.* No code path in the window writes to a project. Preview and apply come later and will go through `plan` and `apply` like the command line.
+* *Tested in two layers.* A stand-in for PySide6 in the unit tests (CI has no Qt), and `smoke_test_qt.py` for the real thing, run by hand on Windows. It also proves that opening and selecting change no byte of the project.
+
+Left out: scan results, preview, apply, search, editing, a settings file (recent projects).
+
+Checked here: unit tests on the view model and on the window code against the stand-in; the smoke test compiles. Not checked here: real PySide6 (cannot be installed where this was written), Windows, CI, a real game. The author runs the smoke test.

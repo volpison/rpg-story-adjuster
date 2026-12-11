@@ -229,6 +229,16 @@ def inspect(files: dict, walk: Walk, node: Node) -> Inspection:
     return Inspection(node.title, tuple(props), records, text)
 
 
+def list_of(walk: Walk, node: Node):
+    """The command list a node belongs to (for a page or common event, the list itself), or None."""
+    return _list_of(walk, node)
+
+
+def entries(files: dict, cl: CommandList) -> list:
+    """Every entry the file has in the list, also those that are no command."""
+    return _entries(files, cl)
+
+
 def _entries(files: dict, cl: CommandList) -> list:
     value = files[cl.file]
     for step in cl.path:

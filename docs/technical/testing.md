@@ -9,6 +9,18 @@ node scripts/check-docs.mjs            # links, heading links and the docs index
 node scripts/version.mjs check         # every version file says the same
 ```
 
+## The window
+
+`tests/test_viewmodel.py` tests the pure part of the window. `tests/test_window_logic.py` runs `window.py` against a stand-in for PySide6, which catches wrong names, arguments and the lazy tree, but cannot tell whether real Qt draws anything. CI does not install PySide6. The real window is tested by hand, on Windows:
+
+```
+pip install PySide6
+python -m rpg_story_window.smoke_test_qt
+python -m rpg_story_window.smoke_test_qt --project "D:\Games\MyGame\data"   # read-only timings on your own project
+```
+
+It prints PASS or FAIL per step; `--show` makes the window visible.
+
 ## What the tests cover
 
 The tests mirror the package. Pure rules (the table, the scanner, the printer, the parser, the planner) get the most tests because they are fast and need no disk. The boundary is tested on small projects built in a temporary folder.

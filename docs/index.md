@@ -13,6 +13,7 @@ Every page of the documentation. The docs check fails if a page is missing here.
 | [Check that your project survives the tool](user-guide/check-your-project.md) | Run the read-only `check` before you trust the tool with a big project |
 | [Read your events as text](user-guide/read-your-events-as-text.md) | Print a map, an event or the whole project as readable text, and how to read it |
 | [Explore a project as a tree](user-guide/explore-your-project.md) | Show files, events, pages and the commands of a page with the records and text lines each one is made of |
+| [Explore a project in a window](user-guide/window.md) | Open the same tree in a read-only window (needs PySide6), with records and text side by side |
 | [Colour your events in an editor](user-guide/editor-support.md) | Install colours and indent rules for `.rpgsa` files in VS Code or Vim |
 
 ## For developers
