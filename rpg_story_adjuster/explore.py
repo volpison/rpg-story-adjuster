@@ -78,10 +78,10 @@ def build_tree(files: dict, walk: Walk) -> tuple:
                 owner_nodes.append(_list_node(OWNER, title, cl, name, owner_id))
             else:
                 children = tuple(_list_node(PAGE, f"page {page}", cl, name, page) for page, cl in pages)
-                total = sum(len(cl.records) for _, cl in pages)
+                total = sum(_size(cl) for _, cl in pages)
                 owner_nodes.append(Node(OWNER, title, f"{_n(len(pages), 'page')}, {_n(total, 'record')}", file=name,
                                         children=children, number=owner_id))
-        total_records = sum(len(cl.records) for cl in by_file[name])
+        total_records = sum(_size(cl) for cl in by_file[name])
         out.append(Node(FILE, name, f"{_n(len(owner_nodes), _owner_word(name))}, {_n(total_records, 'record')}",
                         file=name, children=tuple(owner_nodes)))
     return tuple(out)
@@ -95,9 +95,15 @@ def _n(count: int, word: str) -> str:
     return f"{count} {word}" + ("" if count == 1 else "s")
 
 
+def _size(cl: CommandList) -> int:
+    """How many entries the list has in the file: the walker skips entries that are not commands, the text keeps
+    them (as a `raw list`), so the map counts them too."""
+    return cl.size if cl.size >= 0 else len(cl.records)
+
+
 def _list_node(kind: str, title: str, cl: CommandList, name: str, number: int) -> Node:
-    return Node(kind, title, _n(len(cl.records), "record"), file=name, list_path=cl.path,
-                records=(0, len(cl.records)), expandable=True, number=number)
+    return Node(kind, title, _n(_size(cl), "record"), file=name, list_path=cl.path,
+                records=(0, _size(cl)), expandable=True, number=number)
 
 
 def select(tree: tuple, file: str | None = None, event: int | None = None, page: int | None = None) -> tuple:
@@ -130,8 +136,8 @@ def list_nodes(files: dict, cl: CommandList) -> tuple:
     """The nodes of one command list, with their source map. A list that is kept as a `raw list` is one node."""
     lines = printer.print_list(files[cl.file], cl)
     if lines and lines[0].strip() == "raw list":
-        return (Node(RAW_LIST, "raw list", f"{_n(len(cl.records), 'record')}, kept exactly as the file has them",
-                     raw=True, file=cl.file, list_path=cl.path, records=(0, len(cl.records)), lines=(0, len(lines))),)
+        return (Node(RAW_LIST, "raw list", f"{_n(_size(cl), 'record')}, kept exactly as the file has them",
+                     raw=True, file=cl.file, list_path=cl.path, records=(0, _size(cl)), lines=(0, len(lines))),)
     lifted = blocks.lift(cl.records)
     nodes, records, text = _make(lifted.nodes, cl, 0, 0)
     return nodes
@@ -181,8 +187,9 @@ def _block(node, text: list, cl: CommandList, record: int, line: int):
         body, rec, ln = _make(section.body, cl, rec + 1, ln + 1)
         # a body ends with its own empty record (code 0), which the text does not show
         rec += 1
-        children.append(Node(SECTION, _short(text[start_line - line].strip()), "", file=cl.file, list_path=cl.path,
-                             records=(start_rec, rec), lines=(start_line, ln), children=body))
+        heading = text[start_line - line].strip()
+        children.append(Node(SECTION, _short(heading), "", raw=heading.startswith("raw "), file=cl.file,
+                             list_path=cl.path, records=(start_rec, rec), lines=(start_line, ln), children=body))
     rec += 1
     ln += 1
     if ln != line + len(text) or rec != record + blocks.record_count(node):
@@ -209,7 +216,10 @@ def inspect(files: dict, walk: Walk, node: Node) -> Inspection:
         return Inspection(node.title, tuple(props), (), ())
     lines = printer.print_list(files[cl.file], cl)
     start, stop = node.records
-    records = tuple(_copy(r.source) for r in cl.records[start:stop])
+    if node.kind == RAW_LIST:                                # every entry the file has, also those that are no command
+        records = tuple(_copy(entry) for entry in _entries(files, cl)[start:stop])
+    else:
+        records = tuple(_copy(r.source) for r in cl.records[start:stop])
     text_range = node.lines if node.lines is not None else (0, len(lines))
     text = tuple(lines[text_range[0]:text_range[1]])
     props = [("kind", node.kind), ("title", node.title), ("file", node.file), ("place in the file", _path(cl.path)),
@@ -217,6 +227,13 @@ def inspect(files: dict, walk: Walk, node: Node) -> Inspection:
              ("text lines", f"{text_range[0] + 1} to {text_range[1]}"),
              ("understood", "no, kept exactly as the file has it" if node.raw else "yes")]
     return Inspection(node.title, tuple(props), records, text)
+
+
+def _entries(files: dict, cl: CommandList) -> list:
+    value = files[cl.file]
+    for step in cl.path:
+        value = value[step]
+    return value
 
 
 def _list_of(walk: Walk, node: Node):

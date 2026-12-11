@@ -188,6 +188,9 @@ def _explore(args) -> int:
     except (ProjectError, ValueError) as e:
         print(str(e), file=sys.stderr)
         return 2
+    if not tree:
+        print("There are no events with commands here yet. Add an event with at least one command in RPG Maker MZ, "
+              "save the project, and run explore again.")
     for line in explore.render_tree(files, walk, tree, expand=args.commands):
         print(line)
     problems = [f"{p}." for p in walk.problems] + [f"{p.file} {p.message}." for p in problems]

@@ -125,7 +125,9 @@ class InspectTests(unittest.TestCase):
         self.assertEqual(info.text[-1].strip(), "end route")
         self.assertIn(("understood", "yes"), info.properties)
         info.records[0]["parameters"][0] = 99                       # a copy: the project's data is not touched
-        self.assertNotEqual(files["Map001.json"]["events"][1]["pages"][0]["list"][1]["parameters"][0], 99)
+        original = files["Map001.json"]["events"][1]["pages"][0]["list"][route.records[0]]
+        self.assertEqual(original["code"], 205)
+        self.assertNotEqual(original["parameters"][0], 99)
 
     def test_a_raw_list_is_one_raw_node(self):
         files = project_data()
@@ -137,6 +139,22 @@ class InspectTests(unittest.TestCase):
         self.assertEqual((node.kind, node.raw), (explore.RAW_LIST, True))
         info = explore.inspect(files, walk, node)
         self.assertEqual(info.text[0], "raw list")
+        self.assertEqual(node.records, (0, 3))                       # the entry that is no command counts
+        self.assertEqual([r if isinstance(r, str) else r["code"] for r in info.records], [121, "oops", 0])
+        page = explore.build_tree(files, walk)[1].children[0].children[1]
+        self.assertEqual((page.summary, page.records), ("3 records", (0, 3)))
+
+    def test_a_section_that_is_written_raw_is_marked(self):
+        files = project_data()
+        files["Map001.json"]["events"][1]["pages"][1]["list"] = [
+            command(102, [["A"], -1, 0, 2, 0]), {"code": 402, "indent": 0, "parameters": [0, "B"]},
+            command(0, [], 1), command(404, []), command(0, [])]
+        walk = walk_files(files)
+        cl = next(cl for cl in walk.lists if cl.file == "Map001.json" and cl.path[:4] == ("events", 1, "pages", 1))
+        (block,) = explore.list_nodes(files, cl)
+        (section,) = block.children
+        self.assertEqual((section.kind, section.raw), (explore.SECTION, True))
+        self.assertEqual(explore.inspect(files, walk, section).properties[-1], ("understood", "no, kept exactly as the file has it"))
 
     def test_a_file_node_has_no_records(self):
         files = project_data()
@@ -177,6 +195,13 @@ class CommandLineTests(unittest.TestCase):
             code, out, err = self.run_cli("explore", str(self.folder), *argv)
             self.assertEqual(code, 2)
             self.assertIn(words, err)
+
+    def test_an_empty_project_says_what_to_do(self):
+        for name in ("Map001.json", "CommonEvents.json", "Troops.json"):
+            (self.folder / name).unlink()
+        code, out, err = self.run_cli("explore", str(self.folder))
+        self.assertEqual(code, 0)
+        self.assertIn("There are no events with commands here yet", out)
 
     def test_it_changes_nothing(self):
         self.run_cli("explore", str(self.folder), "--file", "Map001.json", "--commands")
