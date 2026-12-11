@@ -157,6 +157,14 @@ def print_commands(lifted: blocks.Lifted, depth: int = 0) -> list:
     return out
 
 
+def node_lines(node, depth: int = 0) -> list:
+    """The lines of one node of a lifted list (a command, a block with everything in it, a raw record), exactly
+    as `print_commands` writes them inside the list. For the explorer's source map."""
+    out: list = []
+    _nodes([node], depth, out)
+    return out
+
+
 def _exact(nodes: Iterable, depth: int) -> bool:
     """Can every node be written on lines and read back to the very same records? A raw node must sit where
     the structure puts it and have the standard key order; the rest of the tree is exact by construction."""

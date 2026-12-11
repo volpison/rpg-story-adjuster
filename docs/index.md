@@ -12,6 +12,7 @@ Every page of the documentation. The docs check fails if a page is missing here.
 | [Give a switch or variable a new number, and undo it](user-guide/apply-and-undo.md) | Apply a plan with a backup, check the result, and undo it |
 | [Check that your project survives the tool](user-guide/check-your-project.md) | Run the read-only `check` before you trust the tool with a big project |
 | [Read your events as text](user-guide/read-your-events-as-text.md) | Print a map, an event or the whole project as readable text, and how to read it |
+| [Explore a project as a tree](user-guide/explore-your-project.md) | Show files, events, pages and the commands of a page with the records and text lines each one is made of |
 | [Colour your events in an editor](user-guide/editor-support.md) | Install colours and indent rules for `.rpgsa` files in VS Code or Vim |
 
 ## For developers

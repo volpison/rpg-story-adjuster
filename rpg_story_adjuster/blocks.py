@@ -201,6 +201,19 @@ def lower(lifted: Lifted) -> list:
     return _lower_nodes(lifted.nodes)
 
 
+def record_count(node) -> int:
+    """How many records one node is made of (its own, its continuation lines, its sections and closer, and the empty
+    line that ends each body). For the explorer's source map; `lower` writes exactly these."""
+    out: list = []
+    _lower_node(node, 0, out)
+    return len(out)
+
+
+def opens_with_body(node: Block) -> bool:
+    """True if the block's opener is followed by a body of its own (a branch or loop), before any section."""
+    return _opens_with_body(node)
+
+
 def _lower_nodes(nodes: Sequence) -> list:
     out = []
     _lower_body(nodes, 0, out)
