@@ -215,6 +215,28 @@ class ViewModelTests(unittest.TestCase):
         found = viewmodel.last_change(self.folder)
         self.assertTrue(found.label.startswith("switch 24 -> 900 (it could not be fully put back"), found)
 
+    def test_undo_restores_the_operation_that_was_asked_about_not_a_newer_one(self):
+        first = viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 24, 900), False)
+        self.assertTrue(first.ok)
+        asked = viewmodel.last_change(self.folder)
+        self.assertTrue(asked.operation)
+        self.assertTrue(viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 900, 901), False).ok)
+        newer = viewmodel.last_change(self.folder)
+        self.assertNotEqual(asked.operation, newer.operation)
+        after = self.snapshot()
+        refused = viewmodel.undo_last(self.folder, asked.operation)     # the older one: its files changed again since
+        self.assertFalse(refused.ok)
+        self.assertEqual(self.snapshot(), after)
+        self.assertTrue(viewmodel.undo_last(self.folder, newer.operation).ok)
+
+    def test_the_gaps_line_is_for_an_incomplete_search_and_the_left_line_for_known_leftovers(self):
+        (self.folder / "Map002.json").write_text("{ not json", encoding="utf-8")
+        preview = viewmodel.preview_change(self.folder, "switch", 24, 900)
+        self.assertTrue(preview.needs_confirmation)
+        lines = viewmodel.apply_change(preview, True).lines
+        self.assertTrue(any("search had gaps" in line for line in lines), lines)
+        self.assertFalse(any("some uses stay on the old number" in line for line in lines), lines)
+
     def test_a_file_changed_after_the_preview_stops_the_apply(self):
         preview = viewmodel.preview_change(self.folder, "switch", 24, 900)
         path = self.folder / "Map001.json"

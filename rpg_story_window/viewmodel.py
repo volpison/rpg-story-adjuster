@@ -284,8 +284,11 @@ def apply_change(preview: Preview, confirm: bool) -> Outcome:
                      "several commands.")
     lines.append("Checked after writing: the files the plan did not name are unchanged, the uses the plan moved no "
                  "longer name the old number, and the new number holds exactly the uses that moved to it.")
-    if preview.needs_confirmation:
+    if any(item.category != "computed" for item in preview.plan.left):
         lines.append("As you confirmed, some uses stay on the old number (see the preview): look at them yourself.")
+    if preview.plan.incomplete:
+        lines.append("The search had gaps (a file that could not be read, or commands the tool does not know), so "
+                     "other uses of the old number may remain: see the notes in the preview.")
     lines.append("Backup of the originals: " + str(result["folder"]))
     lines.append("To put everything back: Edit > Undo last change.")
     return Outcome(True, tuple(lines))
@@ -297,6 +300,7 @@ class Undoable:
     could not be read (then the label is empty too, and the problem says why)."""
     label: str = ""
     problem: str = ""
+    operation: str = ""                      # its name in the backups: what Undo must be told to restore
 
 
 def last_change(path) -> Undoable:
@@ -319,13 +323,14 @@ def last_change(path) -> Undoable:
         label = ", ".join(f"{p[0]} {p[1]} -> {p[2]}" for p in pairs if isinstance(p, list) and len(p) == 3) or label
     if last.get("status") == ROLLBACK_FAILED:
         label += " (it could not be fully put back: Undo finishes the job)"
-    return Undoable(label)
+    return Undoable(label, operation=str(last.get("operation", "")))
 
 
-def undo_last(path) -> Outcome:
-    """Put back the files of the last change from its backup (`undo`'s own checks). Never raises."""
+def undo_last(path, operation: str = "") -> Outcome:
+    """Put back the files of a change from its backup (`undo`'s own checks): the one named (what the person was
+    asked about), or the latest. Never raises."""
     try:
-        done = undo_operation(Path(path))
+        done = undo_operation(Path(path), operation or None)
     except ProjectError as e:
         return Outcome(False, (str(e),))
     except ApplyError as e:

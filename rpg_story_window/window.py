@@ -301,7 +301,7 @@ class MainWindow(QMainWindow):
                              f"Put back the files of the last change ({what}) from its backup?\n\n"
                              "Close RPG Maker MZ first. Files that the change did not touch stay as they are."):
             return
-        outcome = viewmodel.undo_last(self.loaded.folder)
+        outcome = viewmodel.undo_last(self.loaded.folder, found.operation)
         self._inform("Undone" if outcome.ok else "Undo did not finish", "\n".join(outcome.lines))
         self.open_project(str(self.loaded.folder))
 
