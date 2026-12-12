@@ -18,6 +18,9 @@ EMPTY_HELP = ("Open a project folder with File → Open project… (the folder w
               "Nothing is ever changed: this window only reads.")
 
 
+USES_HELP = "Choose a switch or variable and its number, then Find where used."
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -45,7 +48,7 @@ class MainWindow(QMainWindow):
         self.number.setRange(1, 99999)
         self.find_button = QPushButton("Find where used")
         self.uses = QListWidget()
-        self.uses_heading = QLabel("Choose a switch or variable and its number, then Find where used.")
+        self.uses_heading = QLabel(USES_HELP)
         self.uses_notes = QLabel("")
         self.uses_notes.setWordWrap(True)
         self._found: tuple = ()
@@ -222,6 +225,7 @@ class MainWindow(QMainWindow):
     def _clear_uses(self) -> None:
         self._found = ()
         self.uses.clear()
+        self.uses_heading.setText(USES_HELP)
         self.uses_notes.setText("")
 
     def find_uses(self) -> None:

@@ -27,11 +27,11 @@ Select a command and its records and its text lines are marked together, so you 
 
 ## Find where a switch or variable is used
 
-Under the tree, choose **Switch** or **Variable**, type its number and press **Find where used**. The list shows every place that uses it, in the words of the `scan` command ([Find where a switch or variable is used](find-where-used.md)): which file, event, page and command, and whether the command sets it, reads it or tests it. Conditions that start an event page, scripts and message texts that name it, and ranges that contain it are in the same list.
+Under the tree, choose **Switch** or **Variable**, type its number and press **Find where used**. The list shows the places that `scan` finds, in the words of the `scan` command ([Find where a switch or variable is used](find-where-used.md)): which file, event, page and command, and whether the command sets it, reads it or tests it. Conditions that start an event page, scripts and message texts that name it, and ranges that contain it are in the same list.
 
-**Click a row** and the tree opens that page and selects the command, with its records and its text lines marked as before. A use that is a page condition selects its page. A use in a page that has no commands is not in the tree, and the bottom line says so.
+**Click a row** and the tree opens that page and selects the command, with its records and its text lines marked as before. A use that is a page condition selects its page, and so does a step of a page's own movement route (the one set on the page itself, which is not a command): look at the page's movement route there. A use in a page that has no commands is not in the tree, and the bottom line says so.
 
-Under the list, the window says what the search did not look at (for example plugin command arguments), as `scan` does. Opening another project clears the list.
+Under the list, the window says what the search did not look at (for example plugin command arguments) and which files could not be read, as `scan` does. Opening another project clears the list.
 
 ## When something is wrong
 

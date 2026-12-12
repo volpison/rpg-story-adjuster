@@ -96,12 +96,23 @@ class ViewModelTests(unittest.TestCase):
                     kids = viewmodel.children(self.loaded, node)
                     node = kids[position]
                 if use.group == "slot":
-                    view = viewmodel.list_view(self.loaded, node)
                     record = use.path[-1]
-                    self.assertLessEqual(view.record_range[0], record)
-                    self.assertLess(record, view.record_range[1])
+                    self.assertNotEqual(node.kind, explore.PAGE, use)          # a command, not the whole page
+                    self.assertLessEqual(node.records[0], record, use)
+                    self.assertLess(record, node.records[1], use)
                 if use.group == "condition":
                     self.assertEqual(node.kind, explore.PAGE)
+
+    def test_a_range_row_names_the_file_once_and_unread_files_are_in_the_notes(self):
+        data = project_data()
+        data["Map001.json"]["events"][1]["pages"][1]["list"] = [command(121, [20, 30, 0]), command(0, [])]
+        folder = write_project(Path(self.tmp.name) / "ranged", data)
+        (folder / "Map002.json").write_text("{ not json", encoding="utf-8")
+        loaded = viewmodel.load(folder)
+        found = viewmodel.find_uses(loaded, "switch", 24)
+        (row,) = [u for u in found.uses if u.group == "range"]
+        self.assertEqual(row.text.count("Map001.json"), 1, row.text)
+        self.assertTrue(any(n.startswith("Could not read: Map002.json") for n in found.notes), found.notes)
 
     def test_a_use_in_a_file_the_tree_does_not_show_is_not_located(self):
         self.assertIsNone(viewmodel.locate(self.loaded, "Nowhere.json", ("events", 1, "pages", 0, "list", 0)))

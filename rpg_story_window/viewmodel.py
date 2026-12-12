@@ -26,6 +26,7 @@ class Loaded:
     walk: object
     tree: tuple
     problems: tuple = ()                     # sentences about what could not be read
+    unread: tuple = ()                       # of those, the files left out whole (the walker never saw them)
 
     @property
     def empty(self) -> bool:
@@ -66,11 +67,11 @@ def load(path) -> Loaded:
     for name in unprintable:
         del files[name]
     walk = walk_files(files)
-    sentences = tuple([f"{p.file} {p.message}." for p in problems]
-                      + [f"{name} holds a number too large to show (such as 1e400), so it was not read. "
-                         f"Fix or remove that number in the file and open the project again." for name in unprintable]
-                      + [f"{p}." for p in walk.problems])
-    return Loaded(folder, files, walk, explore.build_tree(files, walk), sentences)
+    unread = tuple([f"{p.file} {p.message}." for p in problems]
+                   + [f"{name} holds a number too large to show (such as 1e400), so it was not read. "
+                      f"Fix or remove that number in the file and open the project again." for name in unprintable])
+    sentences = unread + tuple(f"{p}." for p in walk.problems)
+    return Loaded(folder, files, walk, explore.build_tree(files, walk), sentences, unread)
 
 
 def children(loaded: Loaded, node: explore.Node) -> tuple:
@@ -129,7 +130,9 @@ def find_uses(loaded: Loaded, kind: str, number: int) -> Found:
     for h in sorted(result.hits, key=lambda h: (h.file, h.path)):
         uses.append(Use(f"{h.file} · {report.describe_hit(h)}", "slot", h.file, h.path))
     for r in sorted(result.ranges, key=lambda r: (r.file, r.path)):
-        uses.append(Use(f"{r.file} · {report.describe_range(r)} (inside a range)", "range", r.file, r.path))
+        text = report.describe_range(r)                      # its label already starts with the file
+        uses.append(Use((text if text.startswith(f"{r.file} · ") else f"{r.file} · {text}") + " (inside a range)",
+                        "range", r.file, r.path))
     for c in sorted(result.conditions, key=lambda c: (c.file, c.path)):
         uses.append(Use(f"{c.file} · {report.describe_condition(c)}", "condition", c.file, c.path))
     for t in sorted(result.scripts + result.texts, key=lambda t: (t.file, t.path)):
@@ -144,7 +147,8 @@ def find_uses(loaded: Loaded, kind: str, number: int) -> Found:
         heading = f"{name} was not found in any place that was searched."
     lines = report.render(result)
     start = next((i for i, line in enumerate(lines) if line.startswith("Looked at ")), len(lines))
-    notes = tuple(line for line in lines[start:] if line)
+    notes = tuple(f"Could not read: {sentence}" for sentence in loaded.unread) \
+        + tuple(line for line in lines[start:] if line)
     return Found(heading, tuple(uses), notes)
 
 

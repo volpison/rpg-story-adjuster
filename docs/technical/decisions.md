@@ -675,4 +675,4 @@ Decided:
 
 Left out: naming switches and variables from `System.json` in the picker, grouping the rows by file, replace or change from the list (the plan and apply stay on the command line).
 
-Checked here: view model tests (rows, heading, every hit located on its own command or page), the window code against the PySide6 stand-in, the full suite. Not checked here: real Qt (the new smoke-test step is for the author to run on Windows), a real game.
+Checked here: view model tests (rows, heading, every use located; a use in a command lands on a command node whose records hold it, not on its page; a condition lands on its page), the window code against the PySide6 stand-in, the full suite. Not checked here: real Qt (the new smoke-test step is for the author to run on Windows), a real game.
