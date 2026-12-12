@@ -16,7 +16,8 @@ from rpg_story_window import viewmodel
 from rpg_story_window.change_dialog import ChangeDialog
 
 EMPTY_HELP = ("Open a project folder with File → Open project… (the folder with the game, or its data folder).\n"
-              "Nothing is ever changed: this window only reads.")
+              "Browsing, searching and previews only read. Only Apply and Edit → Undo last change write to the project, "
+              "after asking.")
 
 
 USES_HELP = "Choose a switch or variable and its number, then Find where used."
@@ -281,14 +282,18 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("Nothing was changed.")
             return
         outcome = viewmodel.apply_change(preview, dialog.confirmed)
-        self._inform("Changed" if outcome.ok else "Nothing was changed", "\n".join(outcome.lines))
+        self._inform("Changed" if outcome.ok else "The change failed", "\n".join(outcome.lines))
         self.open_project(str(self.loaded.folder))            # what is on disk now
         self.statusBar().showMessage(outcome.lines[0] if outcome.lines else "")
 
     def undo_change(self) -> None:
         if self.loaded is None:
             return
-        what = viewmodel.last_change(self.loaded.folder)
+        found = viewmodel.last_change(self.loaded.folder)
+        if found.problem:
+            self._inform("Cannot read the backups", found.problem)
+            return
+        what = found.label
         if not what:
             self._inform("Nothing to undo", "There is no applied change in the backups of this project.")
             return
@@ -297,7 +302,7 @@ class MainWindow(QMainWindow):
                              "Close RPG Maker MZ first. Files that the change did not touch stay as they are."):
             return
         outcome = viewmodel.undo_last(self.loaded.folder)
-        self._inform("Undone" if outcome.ok else "Nothing was undone", "\n".join(outcome.lines))
+        self._inform("Undone" if outcome.ok else "Undo did not finish", "\n".join(outcome.lines))
         self.open_project(str(self.loaded.folder))
 
     def _run_dialog(self, dialog) -> bool:                    # one place to replace in tests

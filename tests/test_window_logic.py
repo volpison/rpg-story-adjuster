@@ -415,6 +415,26 @@ class WindowLogic(unittest.TestCase):
         win.undo_change()                                           # nothing left to undo
         self.assertEqual(self.messages[-1][0], "Nothing to undo")
 
+    def test_titles_do_not_claim_nothing_changed_when_a_change_fails_and_unreadable_backups_are_shown(self):
+        self._typed = "900"
+        win = self.change_window()
+        real = self.window.viewmodel.apply_change
+        self.window.viewmodel.apply_change = lambda preview, confirm: self.window.viewmodel.Outcome(False, ("x",))
+        try:
+            win.change_number()
+        finally:
+            self.window.viewmodel.apply_change = real
+        self.assertEqual(self.messages[-1][0], "The change failed")
+        manifest_root = next(self.folder.rglob("manifest.json"), None)
+        self.assertIsNone(manifest_root)                              # nothing was written in this test
+        real_last = self.window.viewmodel.last_change
+        self.window.viewmodel.last_change = lambda path: self.window.viewmodel.Undoable(problem="newer tool")
+        try:
+            win.undo_change()
+        finally:
+            self.window.viewmodel.last_change = real_last
+        self.assertEqual(self.messages[-1], ("Cannot read the backups", "newer tool"))
+
 
 if __name__ == "__main__":
     unittest.main()

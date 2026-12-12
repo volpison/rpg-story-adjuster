@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from rpg_story_adjuster import explore, report
-from rpg_story_adjuster.apply import APPLIED, ApplyError, apply_plan, list_operations, undo_operation
+from rpg_story_adjuster.apply import (UNDOABLE, ROLLBACK_FAILED, ApplyError, apply_plan, list_operations,
+                                      undo_operation)
 from rpg_story_adjuster.printer import print_list
 from rpg_story_adjuster.plan import make_plan
 from rpg_story_adjuster.project import ProjectError, data_folder, load_files, read_snapshot, system_names
@@ -260,6 +261,10 @@ def preview_change(path, kind: str, old: int, new: int) -> Preview:
                    plan.ok and bool(plan.changes or plan.splits), plan.needs_confirmation)
 
 
+_BACKUP_TROUBLE = ("The backups of this project could not be used: {error}. Check that you may write in the game "
+                   "folder and that no other program is holding it open, then try again.")
+
+
 def apply_change(preview: Preview, confirm: bool) -> Outcome:
     """Apply a preview with `apply`'s own checks, backup and verification. Never raises: a refusal is an Outcome
     whose sentences say what happened and what to do."""
@@ -269,43 +274,64 @@ def apply_change(preview: Preview, confirm: bool) -> Outcome:
         return Outcome(False, (str(e),))
     except ApplyError as e:
         return Outcome(False, tuple(str(e).splitlines()))
+    except OSError as e:
+        return Outcome(False, (_BACKUP_TROUBLE.format(error=e),))
     files = result["files"]
     lines = [f"Done: {result['numbers']} {'number' if result['numbers'] == 1 else 'numbers'} changed in "
              f"{len(files)} {'file' if len(files) == 1 else 'files'} ({', '.join(files)})."]
     if result.get("splits"):
         lines.append(f"{result['splits']} {'range' if result['splits'] == 1 else 'ranges'} of IDs split into "
                      "several commands.")
-    lines.append("Checked after writing: the files the plan did not name are unchanged, every old number lost its "
-                 "uses and every new number holds exactly the uses that moved to it.")
+    lines.append("Checked after writing: the files the plan did not name are unchanged, the uses the plan moved no "
+                 "longer name the old number, and the new number holds exactly the uses that moved to it.")
+    if preview.needs_confirmation:
+        lines.append("As you confirmed, some uses stay on the old number (see the preview): look at them yourself.")
     lines.append("Backup of the originals: " + str(result["folder"]))
     lines.append("To put everything back: Edit > Undo last change.")
     return Outcome(True, tuple(lines))
 
 
-def last_change(path) -> str:
-    """What Undo would put back, in a few words ("switch 10 -> 47"), or "" when there is nothing to undo."""
+@dataclass(frozen=True)
+class Undoable:
+    """What Undo would put back: `label` in a few words, empty when there is nothing; `problem` when the backups
+    could not be read (then the label is empty too, and the problem says why)."""
+    label: str = ""
+    problem: str = ""
+
+
+def last_change(path) -> Undoable:
+    """The operation `undo_last` would pick: the newest that Undo can still handle (applied, interrupted, or one
+    whose rollback failed)."""
     try:
-        operations = [o for o in list_operations(Path(path)) if o.get("status") == APPLIED]
-    except (ProjectError, ApplyError, OSError):
-        return ""
+        operations = [o for o in list_operations(Path(path)) if o.get("status") in UNDOABLE]
+    except ProjectError as e:
+        return Undoable(problem=str(e))
+    except ApplyError as e:
+        return Undoable(problem=" ".join(str(e).splitlines()))
+    except OSError as e:
+        return Undoable(problem=_BACKUP_TROUBLE.format(error=e))
     if not operations:
-        return ""
+        return Undoable()
     last = operations[-1]
     pairs = last.get("pairs")
+    label = "the last change"
     if last.get("kind") == "renumber" and isinstance(pairs, list):
-        return ", ".join(f"{p[0]} {p[1]} -> {p[2]}" for p in pairs if isinstance(p, list) and len(p) == 3) \
-            or "the last change"
-    return "the last change"
+        label = ", ".join(f"{p[0]} {p[1]} -> {p[2]}" for p in pairs if isinstance(p, list) and len(p) == 3) or label
+    if last.get("status") == ROLLBACK_FAILED:
+        label += " (it could not be fully put back: Undo finishes the job)"
+    return Undoable(label)
 
 
 def undo_last(path) -> Outcome:
-    """Put back the files of the last applied change from its backup (`undo`'s own checks). Never raises."""
+    """Put back the files of the last change from its backup (`undo`'s own checks). Never raises."""
     try:
         done = undo_operation(Path(path))
     except ProjectError as e:
         return Outcome(False, (str(e),))
     except ApplyError as e:
         return Outcome(False, tuple(str(e).splitlines()))
+    except OSError as e:
+        return Outcome(False, (_BACKUP_TROUBLE.format(error=e),))
     files = done["restored"]
     return Outcome(True, (f"Undone: {len(files)} {'file' if len(files) == 1 else 'files'} put back"
                           f"{' (' + ', '.join(files) + ')' if files else ''}.",))

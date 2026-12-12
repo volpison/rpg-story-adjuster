@@ -162,7 +162,7 @@ class ViewModelTests(unittest.TestCase):
     def test_apply_then_undo_puts_back_every_byte(self):
         before = self.snapshot()
         preview = viewmodel.preview_change(self.folder, "switch", 24, 900)
-        self.assertEqual(viewmodel.last_change(self.folder), "")
+        self.assertEqual(viewmodel.last_change(self.folder), viewmodel.Undoable())
         outcome = viewmodel.apply_change(preview, False)
         self.assertTrue(outcome.ok, outcome.lines)
         self.assertTrue(outcome.lines[0].startswith("Done: 4 numbers changed in"), outcome.lines)
@@ -171,14 +171,49 @@ class ViewModelTests(unittest.TestCase):
         loaded = viewmodel.load(self.folder)
         self.assertEqual(viewmodel.find_uses(loaded, "switch", 24).uses, ())
         self.assertEqual(len(viewmodel.find_uses(loaded, "switch", 900).uses), 2)     # 4 numbers, in 2 places (the editor keeps copies)
-        self.assertEqual(viewmodel.last_change(self.folder), "switch 24 -> 900")
+        self.assertEqual(viewmodel.last_change(self.folder).label, "switch 24 -> 900")
         undone = viewmodel.undo_last(self.folder)
         self.assertTrue(undone.ok, undone.lines)
         self.assertEqual(self.snapshot(), before)
-        self.assertEqual(viewmodel.last_change(self.folder), "")
+        self.assertEqual(viewmodel.last_change(self.folder), viewmodel.Undoable())
         again = viewmodel.undo_last(self.folder)                       # nothing left: a sentence, not an error
         self.assertFalse(again.ok)
         self.assertIn("nothing to undo", " ".join(again.lines).lower())
+
+    def test_trouble_with_the_backups_is_a_sentence_for_apply_undo_and_the_label(self):
+        from unittest import mock
+        self.assertTrue(viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 24, 900), False).ok)
+        preview = viewmodel.preview_change(self.folder, "switch", 900, 901)     # a second change, then trouble
+        before = self.snapshot()
+        broken = mock.patch("rpg_story_adjuster.apply._manifests", side_effect=PermissionError("denied"))
+        with broken:
+            outcome = viewmodel.apply_change(preview, False)
+            undone = viewmodel.undo_last(self.folder)
+            found = viewmodel.last_change(self.folder)
+        for lines in (outcome.lines, undone.lines, (found.problem,)):
+            self.assertIn("backups of this project could not be used", " ".join(lines))
+        self.assertFalse(outcome.ok or undone.ok)
+        self.assertEqual((found.label, self.snapshot()), ("", before))
+
+    def test_a_backup_from_a_newer_tool_is_reported_not_called_empty(self):
+        viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 24, 900), False)
+        manifest = next((self.folder / "_rpgsa_backups").rglob("manifest.json"), None) or \
+            next(self.folder.rglob("manifest.json"))
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        data["min_reader_version"] = 999
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+        found = viewmodel.last_change(self.folder)
+        self.assertEqual(found.label, "")
+        self.assertIn("newer version of this tool", found.problem)
+
+    def test_the_label_follows_undos_own_choice_including_a_failed_rollback(self):
+        viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 24, 900), False)
+        manifest = next(self.folder.rglob("manifest.json"))
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        data["status"] = "rollback-failed"
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+        found = viewmodel.last_change(self.folder)
+        self.assertTrue(found.label.startswith("switch 24 -> 900 (it could not be fully put back"), found)
 
     def test_a_file_changed_after_the_preview_stops_the_apply(self):
         preview = viewmodel.preview_change(self.folder, "switch", 24, 900)
