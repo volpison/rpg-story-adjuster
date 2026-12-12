@@ -7,14 +7,18 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QColor, QFontDatabase, QKeySequence, QTextCursor, QTextFormat
-from PySide6.QtWidgets import (QApplication, QFileDialog, QLabel, QMainWindow, QMessageBox, QPlainTextEdit, QSplitter,
-                               QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QHBoxLayout, QLabel, QListWidget,
+                               QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox,
+                               QSplitter, QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from rpg_story_adjuster.project import ProjectError
 from rpg_story_window import viewmodel
 
 EMPTY_HELP = ("Open a project folder with File → Open project… (the folder with the game, or its data folder).\n"
               "Nothing is ever changed: this window only reads.")
+
+
+USES_HELP = "Choose a switch or variable and its number, then Find where used."
 
 
 class MainWindow(QMainWindow):
@@ -38,6 +42,16 @@ class MainWindow(QMainWindow):
             edit.setReadOnly(True)
             edit.setFont(mono)
             edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.kind = QComboBox()
+        self.kind.addItems([kind.capitalize() for kind in viewmodel.KINDS])
+        self.number = QSpinBox()
+        self.number.setRange(1, 99999)
+        self.find_button = QPushButton("Find where used")
+        self.uses = QListWidget()
+        self.uses_heading = QLabel(USES_HELP)
+        self.uses_notes = QLabel("")
+        self.uses_notes.setWordWrap(True)
+        self._found: tuple = ()
         self.help = QLabel(EMPTY_HELP)
         self.help.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
@@ -48,8 +62,24 @@ class MainWindow(QMainWindow):
         right.addWidget(self._titled("Properties", self.properties))
         right.addWidget(panes)
         right.setSizes([140, 640])
+        finder = QWidget()
+        bar = QHBoxLayout()
+        bar.addWidget(self.kind)
+        bar.addWidget(self.number)
+        bar.addWidget(self.find_button)
+        bar.addStretch(1)
+        finder_layout = QVBoxLayout(finder)
+        finder_layout.setContentsMargins(0, 0, 0, 0)
+        finder_layout.addLayout(bar)
+        finder_layout.addWidget(self.uses_heading)
+        finder_layout.addWidget(self.uses)
+        finder_layout.addWidget(self.uses_notes)
+        left = QSplitter(Qt.Orientation.Vertical)
+        left.addWidget(self.tree)
+        left.addWidget(finder)
+        left.setSizes([520, 280])
         main = QSplitter(Qt.Orientation.Horizontal)
-        main.addWidget(self.tree)
+        main.addWidget(left)
         main.addWidget(right)
         main.setSizes([480, 820])
 
@@ -75,6 +105,9 @@ class MainWindow(QMainWindow):
 
         self.tree.itemExpanded.connect(self._expanded)
         self.tree.currentItemChanged.connect(self._selected)
+        self.find_button.clicked.connect(self.find_uses)
+        self.uses.currentRowChanged.connect(self._jump)
+        self.uses.itemClicked.connect(lambda item: self._jump(self.uses.row(item)))     # also the row already chosen
 
     @staticmethod
     def _titled(title: str, widget: QWidget) -> QWidget:
@@ -104,6 +137,7 @@ class MainWindow(QMainWindow):
         self.tree.clear()
         self._nodes.clear()
         self._clear_inspector()
+        self._clear_uses()
         if loaded.empty:
             self._main.setVisible(False)
             self.help.setVisible(True)
@@ -186,3 +220,41 @@ class MainWindow(QMainWindow):
             cursor = QTextCursor(document.findBlockByNumber(line_range[0]))
             edit.setTextCursor(cursor)
             edit.centerCursor()
+
+    # ---------------------------------------------------------------- where a switch or variable is used
+    def _clear_uses(self) -> None:
+        self._found = ()
+        self.uses.clear()
+        self.uses_heading.setText(USES_HELP)
+        self.uses_notes.setText("")
+
+    def find_uses(self) -> None:
+        if self.loaded is None:
+            return
+        kind = viewmodel.KINDS[self.kind.currentIndex()]
+        found = viewmodel.find_uses(self.loaded, kind, self.number.value())
+        self.uses.clear()
+        self._found = found.uses
+        self.uses_heading.setText(found.heading)
+        self.uses_notes.setText("\n".join(found.notes))
+        for use in found.uses:
+            self.uses.addItem(QListWidgetItem(use.text))
+        self.statusBar().showMessage("Click a row to see it in the tree." if found.uses else found.heading)
+
+    def _jump(self, row: int) -> None:
+        """Show the use of row `row` in the tree: open the page, select the command."""
+        if row < 0 or row >= len(self._found) or self.loaded is None:
+            return
+        use = self._found[row]
+        route = viewmodel.locate(self.loaded, use.file, use.path)
+        if route is None:
+            self.statusBar().showMessage(f"{use.file}: this place is not shown in the tree (it has no commands).")
+            return
+        item = self.tree.invisibleRootItem()
+        for position in route:
+            if item is not self.tree.invisibleRootItem():
+                self._expanded(item)                          # fills the commands of a page that was not opened yet
+                self.tree.expandItem(item)
+            item = item.child(position)
+        self.tree.setCurrentItem(item)
+        self.tree.scrollToItem(item)

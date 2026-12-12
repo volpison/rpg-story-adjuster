@@ -163,6 +163,25 @@ def main() -> int:
             assert "code" in win.records.toPlainText()
             assert win.text.toPlainText().strip()
 
+        with step("find where a variable is used, and jump to a use") as s:
+            win.kind.setCurrentIndex(1)
+            win.number.setValue(4 if not args.project else 1)
+            win.find_uses()
+            pump()
+            rows = win.uses.count()
+            if not args.project:
+                assert rows == 2, win.uses_heading.text
+            jumped = 0
+            for row in range(min(rows, 50)):
+                win.uses.setCurrentRow(row)
+                pump()
+                if win.tree.currentItem() is not None and win._found[row].group in ("slot", "range"):
+                    node = win._node_of(win.tree.currentItem())
+                    assert node is not None and node.records is not None, win._found[row].text
+                    jumped += 1
+            assert win.uses_heading.text
+            s.note = f"{rows} uses, {jumped} jumps"
+
         if not args.project:
             with step("a project without events shows the help text") as s:
                 empty = Path(tmp.name) / "empty"
