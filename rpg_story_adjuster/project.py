@@ -103,6 +103,23 @@ def system_limits(folder: Path) -> dict:
     return _system(folder)[0]
 
 
+def system_names(folder: Path) -> dict:
+    """The names the game gives its switches and variables: {"switch": {number: name}, "variable": {...}}, only
+    for entries that have a name. Empty for a System.json that cannot be read or does not say."""
+    try:
+        data = json.loads((Path(folder) / "System.json").read_bytes().decode("utf-8-sig"))
+    except (OSError, ValueError, RecursionError):          # RecursionError: a file nested far too deep
+        return {"switch": {}, "variable": {}}
+    out: dict = {"switch": {}, "variable": {}}
+    if isinstance(data, dict):
+        for key, kind in (("switches", "switch"), ("variables", "variable")):
+            names = data.get(key)
+            if isinstance(names, list):
+                out[kind] = {i: name.strip() for i, name in enumerate(names)
+                             if i > 0 and isinstance(name, str) and name.strip()}
+    return out
+
+
 def _system(folder: Path) -> tuple:
     """(limits, sha256 of the System.json bytes that were read, or "" when it could not be read)."""
     try:
@@ -112,7 +129,7 @@ def _system(folder: Path) -> tuple:
     signature = hashlib.sha256(raw).hexdigest()
     try:
         data = json.loads(raw.decode("utf-8-sig"))
-    except ValueError:
+    except (ValueError, RecursionError):
         return {}, signature
     limits = {}
     if isinstance(data, dict):

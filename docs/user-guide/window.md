@@ -25,9 +25,13 @@ If PySide6 is missing, the program says so and how to install it.
 
 Select a command and its records and its text lines are marked together, so you can see which lines of text come from which records. A row marked `[raw]` is a command the tool does not have words for yet; it is kept exactly as it is.
 
+## Search the tree
+
+The box above the tree keeps only the rows whose title has your text in it (a file name, an event name, a page), together with the rows that lead to them. A row that matches shows everything inside it, but its pages stay closed until you open them. Commands are searched once their page has been opened. Clear the box to see everything again.
+
 ## Find where a switch or variable is used
 
-Under the tree, choose **Switch** or **Variable**, type its number and press **Find where used**. The list shows the places that `scan` finds, in the words of the `scan` command ([Find where a switch or variable is used](find-where-used.md)): which file, event, page and command, and whether the command sets it, reads it or tests it. Conditions that start an event page, scripts and message texts that name it, and ranges that contain it are in the same list.
+Under the tree, choose **Switch** or **Variable**, then type its number or pick it by name, and press **Find where used** (or Enter). The names are the ones your game gives them in the editor (Database, System 1); the picker lists the named ones, and typing part of a name narrows the list. A number you type works whether it has a name or not. The list shows the places that `scan` finds, in the words of the `scan` command ([Find where a switch or variable is used](find-where-used.md)): which file, event, page and command, and whether the command sets it, reads it or tests it. Conditions that start an event page, scripts and message texts that name it, and ranges that contain it are in the same list.
 
 **Click a row** and the tree opens that page and selects the command, with its records and its text lines marked as before. A use that is a page condition selects its page, and so does a step of a page's own movement route (the one set on the page itself, which is not a command): look at the page's movement route there. A use in a page that has no commands is not in the tree, and the bottom line says so.
 

@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QColor, QFontDatabase, QKeySequence, QTextCursor, QTextFormat
-from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QHBoxLayout, QLabel, QListWidget,
-                               QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox,
+from PySide6.QtWidgets import (QApplication, QComboBox, QCompleter, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+                               QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
                                QSplitter, QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from rpg_story_adjuster.project import ProjectError
@@ -44,8 +44,15 @@ class MainWindow(QMainWindow):
             edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.kind = QComboBox()
         self.kind.addItems([kind.capitalize() for kind in viewmodel.KINDS])
-        self.number = QSpinBox()
-        self.number.setRange(1, 99999)
+        self.pick = QComboBox()                              # a number, or a name from System.json (type to narrow it)
+        self.pick.setEditable(True)
+        self.pick.setMinimumWidth(260)
+        self.pick.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+        self.pick.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)   # a list to choose from
+        self.pick.setPlaceholderText("a number or a name")
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search the tree (names of files, events, pages)")
+        self.search.setClearButtonEnabled(True)
         self.find_button = QPushButton("Find where used")
         self.uses = QListWidget()
         self.uses_heading = QLabel(USES_HELP)
@@ -65,7 +72,7 @@ class MainWindow(QMainWindow):
         finder = QWidget()
         bar = QHBoxLayout()
         bar.addWidget(self.kind)
-        bar.addWidget(self.number)
+        bar.addWidget(self.pick, 1)
         bar.addWidget(self.find_button)
         bar.addStretch(1)
         finder_layout = QVBoxLayout(finder)
@@ -75,7 +82,12 @@ class MainWindow(QMainWindow):
         finder_layout.addWidget(self.uses)
         finder_layout.addWidget(self.uses_notes)
         left = QSplitter(Qt.Orientation.Vertical)
-        left.addWidget(self.tree)
+        top = QWidget()
+        top_layout = QVBoxLayout(top)
+        top_layout.setContentsMargins(0, 0, 0, 0)
+        top_layout.addWidget(self.search)
+        top_layout.addWidget(self.tree)
+        left.addWidget(top)
         left.addWidget(finder)
         left.setSizes([520, 280])
         main = QSplitter(Qt.Orientation.Horizontal)
@@ -106,6 +118,9 @@ class MainWindow(QMainWindow):
         self.tree.itemExpanded.connect(self._expanded)
         self.tree.currentItemChanged.connect(self._selected)
         self.find_button.clicked.connect(self.find_uses)
+        self.pick.lineEdit().returnPressed.connect(self.find_uses)
+        self.kind.currentIndexChanged.connect(self._fill_choices)
+        self.search.textChanged.connect(self._filter_tree)
         self.uses.currentRowChanged.connect(self._jump)
         self.uses.itemClicked.connect(lambda item: self._jump(self.uses.row(item)))     # also the row already chosen
 
@@ -138,6 +153,8 @@ class MainWindow(QMainWindow):
         self._nodes.clear()
         self._clear_inspector()
         self._clear_uses()
+        self.search.clear()
+        self._fill_choices()
         if loaded.empty:
             self._main.setVisible(False)
             self.help.setVisible(True)
@@ -228,11 +245,48 @@ class MainWindow(QMainWindow):
         self.uses_heading.setText(USES_HELP)
         self.uses_notes.setText("")
 
+    def _fill_choices(self, *_) -> None:
+        """The named switches or variables of the project in the picker (what was typed is cleared)."""
+        self.pick.clear()
+        if self.loaded is not None:
+            self.pick.addItems(viewmodel.choices(self.loaded, viewmodel.KINDS[self.kind.currentIndex()]))
+        self.pick.setCurrentIndex(-1)
+        self.pick.clearEditText()
+
+    def _filter_tree(self, text: str) -> None:
+        """Show only the rows whose title has `text` in it, and the rows above them. Commands count once their
+        page has been opened."""
+        needle = text.strip().lower()
+        root = self.tree.invisibleRootItem()
+        for i in range(root.childCount()):
+            self._filter_item(root.child(i), needle)
+
+    def _filter_item(self, item, needle: str, inside_match: bool = False) -> tuple:
+        """(stays, matches): `stays` when its title matches, it is inside a row that matches, or a row below it
+        matches; `matches` when its title or a title below it matches. Only a real match below makes a row open
+        (a row inside a matching one is shown but not opened: its commands are read when the person opens it)."""
+        own = not needle or needle in item.text(0).lower()
+        real_below = False
+        any_below = False
+        for i in range(item.childCount()):
+            stays, matches = self._filter_item(item.child(i), needle, inside_match or own)
+            any_below = any_below or stays
+            real_below = real_below or matches
+        visible = inside_match or own or any_below
+        item.setHidden(not visible)
+        if needle and real_below and not own:
+            self.tree.expandItem(item)                       # a row below really matched: show it
+        return visible, own or real_below
+
     def find_uses(self) -> None:
         if self.loaded is None:
             return
         kind = viewmodel.KINDS[self.kind.currentIndex()]
-        found = viewmodel.find_uses(self.loaded, kind, self.number.value())
+        number = viewmodel.parse_pick(self.pick.currentText())
+        if number is None:
+            self.statusBar().showMessage("Type the number of a switch or variable, or pick one from the list.")
+            return
+        found = viewmodel.find_uses(self.loaded, kind, number)
         self.uses.clear()
         self._found = found.uses
         self.uses_heading.setText(found.heading)

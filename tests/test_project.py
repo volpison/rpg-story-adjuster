@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from rpg_story_adjuster.project import (ProjectError, data_folder, event_file_names, load_files,  # noqa: E402
-                                         read_snapshot, walk_project)
+                                         read_snapshot, system_names, walk_project)
 from tests.fixtures import project_data, write_project  # noqa: E402
 
 
@@ -120,6 +120,21 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(read_snapshot(folder).limits, {"switch": 2, "variable": 3})
         (folder / "System.json").write_bytes(b"not json")
         self.assertEqual(read_snapshot(folder).limits, {})
+
+    def test_names_are_the_named_entries_only_and_never_crash(self):
+        folder = write_project(self.root / "data")
+        empty = {"switch": {}, "variable": {}}
+        self.assertEqual(system_names(folder), empty)
+        (folder / "System.json").write_bytes('{"switches":[null,"Door"," ",7,"Caf\u00e9"],"variables":[null,"Gold"]}'.encode("utf-8"))
+        self.assertEqual(system_names(folder), {"switch": {1: "Door", 4: "Caf\u00e9"}, "variable": {1: "Gold"}})
+        (folder / "System.json").write_bytes(b'{"switches":"x","variables":[]}')
+        self.assertEqual(system_names(folder), empty)
+        (folder / "System.json").write_bytes(b"not json")
+        self.assertEqual(system_names(folder), empty)
+        (folder / "System.json").write_bytes(b"[1]")
+        self.assertEqual(system_names(folder), empty)
+        (folder / "System.json").unlink()
+        self.assertEqual(system_names(folder), empty)
 
 
 if __name__ == "__main__":

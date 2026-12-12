@@ -2,6 +2,7 @@
 
 This catches mistakes in what the window code does with `viewmodel` (names, arguments, the lazy tree, the marked
 lines). It cannot tell whether real Qt draws it: that is `rpg_story_window/smoke_test_qt.py`, run by hand."""
+import json
 import sys
 import types
 import unittest
@@ -32,9 +33,16 @@ class Item:
     """A tree row: its texts, its children, and the data stored in it."""
     def __init__(self, texts=()):
         self.texts, self.kids, self.data_store = list(texts), [], {}
+        self.hidden = False
 
     def addChild(self, item):
         self.kids.append(item)
+
+    def text(self, column):
+        return self.texts[column]
+
+    def setHidden(self, hidden):
+        self.hidden = hidden
 
     def child(self, position):
         return self.kids[position]
@@ -110,16 +118,28 @@ class Tree(_Any):
         self.scrolled = item
 
 
-class Choice(_Any):
-    """A combo box or spin box that holds one value."""
-    def __init__(self, value=0, *args, **kwargs):
-        self.current = value
+class Combo(_Any):
+    """A combo box: an index, a list of choices, and (when editable) the text in it."""
+    def __init__(self, *args, **kwargs):
+        self.current, self.items, self.typed = 0, [], ""
 
     def currentIndex(self):
         return self.current
 
-    def value(self):
-        return self.current
+    def setCurrentIndex(self, index):
+        self.current = index
+
+    def clear(self):
+        self.items, self.typed = [], ""
+
+    def addItems(self, texts):
+        self.items = list(texts)
+
+    def clearEditText(self):
+        self.typed = ""
+
+    def currentText(self):
+        return self.typed
 
 
 class Rows(_Any):
@@ -169,8 +189,9 @@ def _fake_pyside():
         setattr(widgets, name, _Any())
     widgets.QPlainTextEdit = Edit
     widgets.QLabel = Label
-    widgets.QComboBox = Choice
-    widgets.QSpinBox = Choice
+    widgets.QComboBox = Combo
+    widgets.QLineEdit = _Any
+    widgets.QCompleter = _Any()
     widgets.QListWidget = Rows
     widgets.QListWidgetItem = RowItem
     widgets.QTextEdit = types.SimpleNamespace(ExtraSelection=Selection)
@@ -252,7 +273,7 @@ class WindowLogic(unittest.TestCase):
 
     def test_find_where_used_lists_the_uses_and_a_click_selects_the_command(self):
         win = self.make()
-        win.kind.current, win.number.current = 1, 4                    # variable 4
+        win.kind.current, win.pick.typed = 1, "4"                    # variable 4
         win.find_uses()
         self.assertEqual(win.uses_heading.text, "Variable 4 is named in 2 places, in 1 file.")
         self.assertEqual(len(win.uses.rows), 2)
@@ -264,7 +285,7 @@ class WindowLogic(unittest.TestCase):
 
     def test_a_page_condition_selects_its_page_and_a_new_project_clears_the_list(self):
         win = self.make()
-        win.kind.current, win.number.current = 0, 28                   # switch 28: the condition of page 1
+        win.kind.current, win.pick.typed = 0, "28"                   # switch 28: the condition of page 1
         win.find_uses()
         win._jump(0)
         self.assertEqual(win.tree.current.texts[0], "page 1")
@@ -273,10 +294,44 @@ class WindowLogic(unittest.TestCase):
 
     def test_a_number_nobody_uses_says_so(self):
         win = self.make()
-        win.kind.current, win.number.current = 0, 999
+        win.kind.current, win.pick.typed = 0, "999"
         win.find_uses()
         self.assertEqual(win.uses.rows, [])
         self.assertIn("was not found", win.uses_heading.text)
+
+    def test_the_picker_lists_the_names_of_the_game_and_the_heading_uses_them(self):
+        (self.folder / "System.json").write_text(json.dumps({"switches": [None, "", "Met the innkeeper"],
+                                                              "variables": [None, "Gold"]}), encoding="utf-8")
+        win = self.make()
+        self.assertEqual(win.pick.items, ["2  Met the innkeeper"])         # unnamed ones are not listed
+        win.kind.current = 1
+        win._fill_choices()
+        self.assertEqual(win.pick.items, ["1  Gold"])
+        win.pick.typed = "1  Gold"                                          # a picked name: its number is used
+        win.find_uses()
+        self.assertTrue(win.uses_heading.text.startswith("Variable 1 (Gold) "), win.uses_heading.text)
+
+    def test_text_that_is_no_number_asks_for_one(self):
+        win = self.make()
+        win.pick.typed = "innkeeper"
+        win.uses_heading.text = "old"
+        win.find_uses()
+        self.assertEqual(win.uses.rows, [])
+        self.assertEqual(win.uses_heading.text, "old")                      # nothing was searched
+
+    def test_the_tree_search_keeps_matching_rows_and_what_leads_to_them(self):
+        win = self.make()
+        win._filter_tree("innkeeper")
+        map_file = self.find(win.tree.root, "Map001")
+        event = self.find(map_file, "event 1")
+        other = self.find(map_file, "event 3")
+        self.assertEqual((map_file.hidden, event.hidden, other.hidden), (False, False, True))
+        self.assertEqual([k.hidden for k in event.kids], [False, False])   # inside a match: all its pages stay
+        self.assertNotIn(event.kids[0], win.tree.expanded)                  # ... but their commands are not read
+        self.assertTrue(self.find(win.tree.root, "CommonEvents").hidden)
+        win._filter_tree("")
+        self.assertFalse(other.hidden)
+        self.assertFalse(self.find(win.tree.root, "CommonEvents").hidden)
 
 
 if __name__ == "__main__":

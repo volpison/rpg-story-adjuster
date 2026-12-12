@@ -114,6 +114,21 @@ class ViewModelTests(unittest.TestCase):
         self.assertEqual(row.text.count("Map001.json"), 1, row.text)
         self.assertTrue(any(n.startswith("Could not read: Map002.json") for n in found.notes), found.notes)
 
+    def test_names_come_from_system_json_and_parse_pick_reads_the_number(self):
+        (self.folder / "System.json").write_text(json.dumps({"switches": [None, "Door", " ", None, "Met"],
+                                                              "variables": "broken"}), encoding="utf-8")
+        loaded = viewmodel.load(self.folder)
+        self.assertEqual(viewmodel.choices(loaded, "switch"), ("1  Door", "4  Met"))
+        self.assertEqual(viewmodel.choices(loaded, "variable"), ())
+        self.assertTrue(viewmodel.find_uses(loaded, "switch", 4).heading.startswith("Switch 4 (Met) "))
+        for text, number in (("4  Met", 4), ("  12", 12), ("7x", 7), ("0", None), ("", None), ("Met", None),
+                             ("\u00b2", None), ("9" * 5000, None)):
+            self.assertEqual(viewmodel.parse_pick(text), number, text)
+
+    def test_a_system_json_nested_too_deep_gives_no_names_instead_of_failing(self):
+        (self.folder / "System.json").write_text("[" * 100000 + "]" * 100000, encoding="utf-8")
+        self.assertEqual(viewmodel.choices(viewmodel.load(self.folder), "switch"), ())
+
     def test_a_use_in_a_file_the_tree_does_not_show_is_not_located(self):
         self.assertIsNone(viewmodel.locate(self.loaded, "Nowhere.json", ("events", 1, "pages", 0, "list", 0)))
         self.assertIsNone(viewmodel.locate(self.loaded, "Map001.json", ("events", 99, "pages", 0, "list", 0)))

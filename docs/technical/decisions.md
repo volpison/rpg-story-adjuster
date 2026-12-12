@@ -676,3 +676,17 @@ Decided:
 Left out: naming switches and variables from `System.json` in the picker, grouping the rows by file, replace or change from the list (the plan and apply stay on the command line).
 
 Checked here: view model tests (rows, heading, every use located; a use in a command lands on a command node whose records hold it, not on its page; a condition lands on its page), the window code against the PySide6 stand-in, the full suite. Not checked here: real Qt (the new smoke-test step is for the author to run on Windows), a real game.
+
+## 2026-12-12: the picker takes names, and the tree has a search box
+
+What: `project.system_names`, an editable picker (number or name) for the finder, and a filter above the tree.
+
+Decided:
+* *One editable box, not a list of 5000.* Only the named entries of `System.json` are listed (most slots are empty); a typed number always works. The number is the leading digits of the text, so a picked "10  Met the innkeeper" and a typed "10" are the same.
+* *The name is shown in the heading, never used to search.* Nothing in an event refers to a name; the scan is by number as before.
+* *The tree search matches titles only and covers what is loaded.* Commands of a page that was never opened are not read, so they are not searched (the user guide says so); reading every page just to filter would defeat the lazy tree. A matching row shows everything inside it.
+* `system_names` never raises: a missing, broken or odd `System.json` gives no names.
+
+Left out: searching command text across the project, replacing names, showing names next to numbers inside the commands' text (the printer's `named values` are a separate question).
+
+Checked here: unit tests (names, parse, picker and filter against the stand-in). Not checked here: real Qt, the completer's behaviour (the smoke test has a step for the picker and the filter), a real game's `System.json`.
