@@ -65,6 +65,17 @@ class ViewModelTests(unittest.TestCase):
         self.assertEqual((node.kind, len(view.records), view.record_range), (explore.RAW_LIST, 3, (0, 3)))
         self.assertEqual(view.records[1], '"oops"')
 
+    def test_a_file_with_a_number_json_cannot_write_is_a_problem_not_a_crash(self):
+        path = self.folder / "Map001.json"
+        text = path.read_text(encoding="utf-8").replace('"code":205', '"code":205,"extra":1e400', 1)
+        self.assertIn("1e400", text)
+        path.write_text(text, encoding="utf-8")
+        loaded = viewmodel.load(self.folder)
+        self.assertNotIn("Map001.json", [n.title for n in loaded.tree])
+        self.assertTrue(any("Map001.json" in p and "too large" in p for p in loaded.problems), loaded.problems)
+        path.write_text(text.replace("1e400", "1e3"), encoding="utf-8")        # a finite number still works
+        self.assertIn("Map001.json", [n.title for n in viewmodel.load(self.folder).tree])
+
     def test_raw_rows_are_marked(self):
         raw = explore.Node(explore.COMMAND, "raw 999 []", raw=True)
         self.assertEqual(viewmodel.title_of(raw), "raw 999 []  [raw]")

@@ -109,7 +109,10 @@ def main() -> int:
             s.note = popups[-1][-1][:70]
 
         def snapshot():
-            return {f.name: f.read_bytes() for f in Path(folder).rglob("*") if f.is_file()}
+            import hashlib
+            base = Path(folder)
+            return {str(f.relative_to(base)): hashlib.sha256(f.read_bytes()).hexdigest()    # no asset kept in memory
+                    for f in base.rglob("*") if f.is_file()}
         untouched = snapshot()
 
         with step("open the project") as s:

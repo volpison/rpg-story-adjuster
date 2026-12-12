@@ -40,12 +40,33 @@ class ListView:
     text_range: tuple
 
 
+def _has_non_finite(value) -> bool:
+    """True when the value holds a number JSON cannot write back (1e400 is read as infinity)."""
+    stack = [value]
+    while stack:
+        v = stack.pop()
+        if isinstance(v, float):
+            if v != v or v in (float("inf"), float("-inf")):
+                return True
+        elif isinstance(v, dict):
+            stack.extend(v.values())
+        elif isinstance(v, list):
+            stack.extend(v)
+    return False
+
+
 def load(path) -> Loaded:
     """Read a project folder (or its data folder). Raises `ProjectError` with a sentence if there is none."""
     folder = data_folder(Path(path))
     files, problems = load_files(folder)
+    unprintable = [name for name, data in files.items() if _has_non_finite(data)]
+    for name in unprintable:
+        del files[name]
     walk = walk_files(files)
-    sentences = tuple([f"{p.file} {p.message}." for p in problems] + [f"{p}." for p in walk.problems])
+    sentences = tuple([f"{p.file} {p.message}." for p in problems]
+                      + [f"{name} holds a number too large to show (such as 1e400), so it was not read. "
+                         f"Fix or remove that number in the file and open the project again." for name in unprintable]
+                      + [f"{p}." for p in walk.problems])
     return Loaded(folder, files, walk, explore.build_tree(files, walk), sentences)
 
 
