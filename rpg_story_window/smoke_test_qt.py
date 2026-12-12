@@ -1,0 +1,190 @@
+"""Drives the REAL window (real PySide6, hidden) through its main flows. Run it by hand; CI does not have PySide6.
+
+    python -m rpg_story_window.smoke_test_qt                 # builds a small test project in a temp folder
+    python -m rpg_story_window.smoke_test_qt --show          # the same, with a visible window
+    python -m rpg_story_window.smoke_test_qt --project "D:\\Games\\MyGame\\data"
+                                                             # READ-ONLY timings on your own project: open it,
+                                                             # open every page, select every command of the
+                                                             # first pages. Nothing is written to it.
+
+Prints PASS/FAIL per step with timings. Exit code 0 = everything passed."""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import tempfile
+import time
+import traceback
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+RESULTS: list = []
+APP = None
+
+
+class step:
+    """`with step("name") as s:` records PASS/FAIL and seconds, and keeps going after a failure."""
+    def __init__(self, name):
+        self.name, self.note = name, ""
+
+    def __enter__(self):
+        self.t = time.monotonic()
+        print(f"... {self.name}", flush=True)
+        return self
+
+    def __exit__(self, et, ev, tb):
+        dt = time.monotonic() - self.t
+        note = self.note
+        if et is not None:
+            print("".join(traceback.format_exception(et, ev, tb)), flush=True)
+            note = "".join(traceback.format_exception(et, ev, tb)).strip().splitlines()[-1]
+        RESULTS.append((self.name, et is None, dt, note))
+        print(f"    {'PASS' if et is None else 'FAIL'}  {dt:.2f}s  {note}", flush=True)
+        return True
+
+
+def pump(n=20):
+    for _ in range(n):
+        APP.processEvents()
+
+
+def walk_items(item):
+    for i in range(item.childCount()):
+        child = item.child(i)
+        yield child
+        yield from walk_items(child)
+
+
+def marked_lines(edit):
+    return [s.cursor.blockNumber() for s in edit.extraSelections()]
+
+
+def main() -> int:
+    global APP
+    import faulthandler
+    faulthandler.enable()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--project", help="read-only timing run on this existing project")
+    ap.add_argument("--show", action="store_true", help="visible window (default: hidden)")
+    args = ap.parse_args()
+    if not args.show:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+    with step("import PySide6 and the window") as s:
+        import PySide6
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        from rpg_story_window import viewmodel
+        from rpg_story_window.window import MainWindow
+        s.note = f"PySide6 {getattr(PySide6, '__version__', '?')}"
+    if not RESULTS[-1][1]:
+        return 1
+
+    APP = QApplication.instance() or QApplication(sys.argv)
+    popups: list = []
+    QMessageBox.warning = staticmethod(lambda *a, **k: popups.append([str(x) for x in a[1:3]]))   # would block
+
+    with step("create the window") as s:
+        win = MainWindow()
+        if args.show:
+            win.show()
+        pump()
+        assert win.tree.topLevelItemCount() == 0
+        assert win.help.isVisibleTo(win) or not win.isVisible()
+
+    tmp = tempfile.TemporaryDirectory(prefix="rpgsa_smoke_")
+    try:
+        if args.project:
+            folder = args.project
+        else:
+            from tests.fixtures import project_data, write_project
+            folder = str(write_project(Path(tmp.name) / "data", project_data()))
+
+        with step("a folder that is no project gives a message, not a crash") as s:
+            before = len(popups)
+            assert win.open_project(str(Path(tmp.name) / "nowhere")) is False
+            assert len(popups) == before + 1, popups
+            s.note = popups[-1][-1][:70]
+
+        def snapshot():
+            import hashlib
+            base = Path(folder)
+            return {str(f.relative_to(base)): hashlib.sha256(f.read_bytes()).hexdigest()    # no asset kept in memory
+                    for f in base.rglob("*") if f.is_file()}
+        untouched = snapshot()
+
+        with step("open the project") as s:
+            assert win.open_project(folder) is True
+            pump()
+            top = win.tree.topLevelItemCount()
+            assert top > 0, "no files in the tree"
+            s.note = f"{top} files"
+
+        with step("open every page (lazy commands)") as s:
+            pages = 0
+            for item in list(walk_items(win.tree.invisibleRootItem())):
+                if item.data(1, 0x0100) == "lazy":
+                    win.tree.expandItem(item)
+                    pages += 1
+            pump()
+            assert pages > 0, "no page had commands to open"
+            s.note = f"{pages} pages"
+
+        with step("selecting a file shows only its properties") as s:
+            win.tree.setCurrentItem(win.tree.topLevelItem(0))
+            pump()
+            assert win.properties.toPlainText().strip()
+            assert win.records.toPlainText() == "" and not win.records.extraSelections()
+
+        with step("selecting a command fills and marks both panes") as s:
+            n = checked = 0
+            limit = 10 ** 9 if not args.project else 400
+            for item in walk_items(win.tree.invisibleRootItem()):
+                node = win._node_of(item)
+                if node is None or node.list_path is None or node.kind == "page":
+                    continue
+                win.tree.setCurrentItem(item)
+                n += 1
+                view = viewmodel.list_view(win.loaded, node)
+                if view is None:
+                    continue
+                want = len(range(*view.record_range))
+                assert len(marked_lines(win.records)) == want, (node.title, view.record_range)
+                assert len(marked_lines(win.text)) == len(range(*view.text_range)), (node.title, view.text_range)
+                checked += 1
+                if n >= limit:
+                    break
+            assert checked > 0, "no command could be selected"
+            s.note = f"{checked} commands"
+
+        with step("the records pane shows the file's own records, the text pane the printed text") as s:
+            assert "code" in win.records.toPlainText()
+            assert win.text.toPlainText().strip()
+
+        if not args.project:
+            with step("a project without events shows the help text") as s:
+                empty = Path(tmp.name) / "empty"
+                empty.mkdir()
+                (empty / "System.json").write_text("{}", encoding="utf-8")
+                assert win.open_project(str(empty)) is True
+                pump()
+                assert win.tree.topLevelItemCount() == 0
+                assert "no events" in win.help.text()
+
+        with step("no file of the project was changed") as s:
+            assert snapshot() == untouched, "a file of the project changed"
+            s.note = "every file has the same bytes as before"
+    finally:
+        win.close()
+        tmp.cleanup()
+
+    failed = [r for r in RESULTS if not r[1]]
+    print()
+    print(f"{len(RESULTS) - len(failed)} passed, {len(failed)} failed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

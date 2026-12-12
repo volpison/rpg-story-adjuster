@@ -1,0 +1,194 @@
+"""The window's own logic, run against a stand-in for PySide6 (CI and most machines here do not have it).
+
+This catches mistakes in what the window code does with `viewmodel` (names, arguments, the lazy tree, the marked
+lines). It cannot tell whether real Qt draws it: that is `rpg_story_window/smoke_test_qt.py`, run by hand."""
+import sys
+import types
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from tests.fixtures import project_data, write_project  # noqa: E402
+
+
+class _Any:
+    """Anything: every attribute is another `_Any` (the same one each time), calling it gives another."""
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        value = _Any()
+        setattr(self, name, value)
+        return value
+
+    def __call__(self, *args, **kwargs):
+        return _Any()
+
+
+class Item:
+    """A tree row: its texts, its children, and the data stored in it."""
+    def __init__(self, texts=()):
+        self.texts, self.kids, self.data_store = list(texts), [], {}
+
+    def addChild(self, item):
+        self.kids.append(item)
+
+    def takeChildren(self):
+        kids, self.kids = self.kids, []
+        return kids
+
+    def setData(self, column, role, value):
+        self.data_store[(column, role)] = value
+
+    def data(self, column, role):
+        return self.data_store.get((column, role))
+
+
+class Document:
+    def __init__(self, text):
+        self.lines = text.split("\n") if text else [""]
+
+    def blockCount(self):
+        return len(self.lines)
+
+    def findBlockByNumber(self, number):
+        return number
+
+
+class Edit(_Any):
+    LineWrapMode = _Any()
+
+    def __init__(self, *args, **kwargs):
+        self.text, self.selections, self.cursor = "", [], None
+
+    def setPlainText(self, text):
+        self.text = text
+
+    def clear(self):
+        self.text, self.selections = "", []
+
+    def document(self):
+        return Document(self.text)
+
+    def setExtraSelections(self, selections):
+        self.selections = list(selections)
+
+    def setTextCursor(self, cursor):
+        self.cursor = cursor
+
+    def palette(self):
+        return _Any()
+
+
+class Tree(_Any):
+    def __init__(self, *args, **kwargs):
+        self.root = Item()
+
+    def invisibleRootItem(self):
+        return self.root
+
+    def clear(self):
+        self.root = Item()
+
+
+class Selection:
+    def __init__(self):
+        self.format, self.cursor = _Any(), None
+
+
+def _fake_pyside():
+    core, gui, widgets = (types.ModuleType("PySide6.QtCore"), types.ModuleType("PySide6.QtGui"),
+                          types.ModuleType("PySide6.QtWidgets"))
+    core.Qt = _Any()
+    for name in ("QAction", ):
+        setattr(gui, name, _Any)
+    for name in ("QColor", "QFontDatabase", "QKeySequence", "QTextCursor", "QTextFormat"):
+        setattr(gui, name, _Any())                     # used as namespaces or called: an instance does both
+    for name in ("QMainWindow", "QLabel", "QSplitter", "QVBoxLayout", "QWidget"):
+        setattr(widgets, name, _Any)                   # subclassed or built
+    for name in ("QApplication", "QFileDialog", "QMessageBox"):
+        setattr(widgets, name, _Any())
+    widgets.QPlainTextEdit = Edit
+    widgets.QTextEdit = types.SimpleNamespace(ExtraSelection=Selection)
+    widgets.QTreeWidget = Tree
+    widgets.QTreeWidgetItem = Item
+    return {"PySide6": types.ModuleType("PySide6"), "PySide6.QtCore": core, "PySide6.QtGui": gui,
+            "PySide6.QtWidgets": widgets}
+
+
+class WindowLogic(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.saved = {k: sys.modules.get(k) for k in ("PySide6", "PySide6.QtCore", "PySide6.QtGui",
+                                                      "PySide6.QtWidgets", "rpg_story_window.window")}
+        sys.modules.update(_fake_pyside())
+        sys.modules.pop("rpg_story_window.window", None)
+        from rpg_story_window import window
+        self.window = window
+        self.tmp = tempfile.TemporaryDirectory()
+        self.folder = write_project(Path(self.tmp.name) / "data", project_data())
+
+    def tearDown(self):
+        self.tmp.cleanup()
+        for key, value in self.saved.items():
+            if value is None:
+                sys.modules.pop(key, None)
+            else:
+                sys.modules[key] = value
+
+    def make(self):
+        win = self.window.MainWindow()
+        self.assertTrue(win.open_project(self.folder))
+        return win
+
+    def find(self, parent, prefix):
+        return next(k for k in parent.kids if k.texts[0].startswith(prefix))
+
+    def path(self, win, *prefixes):
+        item = win.tree.root
+        for prefix in prefixes:
+            item = self.find(item, prefix)
+        return item
+
+    def test_the_tree_is_filled_and_pages_open_lazily(self):
+        win = self.make()
+        files = win.tree.root.kids
+        self.assertEqual([i.texts[0] for i in files], ["CommonEvents.json", "Map001.json", "Troops.json"])
+        page = self.path(win, "Map001", "event 1", "page 1")
+        self.assertEqual([k.texts[0] for k in page.kids], ["…"])
+        win._expanded(page)
+        self.assertEqual(page.kids[0].texts[0], "if variable 4 >= 10")
+        self.assertGreater(len(page.kids[0].kids), 0)                 # the block's commands are there at once
+
+    def test_selecting_a_command_marks_its_records_and_its_lines(self):
+        win = self.make()
+        page = self.path(win, "Map001", "event 1", "page 1")
+        win._expanded(page)
+        route = next(k for k in page.kids[0].kids if k.texts[0].startswith("set movement route"))
+        win._selected(route, None)
+        self.assertIn("title: set movement route", win.properties.text)
+        self.assertEqual(len(win.records.selections), 3)               # records 3 to 5
+        self.assertEqual(len(win.text.selections), 4)                  # text lines 3 to 6
+        self.assertIn("   3  ", win.records.text)
+        self.assertIn("end route", win.text.text)
+
+    def test_selecting_a_file_shows_only_properties(self):
+        win = self.make()
+        win._selected(self.find(win.tree.root, "Map001"), None)
+        self.assertIn("kind: file", win.properties.text)
+        self.assertEqual((win.records.text, win.text.text), ("", ""))
+
+    def test_a_folder_without_events_says_so(self):
+        win = self.window.MainWindow()
+        empty = Path(self.tmp.name) / "empty"
+        empty.mkdir()
+        (empty / "System.json").write_text("{}", encoding="utf-8")
+        self.assertTrue(win.open_project(empty))
+        self.assertEqual(win.tree.root.kids, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

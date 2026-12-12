@@ -28,6 +28,7 @@ The full chain from file to readable text and back, with the planned modules and
 rpg_story_adjuster/   the package (flat modules; the core has no dependencies)
 tests/                unittest tests, mirroring the package
 docs/                 user guide and technical pages
+rpg_story_window/    the window (PySide6, read-only for now); the core never imports it
 scripts/              the docs check and the version script (Node, no dependencies); make_roadmap_svg.py draws docs/roadmap.svg from ROADMAP.md
 ```
 
@@ -95,3 +96,12 @@ Only whole numbers (JSON integers) are patched. A string that looks like a numbe
 3. Add one case per shape to `SPEC` in `tests/test_command_table.py`, with the parameters copied from the definition. A registered code without a case fails the tests.
 4. If the command is a known gap, remove it from `KNOWN_GAPS` in the same change.
 5. Add a scan test for each role when the scanner exists.
+
+## The window (`rpg_story_window/`)
+
+A separate package, so the core stays standard-library only and a machine without PySide6 loses nothing. Dependencies point one way: the window imports `rpg_story_adjuster`; the core never imports the window.
+
+* `viewmodel.py` (pure, no Qt): `load` (project → tree, files and problems, using the same loaders as the command line), `children` (the skeleton, or the commands of a page when it is opened), `details`, `list_view` (the records of a list as one JSON line each, the printed text, and the ranges to mark) and `title_of`. It calls the public `explore.list_of` and `explore.entries`.
+* `window.py` (needs PySide6): shows what `viewmodel` returns. It decides how things look and nothing else. It never writes to a project; when it does, that goes through `apply` like everything else.
+* `__main__.py`: `python -m rpg_story_window [PROJECT]`; explains how to install PySide6 when it is missing.
+* `smoke_test_qt.py`: drives the real window, by hand (see [Tests](testing.md)).
