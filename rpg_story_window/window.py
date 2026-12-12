@@ -7,12 +7,13 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QColor, QFontDatabase, QKeySequence, QTextCursor, QTextFormat
-from PySide6.QtWidgets import (QApplication, QComboBox, QCompleter, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QApplication, QComboBox, QCompleter, QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
                                QSplitter, QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from rpg_story_adjuster.project import ProjectError
 from rpg_story_window import viewmodel
+from rpg_story_window.change_dialog import ChangeDialog
 
 EMPTY_HELP = ("Open a project folder with File → Open project… (the folder with the game, or its data folder).\n"
               "Nothing is ever changed: this window only reads.")
@@ -54,6 +55,10 @@ class MainWindow(QMainWindow):
         self.search.setPlaceholderText("Search the tree (names of files, events, pages)")
         self.search.setClearButtonEnabled(True)
         self.find_button = QPushButton("Find where used")
+        self.new_number = QLineEdit()                        # the number to give it
+        self.new_number.setPlaceholderText("new number")
+        self.new_number.setMaximumWidth(110)
+        self.change_button = QPushButton("Preview change…")
         self.uses = QListWidget()
         self.uses_heading = QLabel(USES_HELP)
         self.uses_notes = QLabel("")
@@ -74,6 +79,9 @@ class MainWindow(QMainWindow):
         bar.addWidget(self.kind)
         bar.addWidget(self.pick, 1)
         bar.addWidget(self.find_button)
+        bar.addWidget(QLabel("  give it the number"))
+        bar.addWidget(self.new_number)
+        bar.addWidget(self.change_button)
         bar.addStretch(1)
         finder_layout = QVBoxLayout(finder)
         finder_layout.setContentsMargins(0, 0, 0, 0)
@@ -109,15 +117,21 @@ class MainWindow(QMainWindow):
         quit_action = QAction("Exit", self)
         quit_action.setShortcut(QKeySequence.StandardKey.Quit)
         quit_action.triggered.connect(self.close)
+        undo_action = QAction("Undo last change…", self)
+        undo_action.triggered.connect(self.undo_change)
         menu = self.menuBar().addMenu("File")
         menu.addAction(open_action)
         menu.addSeparator()
         menu.addAction(quit_action)
+        edit_menu = self.menuBar().addMenu("Edit")
+        edit_menu.addAction(undo_action)                      # no shortcut: it writes to the project
         self.statusBar().showMessage("No project open.")
 
         self.tree.itemExpanded.connect(self._expanded)
         self.tree.currentItemChanged.connect(self._selected)
         self.find_button.clicked.connect(self.find_uses)
+        self.change_button.clicked.connect(self.change_number)
+        self.new_number.returnPressed.connect(self.change_number)
         self.pick.lineEdit().returnPressed.connect(self.find_uses)
         self.kind.currentIndexChanged.connect(self._fill_choices)
         self.search.textChanged.connect(self._filter_tree)
@@ -244,6 +258,57 @@ class MainWindow(QMainWindow):
         self.uses.clear()
         self.uses_heading.setText(USES_HELP)
         self.uses_notes.setText("")
+
+    # ---------------------------------------------------------------- change a number, undo
+    def change_number(self) -> None:
+        """Preview giving the chosen switch or variable the new number; apply it if the person says so."""
+        if self.loaded is None:
+            return
+        kind = viewmodel.KINDS[self.kind.currentIndex()]
+        old = viewmodel.parse_pick(self.pick.currentText())
+        new = viewmodel.parse_number(self.new_number.text())
+        if old is None or new is None:
+            self.statusBar().showMessage("Choose the switch or variable above, and type the new number "
+                                         "(a whole number, 1 or more).")
+            return
+        try:
+            preview = viewmodel.preview_change(self.loaded.folder, kind, old, new)
+        except ProjectError as e:
+            self._inform("Cannot read the project", str(e))
+            return
+        dialog = ChangeDialog(preview, self)
+        if not self._run_dialog(dialog) or not preview.can_apply:
+            self.statusBar().showMessage("Nothing was changed.")
+            return
+        outcome = viewmodel.apply_change(preview, dialog.confirmed)
+        self._inform("Changed" if outcome.ok else "Nothing was changed", "\n".join(outcome.lines))
+        self.open_project(str(self.loaded.folder))            # what is on disk now
+        self.statusBar().showMessage(outcome.lines[0] if outcome.lines else "")
+
+    def undo_change(self) -> None:
+        if self.loaded is None:
+            return
+        what = viewmodel.last_change(self.loaded.folder)
+        if not what:
+            self._inform("Nothing to undo", "There is no applied change in the backups of this project.")
+            return
+        if not self._confirm("Undo last change",
+                             f"Put back the files of the last change ({what}) from its backup?\n\n"
+                             "Close RPG Maker MZ first. Files that the change did not touch stay as they are."):
+            return
+        outcome = viewmodel.undo_last(self.loaded.folder)
+        self._inform("Undone" if outcome.ok else "Nothing was undone", "\n".join(outcome.lines))
+        self.open_project(str(self.loaded.folder))
+
+    def _run_dialog(self, dialog) -> bool:                    # one place to replace in tests
+        return dialog.exec() == QDialog.DialogCode.Accepted
+
+    def _confirm(self, title: str, text: str) -> bool:
+        answer = QMessageBox.question(self, title, text)
+        return answer == QMessageBox.StandardButton.Yes
+
+    def _inform(self, title: str, text: str) -> None:
+        QMessageBox.information(self, title, text)
 
     def _fill_choices(self, *_) -> None:
         """The named switches or variables of the project in the picker (what was typed is cleared)."""
