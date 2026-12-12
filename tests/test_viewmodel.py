@@ -129,6 +129,82 @@ class ViewModelTests(unittest.TestCase):
         (self.folder / "System.json").write_text("[" * 100000 + "]" * 100000, encoding="utf-8")
         self.assertEqual(viewmodel.choices(viewmodel.load(self.folder), "switch"), ())
 
+    # ------------------------------------------------------------------ change a number, apply, undo
+    def snapshot(self, folder=None):
+        folder = Path(folder or self.folder)
+        return {f.name: f.read_bytes() for f in folder.iterdir() if f.is_file()}
+
+    def test_parse_number_is_strict(self):
+        for text, number in (("47", 47), (" 8 ", 8), ("0", None), ("", None), ("4 7", None), ("-3", None),
+                             ("4x", None), ("\u00b2", None), ("9" * 5000, None)):
+            self.assertEqual(viewmodel.parse_number(text), number, text)
+
+    def test_a_preview_changes_nothing_and_says_so(self):
+        before = self.snapshot()
+        preview = viewmodel.preview_change(self.folder, "switch", 24, 900)
+        self.assertTrue(preview.can_apply)
+        self.assertFalse(preview.needs_confirmation)
+        self.assertEqual(preview.lines[0], "Plan: switch 24 -> 900")
+        self.assertIn("This is a preview. Nothing in your project was changed.", preview.lines)
+        self.assertEqual(self.snapshot(), before)
+        with self.assertRaises(ProjectError):
+            viewmodel.preview_change(Path(self.tmp.name) / "nowhere", "switch", 1, 2)
+
+    def test_a_number_that_is_taken_cannot_be_applied(self):
+        preview = viewmodel.preview_change(self.folder, "switch", 24, 28)       # 28 is a page condition
+        self.assertFalse(preview.can_apply)
+        self.assertFalse(viewmodel.apply_enabled(preview, True))
+        self.assertTrue(any("cannot be applied" in line for line in preview.lines))
+        outcome = viewmodel.apply_change(preview, True)
+        self.assertFalse(outcome.ok)
+        self.assertIn("cannot be applied", " ".join(outcome.lines))
+
+    def test_apply_then_undo_puts_back_every_byte(self):
+        before = self.snapshot()
+        preview = viewmodel.preview_change(self.folder, "switch", 24, 900)
+        self.assertEqual(viewmodel.last_change(self.folder), "")
+        outcome = viewmodel.apply_change(preview, False)
+        self.assertTrue(outcome.ok, outcome.lines)
+        self.assertTrue(outcome.lines[0].startswith("Done: 4 numbers changed in"), outcome.lines)
+        self.assertTrue(any(line.startswith("Backup of the originals: ") for line in outcome.lines))
+        self.assertNotEqual(self.snapshot(), before)
+        loaded = viewmodel.load(self.folder)
+        self.assertEqual(viewmodel.find_uses(loaded, "switch", 24).uses, ())
+        self.assertEqual(len(viewmodel.find_uses(loaded, "switch", 900).uses), 2)     # 4 numbers, in 2 places (the editor keeps copies)
+        self.assertEqual(viewmodel.last_change(self.folder), "switch 24 -> 900")
+        undone = viewmodel.undo_last(self.folder)
+        self.assertTrue(undone.ok, undone.lines)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(viewmodel.last_change(self.folder), "")
+        again = viewmodel.undo_last(self.folder)                       # nothing left: a sentence, not an error
+        self.assertFalse(again.ok)
+        self.assertIn("nothing to undo", " ".join(again.lines).lower())
+
+    def test_a_file_changed_after_the_preview_stops_the_apply(self):
+        preview = viewmodel.preview_change(self.folder, "switch", 24, 900)
+        path = self.folder / "Map001.json"
+        path.write_bytes(path.read_bytes() + b" ")                      # the editor saved in between
+        before = self.snapshot()
+        outcome = viewmodel.apply_change(preview, True)
+        self.assertFalse(outcome.ok)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_plan_that_leaves_uses_behind_needs_the_confirmation(self):
+        data = project_data()
+        data["Map001.json"]["events"][1]["pages"][1]["list"] = [
+            command(355, ["$gameSwitches.value(24)"]), command(0, [])]
+        folder = write_project(Path(self.tmp.name) / "script", data)
+        preview = viewmodel.preview_change(folder, "switch", 24, 900)
+        self.assertTrue(preview.can_apply)
+        self.assertTrue(preview.needs_confirmation)
+        self.assertFalse(viewmodel.apply_enabled(preview, False))
+        self.assertTrue(viewmodel.apply_enabled(preview, True))
+        before = self.snapshot(folder)
+        refused = viewmodel.apply_change(preview, False)
+        self.assertFalse(refused.ok)
+        self.assertEqual(self.snapshot(folder), before)
+        self.assertTrue(viewmodel.apply_change(preview, True).ok)
+
     def test_a_use_in_a_file_the_tree_does_not_show_is_not_located(self):
         self.assertIsNone(viewmodel.locate(self.loaded, "Nowhere.json", ("events", 1, "pages", 0, "list", 0)))
         self.assertIsNone(viewmodel.locate(self.loaded, "Map001.json", ("events", 99, "pages", 0, "list", 0)))

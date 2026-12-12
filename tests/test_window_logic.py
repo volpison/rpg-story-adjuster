@@ -183,7 +183,8 @@ def _fake_pyside():
         setattr(gui, name, _Any)
     for name in ("QColor", "QFontDatabase", "QKeySequence", "QTextCursor", "QTextFormat"):
         setattr(gui, name, _Any())                     # used as namespaces or called: an instance does both
-    for name in ("QMainWindow", "QSplitter", "QVBoxLayout", "QHBoxLayout", "QWidget", "QPushButton"):
+    for name in ("QMainWindow", "QSplitter", "QVBoxLayout", "QHBoxLayout", "QWidget", "QPushButton", "QDialog",
+                 "QCheckBox", "QDialogButtonBox"):
         setattr(widgets, name, _Any)                   # subclassed or built
     for name in ("QApplication", "QFileDialog", "QMessageBox"):
         setattr(widgets, name, _Any())
@@ -205,9 +206,11 @@ class WindowLogic(unittest.TestCase):
     def setUp(self):
         import tempfile
         self.saved = {k: sys.modules.get(k) for k in ("PySide6", "PySide6.QtCore", "PySide6.QtGui",
-                                                      "PySide6.QtWidgets", "rpg_story_window.window")}
+                                                      "PySide6.QtWidgets", "rpg_story_window.window",
+                                                      "rpg_story_window.change_dialog")}
         sys.modules.update(_fake_pyside())
         sys.modules.pop("rpg_story_window.window", None)
+        sys.modules.pop("rpg_story_window.change_dialog", None)
         from rpg_story_window import window
         self.window = window
         self.tmp = tempfile.TemporaryDirectory()
@@ -332,6 +335,85 @@ class WindowLogic(unittest.TestCase):
         win._filter_tree("")
         self.assertFalse(other.hidden)
         self.assertFalse(self.find(win.tree.root, "CommonEvents").hidden)
+
+    # ------------------------------------------------------------------ change a number, undo
+    class FakeDialog:
+        """Stands in for the real dialog: `answer` is what the person pressed, `confirmed` the box."""
+        answer, confirmed, shown = True, False, []
+
+        def __init__(self, preview, parent=None):
+            self.preview = preview
+            type(self).shown.append(preview)
+
+    def change_window(self, answer=True, confirmed=False):
+        win = self.make()
+        self.FakeDialog.answer, self.FakeDialog.confirmed, self.FakeDialog.shown = answer, confirmed, []
+        self.window.ChangeDialog = self.FakeDialog
+        win._run_dialog = lambda dialog: dialog.answer
+        self.messages = []
+        win._inform = lambda title, text: self.messages.append((title, text))
+        win.kind.current, win.pick.typed, win.new_number.text = 0, "24", lambda: self._typed
+        return win
+
+    def test_a_change_is_previewed_then_applied_and_the_window_shows_the_new_state(self):
+        self._typed = "900"
+        win = self.change_window()
+        win.change_number()
+        (preview,) = self.FakeDialog.shown
+        self.assertEqual(preview.lines[0], "Plan: switch 24 -> 900")
+        self.assertEqual(self.messages[0][0], "Changed")
+        self.assertIn("Backup of the originals", self.messages[0][1])
+        win.pick.typed = "900"                                      # the project was read again from disk
+        win.find_uses()
+        self.assertEqual(len(win.uses.rows), 2)
+
+    def test_closing_the_preview_changes_nothing(self):
+        self._typed = "900"
+        win = self.change_window(answer=False)
+        before = (self.folder / "Map001.json").read_bytes()
+        win.change_number()
+        self.assertEqual((self.folder / "Map001.json").read_bytes(), before)
+        self.assertEqual(self.messages, [])
+
+    def test_a_missing_or_bad_number_asks_for_one_and_shows_no_preview(self):
+        for typed in ("", "abc", "0", "-5"):
+            self._typed = typed
+            win = self.change_window()
+            win.change_number()
+            self.assertEqual(self.FakeDialog.shown, [], typed)
+        self._typed = "900"
+        win = self.change_window()
+        win.pick.typed = "innkeeper"                                # no old number either
+        win.change_number()
+        self.assertEqual(self.FakeDialog.shown, [])
+
+    def test_a_plan_that_cannot_be_applied_is_shown_but_nothing_is_written(self):
+        self._typed = "28"                                          # taken by a page condition
+        win = self.change_window()
+        before = (self.folder / "Map001.json").read_bytes()
+        win.change_number()
+        (preview,) = self.FakeDialog.shown
+        self.assertFalse(preview.can_apply)
+        self.assertEqual(self.messages, [])                         # nothing to report: it was never applied
+        self.assertEqual((self.folder / "Map001.json").read_bytes(), before)
+
+    def test_undo_asks_first_and_puts_the_files_back(self):
+        self._typed = "900"
+        win = self.change_window()
+        before = (self.folder / "Map001.json").read_bytes()
+        win.change_number()
+        self.assertNotEqual((self.folder / "Map001.json").read_bytes(), before)
+        asked = []
+        win._confirm = lambda title, text: asked.append(text) or False
+        win.undo_change()                                           # "No": nothing happens
+        self.assertIn("switch 24 -> 900", asked[0])
+        self.assertNotEqual((self.folder / "Map001.json").read_bytes(), before)
+        win._confirm = lambda title, text: True
+        win.undo_change()
+        self.assertEqual((self.folder / "Map001.json").read_bytes(), before)
+        self.assertEqual(self.messages[-1][0], "Undone")
+        win.undo_change()                                           # nothing left to undo
+        self.assertEqual(self.messages[-1][0], "Nothing to undo")
 
 
 if __name__ == "__main__":

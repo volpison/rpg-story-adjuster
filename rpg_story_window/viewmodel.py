@@ -10,8 +10,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from rpg_story_adjuster import explore, report
+from rpg_story_adjuster.apply import APPLIED, ApplyError, apply_plan, list_operations, undo_operation
 from rpg_story_adjuster.printer import print_list
-from rpg_story_adjuster.project import data_folder, load_files, system_names
+from rpg_story_adjuster.plan import make_plan
+from rpg_story_adjuster.project import ProjectError, data_folder, load_files, read_snapshot, system_names
 from rpg_story_adjuster.textjson import dumps
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
 from rpg_story_adjuster.walker import walk_files
@@ -210,3 +212,100 @@ def _descend(loaded: Loaded, node: explore.Node, record: int) -> tuple:
         else:
             break
     return tuple(route)
+
+
+# --------------------------------------------------------------------------------------------
+# giving a switch or variable a new number: preview, apply, undo (all writing is done by `apply`)
+# --------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Preview:
+    """What a change would do, for people, and the plan that `apply` would run."""
+    folder: Path
+    plan: object                             # plan.Plan
+    lines: tuple                             # the preview text, as `plan` prints it
+    can_apply: bool                          # the plan has no conflicts and something to change
+    needs_confirmation: bool                 # it leaves uses on the old number, or the search had holes
+
+
+@dataclass(frozen=True)
+class Outcome:
+    ok: bool
+    lines: tuple                             # plain sentences to show
+
+
+def parse_number(text: str):
+    """A whole number typed in a box: digits only (no sign, no spaces inside), more than 0. None otherwise."""
+    text = text.strip()
+    if not text or any(ch not in "0123456789" for ch in text):
+        return None
+    try:
+        number = int(text)
+    except ValueError:                       # more digits than Python converts
+        return None
+    return number if number > 0 else None
+
+
+def apply_enabled(preview: Preview, confirmed: bool) -> bool:
+    """Whether the Apply button may be pressed: the plan can be applied and, when it asks for it, was confirmed."""
+    return preview.can_apply and (confirmed or not preview.needs_confirmation)
+
+
+def preview_change(path, kind: str, old: int, new: int) -> Preview:
+    """Read the project afresh and plan giving `kind` `old` the number `new`. Changes nothing. May raise
+    ProjectError (the folder is not a project)."""
+    snapshot = read_snapshot(Path(path))
+    plan = make_plan(snapshot.walk, [(kind, old, new)], snapshot.limits, snapshot.signatures)
+    return Preview(Path(path), plan, tuple(report.render_plan(plan)),
+                   plan.ok and bool(plan.changes or plan.splits), plan.needs_confirmation)
+
+
+def apply_change(preview: Preview, confirm: bool) -> Outcome:
+    """Apply a preview with `apply`'s own checks, backup and verification. Never raises: a refusal is an Outcome
+    whose sentences say what happened and what to do."""
+    try:
+        result = apply_plan(preview.folder, preview.plan, confirm=confirm)
+    except ProjectError as e:
+        return Outcome(False, (str(e),))
+    except ApplyError as e:
+        return Outcome(False, tuple(str(e).splitlines()))
+    files = result["files"]
+    lines = [f"Done: {result['numbers']} {'number' if result['numbers'] == 1 else 'numbers'} changed in "
+             f"{len(files)} {'file' if len(files) == 1 else 'files'} ({', '.join(files)})."]
+    if result.get("splits"):
+        lines.append(f"{result['splits']} {'range' if result['splits'] == 1 else 'ranges'} of IDs split into "
+                     "several commands.")
+    lines.append("Checked after writing: the files the plan did not name are unchanged, every old number lost its "
+                 "uses and every new number holds exactly the uses that moved to it.")
+    lines.append("Backup of the originals: " + str(result["folder"]))
+    lines.append("To put everything back: Edit > Undo last change.")
+    return Outcome(True, tuple(lines))
+
+
+def last_change(path) -> str:
+    """What Undo would put back, in a few words ("switch 10 -> 47"), or "" when there is nothing to undo."""
+    try:
+        operations = [o for o in list_operations(Path(path)) if o.get("status") == APPLIED]
+    except (ProjectError, ApplyError, OSError):
+        return ""
+    if not operations:
+        return ""
+    last = operations[-1]
+    pairs = last.get("pairs")
+    if last.get("kind") == "renumber" and isinstance(pairs, list):
+        return ", ".join(f"{p[0]} {p[1]} -> {p[2]}" for p in pairs if isinstance(p, list) and len(p) == 3) \
+            or "the last change"
+    return "the last change"
+
+
+def undo_last(path) -> Outcome:
+    """Put back the files of the last applied change from its backup (`undo`'s own checks). Never raises."""
+    try:
+        done = undo_operation(Path(path))
+    except ProjectError as e:
+        return Outcome(False, (str(e),))
+    except ApplyError as e:
+        return Outcome(False, tuple(str(e).splitlines()))
+    files = done["restored"]
+    return Outcome(True, (f"Undone: {len(files)} {'file' if len(files) == 1 else 'files'} put back"
+                          f"{' (' + ', '.join(files) + ')' if files else ''}.",))

@@ -1,6 +1,6 @@
 # Explore a project in a window
 
-The window shows your project as a tree, and for the thing you select it shows what the file really holds next to the readable text. **It only reads: nothing in your project is ever changed.** It is the same view as the `explore` command ([Explore a project as a tree](explore-your-project.md)), with a mouse.
+The window shows your project as a tree, and for the thing you select it shows what the file really holds next to the readable text. Looking is read-only: opening, selecting, searching and finding never change your project. The only things that write are **Apply** in the change preview and **Edit → Undo last change**, and both ask first, make a backup and check their own work ([Give a switch or variable a new number, and undo it](apply-and-undo.md)). **Work on a copy of your game first.** The tree is the same view as the `explore` command ([Explore a project as a tree](explore-your-project.md)), with a mouse.
 
 ## Install and start
 
@@ -37,6 +37,20 @@ Under the tree, choose **Switch** or **Variable**, then type its number or pick 
 
 Under the list, the window says what the search did not look at (for example plugin command arguments) and which files could not be read, as `scan` does. Opening another project clears the list.
 
+## Give a switch or variable a new number
+
+Choose the switch or variable as for Find where used, type the number you want it to have in the box **give it the number**, and press **Preview change…** (or Enter). The preview window shows the same plan as the `plan` command: every place that would change, ranges that would be split, uses that stay on the old number, and a note when the search was not complete. **Nothing is changed by the preview.**
+
+* **Close without changing anything** leaves the project as it was.
+* **Apply and change the project** is only available when the plan can be applied. If the plan leaves some uses on the old number, or was made from an incomplete search, you must first tick the box that says you have read this. If the new number is already used, the preview says so and Apply stays off.
+* **Close RPG Maker MZ before applying.** It could overwrite the changed files when it saves. If a file changed after the preview (you saved in the editor, say), the change is refused and you preview again.
+
+When it is applied, the window says how many numbers changed in which files, where the backup is, and that the check after writing passed; then it reads the project again, so the tree and the lists show what is on disk now. If the check fails, the files are put back automatically and the window says so.
+
+**Edit → Undo last change…** asks first, then puts the files of the last change back from its backup. It refuses, with a sentence saying why, when a file was changed after that change (it will not erase your work).
+
+Editing text and the other changes are still done with the command line (`plan-text`, `apply-text`); see [Read your events as text](read-your-events-as-text.md).
+
 ## When something is wrong
 
 * *"Cannot open this project":* the folder has no `data` folder with the game's files. Pick the game folder or its `data` folder.
@@ -45,4 +59,4 @@ Under the list, the window says what the search did not look at (for example plu
 
 ## Not in the window yet
 
-Previews and applying changes are still the command line's job (see [the roadmap](../../ROADMAP.md)).
+Editing the text of a page is still the command line's job (see [the roadmap](../../ROADMAP.md)).

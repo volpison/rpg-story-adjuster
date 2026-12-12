@@ -690,3 +690,19 @@ Decided:
 Left out: searching command text across the project, replacing names, showing names next to numbers inside the commands' text (the printer's `named values` are a separate question).
 
 Checked here: unit tests (names, parse, picker and filter against the stand-in). Not checked here: real Qt, the completer's behaviour (the smoke test has a step for the picker and the filter), a real game's `System.json`.
+
+## 2026-12-12: reassign and Undo in the window, through the same functions as the command line
+
+What: Preview change… (a dialog), Apply, and Edit → Undo last change… in the window; `viewmodel.preview_change/apply_change/undo_last`.
+
+Decided:
+* *No second writer.* The window calls `make_plan`, `apply_plan` and `undo_operation`; all the backup, signature check, rollback and proof stay in `apply.py`. The view model turns their refusals into sentences (`Outcome`) so the window shows them in a message and never a traceback.
+* *The preview is a fresh read.* `preview_change` reads the project again (with signatures) instead of using what the tree loaded, so a file saved by the editor since the tree was opened is caught at the preview or at apply, not silently overwritten.
+* *The button rules are one pure function* (`apply_enabled`): the plan can be applied, and a plan that asks for confirmation (uses left behind, incomplete search) needs the box ticked. The dialog only shows it.
+* *Reload after every write.* After Apply and after Undo the window opens the project again; no part of the old tree is trusted.
+* *No keyboard shortcut for Undo*: it writes to the project, so it is a menu entry with a confirmation.
+* *One change at a time.* The dialog previews one OLD to NEW pair, as the first window version; several pairs and swaps stay on the command line.
+
+Left out: several pairs at once, text edits (the next step), a list of all backups, choosing an older operation to undo.
+
+Checked here: view-model tests on a temp project (preview changes nothing; apply, then undo restores every byte; a taken number, a stale file and a plan that needs confirmation are refused with sentences), window code against the PySide6 stand-in (dialog replaced, `_inform`/`_confirm` replaced), the full suite. Not checked here: real Qt dialogs, a real game; the smoke test has steps for the dialog's buttons and for a change and Undo on a temporary project, for the author to run on Windows.
