@@ -663,3 +663,16 @@ Decided:
 Left out: scan results, preview, apply, search, editing, a settings file (recent projects).
 
 Checked here: unit tests on the view model and on the window code against the stand-in; the smoke test compiles. Not checked here: real PySide6 (cannot be installed where this was written), Windows, CI, a real game. The author runs the smoke test.
+
+## 2026-12-11: scan results in the window are the scan, one row per use
+
+What: a Find where used bar and list in the window; clicking a row selects the command in the tree.
+
+Decided:
+* *No second scanner.* `viewmodel.find_uses` calls `scan.scan` and words each row with `report.describe_*`, which `report.render` now uses too, so the command line and the window cannot word a use differently (the existing report tests pass unchanged).
+* *A use finds its place by its path, not by its text.* `locate` matches the path of the hit against the list paths of the tree's pages and follows the record numbers down the blocks. A movement route step (inside command 205) lands on its 205 command. A page condition lands on the page. The result is child positions, so the window needs no node identity across the lazy fill of a page.
+* *Not in the tree is said, not hidden:* a use in a page without commands, or in a file the tree does not list, gets a line in the status bar.
+
+Left out: naming switches and variables from `System.json` in the picker, grouping the rows by file, replace or change from the list (the plan and apply stay on the command line).
+
+Checked here: view model tests (rows, heading, every hit located on its own command or page), the window code against the PySide6 stand-in, the full suite. Not checked here: real Qt (the new smoke-test step is for the author to run on Windows), a real game.

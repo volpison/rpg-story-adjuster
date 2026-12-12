@@ -25,7 +25,7 @@ def render(result: ScanResult) -> list:
                 current = h.file
                 lines.append("")
                 lines.append(h.file)
-            lines.append(f"  {_place(h.label, h.file)} · {_where(h)} · {h.command}: {_USE[h.use]}")
+            lines.append(f"  {describe_hit(h)}")
     else:
         if result.scripts or result.texts or result.conditions:
             lines.append(f"{name} is not held in any command slot, but other places use it (below).")
@@ -37,13 +37,13 @@ def render(result: ScanResult) -> list:
                      f"{'place' if len(result.ranges) == 1 else 'places'} "
                      "(one number cannot be edited to move just this ID, so these are listed apart):")
         for r in sorted(result.ranges, key=lambda r: (r.file, r.path)):
-            lines.append(f"  {r.label} · command {r.index + 1} · {r.command}: IDs {r.first} to {r.last}")
+            lines.append(f"  {describe_range(r)}")
     if result.conditions:
         lines.append("")
         lines.append(f"{name} is also a condition or trigger in {len(result.conditions)} "
                      f"{'place' if len(result.conditions) == 1 else 'places'}:")
         for c in sorted(result.conditions, key=lambda c: (c.file, c.path)):
-            lines.append(f"  {c.file} · {_place(c.label, c.file)} · {c.what}")
+            lines.append(f"  {c.file} · {describe_condition(c)}")
     if result.scripts or result.texts:
         lines.append("")
         lines.append(f"{name} is named in {len(result.scripts)} script "
@@ -51,16 +51,14 @@ def render(result: ScanResult) -> list:
                      f"{'place' if len(result.texts) == 1 else 'places'} "
                      "(found by reading the text; they are listed, not edited by this version):")
         for t in sorted(result.scripts + result.texts, key=lambda t: (t.file, t.path)):
-            lines.append(f"  {t.file} · {_place(t.label, t.file)} · {_where(t)} · {t.command}: "
-                         f"{_text_how(t)}{_in(t)}  {t.snippet}")
+            lines.append(f"  {t.file} · {describe_text(t)}")
     if result.dynamic:
         lines.append("")
         lines.append(f"{len(result.dynamic)} {'place builds' if len(result.dynamic) == 1 else 'places build'} "
                      f"a {result.kind} number that is not a plain number, so it may or may not be "
                      f"{name} (not counted as hits):")
         for t in sorted(result.dynamic, key=lambda t: (t.file, t.path)):
-            lines.append(f"  {t.file} · {_place(t.label, t.file)} · {_where(t)} · {t.command}: "
-                         f"{t.snippet}{_in(t)}")
+            lines.append(f"  {t.file} · {describe_dynamic(t)}")
     lines.append("")
     routes = f" and {cov.route_lists} movement routes" if cov.route_lists else ""
     lines.append(f"Looked at {cov.commands} commands in {cov.lists} command lists{routes}.")
@@ -91,6 +89,28 @@ def _coverage_notes(cov) -> list:
         notes.append("Movement route steps this version does not know, so they were not looked at: "
                      + ", ".join(f"{n} x step {c}" for c, n in cov.unknown_steps.items()) + ".")
     return notes
+
+
+def describe_hit(h) -> str:
+    """One use in a command slot, without its file: where, which command, and what it does with the ID."""
+    return f"{_place(h.label, h.file)} · {_where(h)} · {h.command}: {_USE[h.use]}"
+
+
+def describe_range(r) -> str:
+    return f"{r.label} · command {r.index + 1} · {r.command}: IDs {r.first} to {r.last}"
+
+
+def describe_condition(c) -> str:
+    return f"{_place(c.label, c.file)} · {c.what}"
+
+
+def describe_text(t) -> str:
+    """A script or message text that names the ID, without its file."""
+    return f"{_place(t.label, t.file)} · {_where(t)} · {t.command}: {_text_how(t)}{_in(t)}  {t.snippet}"
+
+
+def describe_dynamic(t) -> str:
+    return f"{_place(t.label, t.file)} · {_where(t)} · {t.command}: {t.snippet}{_in(t)}"
 
 
 def _where(hit) -> str:

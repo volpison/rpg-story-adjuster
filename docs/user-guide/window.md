@@ -25,6 +25,14 @@ If PySide6 is missing, the program says so and how to install it.
 
 Select a command and its records and its text lines are marked together, so you can see which lines of text come from which records. A row marked `[raw]` is a command the tool does not have words for yet; it is kept exactly as it is.
 
+## Find where a switch or variable is used
+
+Under the tree, choose **Switch** or **Variable**, type its number and press **Find where used**. The list shows every place that uses it, in the words of the `scan` command ([Find where a switch or variable is used](find-where-used.md)): which file, event, page and command, and whether the command sets it, reads it or tests it. Conditions that start an event page, scripts and message texts that name it, and ranges that contain it are in the same list.
+
+**Click a row** and the tree opens that page and selects the command, with its records and its text lines marked as before. A use that is a page condition selects its page. A use in a page that has no commands is not in the tree, and the bottom line says so.
+
+Under the list, the window says what the search did not look at (for example plugin command arguments), as `scan` does. Opening another project clears the list.
+
 ## When something is wrong
 
 * *"Cannot open this project":* the folder has no `data` folder with the game's files. Pick the game folder or its `data` folder.
@@ -33,4 +41,4 @@ Select a command and its records and its text lines are marked together, so you 
 
 ## Not in the window yet
 
-Scan results, previews and applying changes are still the command line's job (see [the roadmap](../../ROADMAP.md)).
+Previews and applying changes are still the command line's job (see [the roadmap](../../ROADMAP.md)).

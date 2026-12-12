@@ -36,6 +36,12 @@ class Item:
     def addChild(self, item):
         self.kids.append(item)
 
+    def child(self, position):
+        return self.kids[position]
+
+    def childCount(self):
+        return len(self.kids)
+
     def takeChildren(self):
         kids, self.kids = self.kids, []
         return kids
@@ -86,12 +92,62 @@ class Edit(_Any):
 class Tree(_Any):
     def __init__(self, *args, **kwargs):
         self.root = Item()
+        self.expanded = []
 
     def invisibleRootItem(self):
         return self.root
 
     def clear(self):
         self.root = Item()
+
+    def expandItem(self, item):
+        self.expanded.append(item)
+
+    def setCurrentItem(self, item):
+        self.current = item
+
+    def scrollToItem(self, item):
+        self.scrolled = item
+
+
+class Choice(_Any):
+    """A combo box or spin box that holds one value."""
+    def __init__(self, value=0, *args, **kwargs):
+        self.current = value
+
+    def currentIndex(self):
+        return self.current
+
+    def value(self):
+        return self.current
+
+
+class Rows(_Any):
+    """A list widget: rows of text."""
+    def __init__(self, *args, **kwargs):
+        self.rows = []
+
+    def clear(self):
+        self.rows = []
+
+    def addItem(self, item):
+        self.rows.append(item)
+
+    def row(self, item):
+        return self.rows.index(item)
+
+
+class Label(_Any):
+    def __init__(self, text="", *args, **kwargs):
+        self.text = text
+
+    def setText(self, text):
+        self.text = text
+
+
+class RowItem:
+    def __init__(self, text):
+        self.text = text
 
 
 class Selection:
@@ -107,11 +163,16 @@ def _fake_pyside():
         setattr(gui, name, _Any)
     for name in ("QColor", "QFontDatabase", "QKeySequence", "QTextCursor", "QTextFormat"):
         setattr(gui, name, _Any())                     # used as namespaces or called: an instance does both
-    for name in ("QMainWindow", "QLabel", "QSplitter", "QVBoxLayout", "QWidget"):
+    for name in ("QMainWindow", "QSplitter", "QVBoxLayout", "QHBoxLayout", "QWidget", "QPushButton"):
         setattr(widgets, name, _Any)                   # subclassed or built
     for name in ("QApplication", "QFileDialog", "QMessageBox"):
         setattr(widgets, name, _Any())
     widgets.QPlainTextEdit = Edit
+    widgets.QLabel = Label
+    widgets.QComboBox = Choice
+    widgets.QSpinBox = Choice
+    widgets.QListWidget = Rows
+    widgets.QListWidgetItem = RowItem
     widgets.QTextEdit = types.SimpleNamespace(ExtraSelection=Selection)
     widgets.QTreeWidget = Tree
     widgets.QTreeWidgetItem = Item
@@ -188,6 +249,34 @@ class WindowLogic(unittest.TestCase):
         (empty / "System.json").write_text("{}", encoding="utf-8")
         self.assertTrue(win.open_project(empty))
         self.assertEqual(win.tree.root.kids, [])
+
+    def test_find_where_used_lists_the_uses_and_a_click_selects_the_command(self):
+        win = self.make()
+        win.kind.current, win.number.current = 1, 4                    # variable 4
+        win.find_uses()
+        self.assertEqual(win.uses_heading.text, "Variable 4 is named in 2 places, in 1 file.")
+        self.assertEqual(len(win.uses.rows), 2)
+        self.assertIn("Control Variables: sets it", win.uses.rows[1].text)
+        self.assertIn("Not searched", win.uses_notes.text)
+        win._jump(1)
+        self.assertEqual(win.tree.current.texts[0], "set variable 4 = game data type=0 param1=17 param2=0")   # the command, found by opening its page
+        win._jump(-1)                                                   # no row chosen: nothing happens
+
+    def test_a_page_condition_selects_its_page_and_a_new_project_clears_the_list(self):
+        win = self.make()
+        win.kind.current, win.number.current = 0, 28                   # switch 28: the condition of page 1
+        win.find_uses()
+        win._jump(0)
+        self.assertEqual(win.tree.current.texts[0], "page 1")
+        self.assertTrue(win.open_project(self.folder))
+        self.assertEqual((win.uses.rows, win._found), ([], ()))
+
+    def test_a_number_nobody_uses_says_so(self):
+        win = self.make()
+        win.kind.current, win.number.current = 0, 999
+        win.find_uses()
+        self.assertEqual(win.uses.rows, [])
+        self.assertIn("was not found", win.uses_heading.text)
 
 
 if __name__ == "__main__":

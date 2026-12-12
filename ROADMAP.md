@@ -156,7 +156,7 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 - [x] The explorer model (`explore.py`) and a text view of it (`explore`): tree of file → event → page → blocks, with a summary per node, raw nodes marked, and per node the records and text lines it is made of (an explicit source map)
 - [x] The window shows that tree (PySide6, a separate package that calls the same functions)
 - [x] Inspector in the window: the node's properties, its original records and the text lines it came from, selected together (the data is `explore.inspect`)
-- [ ] Scan results in the window: pick a switch or variable, see every hit, jump to it
+- [x] Scan results in the window: pick a switch or variable, see every hit, jump to it
 - [ ] Then preview and apply for reassign and for text edits, through the same plan, backup and undo as the command line
 - [ ] Logic stays out of the window: it calls the functions the command line calls. Real-window behaviour gets a step in the smoke test; pure logic gets unit tests
 

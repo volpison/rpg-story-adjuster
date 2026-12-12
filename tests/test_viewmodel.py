@@ -76,6 +76,37 @@ class ViewModelTests(unittest.TestCase):
         path.write_text(text.replace("1e400", "1e3"), encoding="utf-8")        # a finite number still works
         self.assertIn("Map001.json", [n.title for n in viewmodel.load(self.folder).tree])
 
+    def test_find_uses_gives_a_row_per_use_in_the_words_of_scan(self):
+        found = viewmodel.find_uses(self.loaded, "variable", 4)
+        self.assertEqual(found.heading, "Variable 4 is named in 2 places, in 1 file.")
+        self.assertEqual([u.group for u in found.uses], ["slot", "slot"])
+        self.assertTrue(found.uses[0].text.startswith("Map001.json · event 1 (Innkeeper) · page 1 · command 1"))
+        self.assertTrue(any(n.startswith("Looked at ") for n in found.notes))
+        self.assertTrue(any(n.startswith("Not searched in this version") for n in found.notes))
+        none = viewmodel.find_uses(self.loaded, "switch", 999)
+        self.assertEqual((none.uses, none.heading), ((), "Switch 999 was not found in any place that was searched."))
+
+    def test_every_use_that_scan_finds_can_be_located_and_lands_on_its_own_command(self):
+        for kind, number in (("switch", 24), ("variable", 4), ("switch", 28)):
+            for use in viewmodel.find_uses(self.loaded, kind, number).uses:
+                route = viewmodel.locate(self.loaded, use.file, use.path)
+                self.assertIsNotNone(route, use)
+                node = self.loaded.tree[route[0]]
+                for position in route[1:]:
+                    kids = viewmodel.children(self.loaded, node)
+                    node = kids[position]
+                if use.group == "slot":
+                    view = viewmodel.list_view(self.loaded, node)
+                    record = use.path[-1]
+                    self.assertLessEqual(view.record_range[0], record)
+                    self.assertLess(record, view.record_range[1])
+                if use.group == "condition":
+                    self.assertEqual(node.kind, explore.PAGE)
+
+    def test_a_use_in_a_file_the_tree_does_not_show_is_not_located(self):
+        self.assertIsNone(viewmodel.locate(self.loaded, "Nowhere.json", ("events", 1, "pages", 0, "list", 0)))
+        self.assertIsNone(viewmodel.locate(self.loaded, "Map001.json", ("events", 99, "pages", 0, "list", 0)))
+
     def test_raw_rows_are_marked(self):
         raw = explore.Node(explore.COMMAND, "raw 999 []", raw=True)
         self.assertEqual(viewmodel.title_of(raw), "raw 999 []  [raw]")

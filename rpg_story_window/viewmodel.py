@@ -9,11 +9,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from rpg_story_adjuster import explore
+from rpg_story_adjuster import explore, report
 from rpg_story_adjuster.printer import print_list
 from rpg_story_adjuster.project import data_folder, load_files
 from rpg_story_adjuster.textjson import dumps
+from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
 from rpg_story_adjuster.walker import walk_files
+
+KINDS = (SWITCH, VARIABLE)
 
 
 @dataclass(frozen=True)
@@ -96,3 +99,86 @@ def list_view(loaded: Loaded, node: explore.Node):
 def title_of(node: explore.Node) -> str:
     """The text of a tree row: the title, marked when the tool only keeps the node exactly as it is."""
     return node.title + ("  [raw]" if node.raw else "")
+
+
+# --------------------------------------------------------------------------------------------
+# where a switch or variable is used
+# --------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Use:
+    """One row of the answer: what to show, the group it belongs to, and where it is (file and path, to jump to)."""
+    text: str
+    group: str                               # "slot", "range", "condition", "script", "text" or "maybe"
+    file: str
+    path: tuple
+
+
+@dataclass(frozen=True)
+class Found:
+    heading: str                             # "Switch 10 is used in 3 places, in 2 files."
+    uses: tuple                              # of `Use`, sorted by file and place
+    notes: tuple                             # what was not searched or could not be read, in plain words
+
+
+def find_uses(loaded: Loaded, kind: str, number: int) -> Found:
+    """Every place the switch or variable is used, one row each, in the words of the `scan` command."""
+    result = scan(loaded.walk, kind, number)
+    name = f"{kind.capitalize()} {number}"
+    uses = []
+    for h in sorted(result.hits, key=lambda h: (h.file, h.path)):
+        uses.append(Use(f"{h.file} · {report.describe_hit(h)}", "slot", h.file, h.path))
+    for r in sorted(result.ranges, key=lambda r: (r.file, r.path)):
+        uses.append(Use(f"{r.file} · {report.describe_range(r)} (inside a range)", "range", r.file, r.path))
+    for c in sorted(result.conditions, key=lambda c: (c.file, c.path)):
+        uses.append(Use(f"{c.file} · {report.describe_condition(c)}", "condition", c.file, c.path))
+    for t in sorted(result.scripts + result.texts, key=lambda t: (t.file, t.path)):
+        uses.append(Use(f"{t.file} · {report.describe_text(t)}", t.where, t.file, t.path))
+    for t in sorted(result.dynamic, key=lambda t: (t.file, t.path)):
+        uses.append(Use(f"{t.file} · {report.describe_dynamic(t)} (may or may not be {name})", "maybe", t.file, t.path))
+    if uses:
+        places = "place" if len(uses) == 1 else "places"
+        files = len({u.file for u in uses})
+        heading = f"{name} is named in {len(uses)} {places}, in {files} {'file' if files == 1 else 'files'}."
+    else:
+        heading = f"{name} was not found in any place that was searched."
+    lines = report.render(result)
+    start = next((i for i, line in enumerate(lines) if line.startswith("Looked at ")), len(lines))
+    notes = tuple(line for line in lines[start:] if line)
+    return Found(heading, tuple(uses), notes)
+
+
+def locate(loaded: Loaded, file: str, path: tuple):
+    """Where a use sits in the tree, as the child positions to follow from the top (file, event, page, then the
+    commands and blocks down to the command). The page itself when the use is not in a command (a condition).
+    None when the tree does not show it (a file or page without commands)."""
+    for fi, file_node in enumerate(loaded.tree):
+        if file_node.title != file:
+            continue
+        for oi, owner in enumerate(file_node.children):
+            candidates = [((fi, oi), owner)] if owner.expandable else \
+                [((fi, oi, pi), page) for pi, page in enumerate(owner.children)]
+            for route, node in candidates:
+                lp = node.list_path
+                if not lp:
+                    continue
+                if path[:len(lp)] == lp and len(path) > len(lp) and isinstance(path[len(lp)], int):
+                    return route + _descend(loaded, node, path[len(lp)])
+                if path[:len(lp) - 1] == lp[:-1] and len(path) >= len(lp):
+                    return route
+    return None
+
+
+def _descend(loaded: Loaded, node: explore.Node, record: int) -> tuple:
+    """The positions of the commands, from the page down, that hold the record (as deep as the tree goes)."""
+    route = []
+    kids = children(loaded, node)
+    while kids:
+        for i, kid in enumerate(kids):
+            if kid.records is not None and kid.records[0] <= record < kid.records[1]:
+                route.append(i)
+                kids = kid.children
+                break
+        else:
+            break
+    return tuple(route)
