@@ -102,7 +102,7 @@ Only whole numbers (JSON integers) are patched. A string that looks like a numbe
 A separate package, so the core stays standard-library only and a machine without PySide6 loses nothing. Dependencies point one way: the window imports `rpg_story_adjuster`; the core never imports the window.
 
 * `viewmodel.py` (pure, no Qt): `load` (project → tree, files and problems, using the same loaders as the command line), `children` (the skeleton, or the commands of a page when it is opened), `details`, `list_view` (the records of a list as one JSON line each, the printed text, and the ranges to mark) and `title_of`. It calls the public `explore.list_of` and `explore.entries`.
-* `find_uses` (the `scan` answer as one row per use, with its words from `report.describe_*`) and `locate` (where a use sits in the tree, as child positions to follow; the same positions work after the lazy page is filled).
+* `choices` and `parse_pick` (the picker's names from `project.system_names`, and the number a picker text stands for), `find_uses` (the `scan` answer as one row per use, with its words from `report.describe_*`) and `locate` (where a use sits in the tree, as child positions to follow; the same positions work after the lazy page is filled).
 * `window.py` (needs PySide6): shows what `viewmodel` returns. It decides how things look and nothing else. It never writes to a project; when it does, that goes through `apply` like everything else.
 * `__main__.py`: `python -m rpg_story_window [PROJECT]`; explains how to install PySide6 when it is missing.
 * `smoke_test_qt.py`: drives the real window, by hand (see [Tests](testing.md)).

@@ -165,7 +165,7 @@ def main() -> int:
 
         with step("find where a variable is used, and jump to a use") as s:
             win.kind.setCurrentIndex(1)
-            win.number.setValue(4 if not args.project else 1)
+            win.pick.setEditText("4" if not args.project else "1")
             win.find_uses()
             pump()
             rows = win.uses.count()
@@ -181,6 +181,22 @@ def main() -> int:
                     jumped += 1
             assert win.uses_heading.text
             s.note = f"{rows} uses, {jumped} jumps"
+
+        with step("the picker and the tree search") as s:
+            win.kind.setCurrentIndex(0)
+            pump()
+            names = win.pick.count()
+            first = win.tree.topLevelItem(0).text(0)
+            win.search.setText(first[:4].lower())
+            pump()
+            assert not win.tree.topLevelItem(0).isHidden()
+            win.search.setText("zzzz-nothing-matches")
+            pump()
+            assert all(win.tree.topLevelItem(i).isHidden() for i in range(win.tree.topLevelItemCount()))
+            win.search.setText("")
+            pump()
+            assert not any(win.tree.topLevelItem(i).isHidden() for i in range(win.tree.topLevelItemCount()))
+            s.note = f"{names} named switches"
 
         if not args.project:
             with step("a project without events shows the help text") as s:

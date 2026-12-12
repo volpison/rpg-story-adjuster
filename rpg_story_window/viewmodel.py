@@ -11,7 +11,7 @@ from pathlib import Path
 
 from rpg_story_adjuster import explore, report
 from rpg_story_adjuster.printer import print_list
-from rpg_story_adjuster.project import data_folder, load_files
+from rpg_story_adjuster.project import data_folder, load_files, system_names
 from rpg_story_adjuster.textjson import dumps
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
 from rpg_story_adjuster.walker import walk_files
@@ -27,6 +27,7 @@ class Loaded:
     tree: tuple
     problems: tuple = ()                     # sentences about what could not be read
     unread: tuple = ()                       # of those, the files left out whole (the walker never saw them)
+    names: dict = field(default_factory=dict)    # {"switch": {number: name}, "variable": {...}} from System.json
 
     @property
     def empty(self) -> bool:
@@ -71,7 +72,7 @@ def load(path) -> Loaded:
                    + [f"{name} holds a number too large to show (such as 1e400), so it was not read. "
                       f"Fix or remove that number in the file and open the project again." for name in unprintable])
     sentences = unread + tuple(f"{p}." for p in walk.problems)
-    return Loaded(folder, files, walk, explore.build_tree(files, walk), sentences, unread)
+    return Loaded(folder, files, walk, explore.build_tree(files, walk), sentences, unread, system_names(folder))
 
 
 def children(loaded: Loaded, node: explore.Node) -> tuple:
@@ -122,10 +123,29 @@ class Found:
     notes: tuple                             # what was not searched or could not be read, in plain words
 
 
+def choices(loaded: Loaded, kind: str) -> tuple:
+    """The named switches or variables of the game, as the picker lists them: "10  Met the innkeeper"."""
+    return tuple(f"{number}  {name}" for number, name in sorted(loaded.names.get(kind, {}).items()))
+
+
+def parse_pick(text: str):
+    """The number a picker text stands for: the digits it starts with ("10  Met the innkeeper", "10"). None when
+    there are none or the number is 0."""
+    digits = ""
+    for ch in text.strip():
+        if ch not in "0123456789":
+            break
+        digits += ch
+    return int(digits) if digits and int(digits) > 0 else None
+
+
 def find_uses(loaded: Loaded, kind: str, number: int) -> Found:
     """Every place the switch or variable is used, one row each, in the words of the `scan` command."""
     result = scan(loaded.walk, kind, number)
     name = f"{kind.capitalize()} {number}"
+    given = loaded.names.get(kind, {}).get(number)
+    if given:
+        name += f" ({given})"
     uses = []
     for h in sorted(result.hits, key=lambda h: (h.file, h.path)):
         uses.append(Use(f"{h.file} · {report.describe_hit(h)}", "slot", h.file, h.path))
