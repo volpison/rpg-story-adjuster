@@ -7,8 +7,9 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QColor, QFontDatabase, QKeySequence, QTextCursor, QTextFormat
-from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QComboBox, QCompleter, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+                               QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
+                               QSplitter, QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from rpg_story_adjuster.project import ProjectError
 from rpg_story_window import viewmodel
@@ -47,6 +48,7 @@ class MainWindow(QMainWindow):
         self.pick.setEditable(True)
         self.pick.setMinimumWidth(260)
         self.pick.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+        self.pick.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)   # a list to choose from
         self.pick.setPlaceholderText("a number or a name")
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search the tree (names of files, events, pages)")
@@ -259,17 +261,22 @@ class MainWindow(QMainWindow):
         for i in range(root.childCount()):
             self._filter_item(root.child(i), needle)
 
-    def _filter_item(self, item, needle: str, inside_match: bool = False) -> bool:
-        """True when the row stays: its title matches, it is inside a row that matches, or a row below it matches."""
+    def _filter_item(self, item, needle: str, inside_match: bool = False) -> tuple:
+        """(stays, matches): `stays` when its title matches, it is inside a row that matches, or a row below it
+        matches; `matches` when its title or a title below it matches. Only a real match below makes a row open
+        (a row inside a matching one is shown but not opened: its commands are read when the person opens it)."""
         own = not needle or needle in item.text(0).lower()
-        any_child = False
+        real_below = False
+        any_below = False
         for i in range(item.childCount()):
-            any_child = self._filter_item(item.child(i), needle, inside_match or own) or any_child
-        visible = inside_match or own or any_child
+            stays, matches = self._filter_item(item.child(i), needle, inside_match or own)
+            any_below = any_below or stays
+            real_below = real_below or matches
+        visible = inside_match or own or any_below
         item.setHidden(not visible)
-        if needle and any_child and not own:
-            self.tree.expandItem(item)                       # a row below matched: show it
-        return visible
+        if needle and real_below and not own:
+            self.tree.expandItem(item)                       # a row below really matched: show it
+        return visible, own or real_below
 
     def find_uses(self) -> None:
         if self.loaded is None:

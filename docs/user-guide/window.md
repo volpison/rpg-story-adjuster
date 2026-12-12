@@ -27,7 +27,7 @@ Select a command and its records and its text lines are marked together, so you 
 
 ## Search the tree
 
-The box above the tree keeps only the rows whose title has your text in it (a file name, an event name, a page), together with the rows that lead to them. A row that matches shows everything inside it. Commands are searched once their page has been opened. Clear the box to see everything again.
+The box above the tree keeps only the rows whose title has your text in it (a file name, an event name, a page), together with the rows that lead to them. A row that matches shows everything inside it, but its pages stay closed until you open them. Commands are searched once their page has been opened. Clear the box to see everything again.
 
 ## Find where a switch or variable is used
 

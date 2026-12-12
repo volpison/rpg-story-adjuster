@@ -191,6 +191,7 @@ def _fake_pyside():
     widgets.QLabel = Label
     widgets.QComboBox = Combo
     widgets.QLineEdit = _Any
+    widgets.QCompleter = _Any()
     widgets.QListWidget = Rows
     widgets.QListWidgetItem = RowItem
     widgets.QTextEdit = types.SimpleNamespace(ExtraSelection=Selection)
@@ -326,6 +327,7 @@ class WindowLogic(unittest.TestCase):
         other = self.find(map_file, "event 3")
         self.assertEqual((map_file.hidden, event.hidden, other.hidden), (False, False, True))
         self.assertEqual([k.hidden for k in event.kids], [False, False])   # inside a match: all its pages stay
+        self.assertNotIn(event.kids[0], win.tree.expanded)                  # ... but their commands are not read
         self.assertTrue(self.find(win.tree.root, "CommonEvents").hidden)
         win._filter_tree("")
         self.assertFalse(other.hidden)

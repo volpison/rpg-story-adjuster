@@ -108,7 +108,7 @@ def system_names(folder: Path) -> dict:
     for entries that have a name. Empty for a System.json that cannot be read or does not say."""
     try:
         data = json.loads((Path(folder) / "System.json").read_bytes().decode("utf-8-sig"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):          # RecursionError: a file nested far too deep
         return {"switch": {}, "variable": {}}
     out: dict = {"switch": {}, "variable": {}}
     if isinstance(data, dict):
@@ -129,7 +129,7 @@ def _system(folder: Path) -> tuple:
     signature = hashlib.sha256(raw).hexdigest()
     try:
         data = json.loads(raw.decode("utf-8-sig"))
-    except ValueError:
+    except (ValueError, RecursionError):
         return {}, signature
     limits = {}
     if isinstance(data, dict):

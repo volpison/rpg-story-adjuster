@@ -136,7 +136,11 @@ def parse_pick(text: str):
         if ch not in "0123456789":
             break
         digits += ch
-    return int(digits) if digits and int(digits) > 0 else None
+    try:
+        number = int(digits)
+    except ValueError:                                       # no digits, or more than Python converts (thousands)
+        return None
+    return number if number > 0 else None
 
 
 def find_uses(loaded: Loaded, kind: str, number: int) -> Found:
