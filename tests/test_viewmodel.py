@@ -129,6 +129,151 @@ class ViewModelTests(unittest.TestCase):
         (self.folder / "System.json").write_text("[" * 100000 + "]" * 100000, encoding="utf-8")
         self.assertEqual(viewmodel.choices(viewmodel.load(self.folder), "switch"), ())
 
+    # ------------------------------------------------------------------ change a number, apply, undo
+    def snapshot(self, folder=None):
+        folder = Path(folder or self.folder)
+        return {f.name: f.read_bytes() for f in folder.iterdir() if f.is_file()}
+
+    def test_parse_number_is_strict(self):
+        for text, number in (("47", 47), (" 8 ", 8), ("0", None), ("", None), ("4 7", None), ("-3", None),
+                             ("4x", None), ("\u00b2", None), ("9" * 5000, None)):
+            self.assertEqual(viewmodel.parse_number(text), number, text)
+
+    def test_a_preview_changes_nothing_and_says_so(self):
+        before = self.snapshot()
+        preview = viewmodel.preview_change(self.folder, "switch", 24, 900)
+        self.assertTrue(preview.can_apply)
+        self.assertFalse(preview.needs_confirmation)
+        self.assertEqual(preview.lines[0], "Plan: switch 24 -> 900")
+        self.assertIn("This is a preview. Nothing in your project was changed.", preview.lines)
+        self.assertEqual(self.snapshot(), before)
+        with self.assertRaises(ProjectError):
+            viewmodel.preview_change(Path(self.tmp.name) / "nowhere", "switch", 1, 2)
+
+    def test_a_preview_that_cannot_list_or_parse_the_project_is_a_message(self):
+        from unittest import mock
+        with mock.patch("rpg_story_adjuster.project.event_file_names", side_effect=PermissionError(13, "denied")):
+            with self.assertRaises(ProjectError) as caught:
+                viewmodel.preview_change(self.folder, "switch", 24, 900)
+        self.assertIn("could not be read", str(caught.exception))
+        path = self.folder / "Map001.json"
+        path.write_text("[" * 100000 + "]" * 100000, encoding="utf-8")        # nested far too deeply
+        preview = viewmodel.preview_change(self.folder, "switch", 24, 900)
+        self.assertTrue(any("nested far too deeply" in str(p) for p in preview.plan.coverage.problems))
+        self.assertTrue(preview.needs_confirmation)                           # an incomplete search
+
+    def test_a_number_that_is_taken_cannot_be_applied(self):
+        preview = viewmodel.preview_change(self.folder, "switch", 24, 28)       # 28 is a page condition
+        self.assertFalse(preview.can_apply)
+        self.assertFalse(viewmodel.apply_enabled(preview, True))
+        self.assertTrue(any("cannot be applied" in line for line in preview.lines))
+        outcome = viewmodel.apply_change(preview, True)
+        self.assertFalse(outcome.ok)
+        self.assertIn("cannot be applied", " ".join(outcome.lines))
+
+    def test_apply_then_undo_puts_back_every_byte(self):
+        before = self.snapshot()
+        preview = viewmodel.preview_change(self.folder, "switch", 24, 900)
+        self.assertEqual(viewmodel.last_change(self.folder), viewmodel.Undoable())
+        outcome = viewmodel.apply_change(preview, False)
+        self.assertTrue(outcome.ok, outcome.lines)
+        self.assertTrue(outcome.lines[0].startswith("Done: 4 numbers changed in"), outcome.lines)
+        self.assertTrue(any(line.startswith("Backup of the originals: ") for line in outcome.lines))
+        self.assertNotEqual(self.snapshot(), before)
+        loaded = viewmodel.load(self.folder)
+        self.assertEqual(viewmodel.find_uses(loaded, "switch", 24).uses, ())
+        self.assertEqual(len(viewmodel.find_uses(loaded, "switch", 900).uses), 2)     # 4 numbers, in 2 places (the editor keeps copies)
+        self.assertEqual(viewmodel.last_change(self.folder).label, "switch 24 -> 900")
+        undone = viewmodel.undo_last(self.folder)
+        self.assertTrue(undone.ok, undone.lines)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(viewmodel.last_change(self.folder), viewmodel.Undoable())
+        again = viewmodel.undo_last(self.folder)                       # nothing left: a sentence, not an error
+        self.assertFalse(again.ok)
+        self.assertIn("nothing to undo", " ".join(again.lines).lower())
+
+    def test_trouble_with_the_backups_is_a_sentence_for_apply_undo_and_the_label(self):
+        from unittest import mock
+        self.assertTrue(viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 24, 900), False).ok)
+        preview = viewmodel.preview_change(self.folder, "switch", 900, 901)     # a second change, then trouble
+        before = self.snapshot()
+        broken = mock.patch("rpg_story_adjuster.apply._manifests", side_effect=PermissionError("denied"))
+        with broken:
+            outcome = viewmodel.apply_change(preview, False)
+            undone = viewmodel.undo_last(self.folder)
+            found = viewmodel.last_change(self.folder)
+        for lines in (outcome.lines, undone.lines, (found.problem,)):
+            self.assertIn("backups of this project could not be used", " ".join(lines))
+        self.assertFalse(outcome.ok or undone.ok)
+        self.assertEqual((found.label, self.snapshot()), ("", before))
+
+    def test_a_backup_from_a_newer_tool_is_reported_not_called_empty(self):
+        viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 24, 900), False)
+        manifest = next((self.folder / "_rpgsa_backups").rglob("manifest.json"), None) or \
+            next(self.folder.rglob("manifest.json"))
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        data["min_reader_version"] = 999
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+        found = viewmodel.last_change(self.folder)
+        self.assertEqual(found.label, "")
+        self.assertIn("newer version of this tool", found.problem)
+
+    def test_the_label_follows_undos_own_choice_including_a_failed_rollback(self):
+        viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 24, 900), False)
+        manifest = next(self.folder.rglob("manifest.json"))
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        data["status"] = "rollback-failed"
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+        found = viewmodel.last_change(self.folder)
+        self.assertTrue(found.label.startswith("switch 24 -> 900 (it could not be fully put back"), found)
+
+    def test_undo_restores_the_operation_that_was_asked_about_not_a_newer_one(self):
+        first = viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 24, 900), False)
+        self.assertTrue(first.ok)
+        asked = viewmodel.last_change(self.folder)
+        self.assertTrue(asked.operation)
+        self.assertTrue(viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 900, 901), False).ok)
+        newer = viewmodel.last_change(self.folder)
+        self.assertNotEqual(asked.operation, newer.operation)
+        after = self.snapshot()
+        refused = viewmodel.undo_last(self.folder, asked.operation)     # the older one: its files changed again since
+        self.assertFalse(refused.ok)
+        self.assertEqual(self.snapshot(), after)
+        self.assertTrue(viewmodel.undo_last(self.folder, newer.operation).ok)
+
+    def test_the_gaps_line_is_for_an_incomplete_search_and_the_left_line_for_known_leftovers(self):
+        (self.folder / "Map002.json").write_text("{ not json", encoding="utf-8")
+        preview = viewmodel.preview_change(self.folder, "switch", 24, 900)
+        self.assertTrue(preview.needs_confirmation)
+        lines = viewmodel.apply_change(preview, True).lines
+        self.assertTrue(any("search had gaps" in line for line in lines), lines)
+        self.assertFalse(any("some uses stay on the old number" in line for line in lines), lines)
+
+    def test_a_file_changed_after_the_preview_stops_the_apply(self):
+        preview = viewmodel.preview_change(self.folder, "switch", 24, 900)
+        path = self.folder / "Map001.json"
+        path.write_bytes(path.read_bytes() + b" ")                      # the editor saved in between
+        before = self.snapshot()
+        outcome = viewmodel.apply_change(preview, True)
+        self.assertFalse(outcome.ok)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_plan_that_leaves_uses_behind_needs_the_confirmation(self):
+        data = project_data()
+        data["Map001.json"]["events"][1]["pages"][1]["list"] = [
+            command(355, ["$gameSwitches.value(24)"]), command(0, [])]
+        folder = write_project(Path(self.tmp.name) / "script", data)
+        preview = viewmodel.preview_change(folder, "switch", 24, 900)
+        self.assertTrue(preview.can_apply)
+        self.assertTrue(preview.needs_confirmation)
+        self.assertFalse(viewmodel.apply_enabled(preview, False))
+        self.assertTrue(viewmodel.apply_enabled(preview, True))
+        before = self.snapshot(folder)
+        refused = viewmodel.apply_change(preview, False)
+        self.assertFalse(refused.ok)
+        self.assertEqual(self.snapshot(folder), before)
+        self.assertTrue(viewmodel.apply_change(preview, True).ok)
+
     def test_a_use_in_a_file_the_tree_does_not_show_is_not_located(self):
         self.assertIsNone(viewmodel.locate(self.loaded, "Nowhere.json", ("events", 1, "pages", 0, "list", 0)))
         self.assertIsNone(viewmodel.locate(self.loaded, "Map001.json", ("events", 99, "pages", 0, "list", 0)))

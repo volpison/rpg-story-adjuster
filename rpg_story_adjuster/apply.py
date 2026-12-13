@@ -65,7 +65,7 @@ LOCK = "lock"
 APPLYING, APPLIED, ROLLED_BACK, UNDONE = "applying", "applied", "rolled-back", "undone"
 ROLLBACK_FAILED = "rollback-failed"       # some files could not be put back: undo can still finish the job
 _STATUSES = (APPLYING, APPLIED, ROLLED_BACK, UNDONE, ROLLBACK_FAILED)
-_UNDOABLE = (APPLIED, APPLYING, ROLLBACK_FAILED)
+UNDOABLE = (APPLIED, APPLYING, ROLLBACK_FAILED)
 
 
 class ApplyError(Exception):
@@ -505,7 +505,7 @@ def undo_operation(project: Path, operation: str | None = None, *, writer: Calla
 
 def _undo_locked(data: Path, operation: str | None, writer: Callable) -> dict:
     operations = _manifests(data)
-    candidates = [o for o in operations if o["status"] in _UNDOABLE]
+    candidates = [o for o in operations if o["status"] in UNDOABLE]
     if operation is not None:
         picked = [o for o in operations if o["operation"] == operation]
         if not picked:
