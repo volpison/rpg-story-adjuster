@@ -111,8 +111,10 @@ def main() -> int:
         def snapshot():
             import hashlib
             base = Path(folder)
+            from rpg_story_adjuster.apply import backups_folder
+            backups = backups_folder(base)                  # the tool's own backups are allowed to appear
             return {str(f.relative_to(base)): hashlib.sha256(f.read_bytes()).hexdigest()    # no asset kept in memory
-                    for f in base.rglob("*") if f.is_file()}
+                    for f in base.rglob("*") if f.is_file() and backups not in f.parents}
         untouched = snapshot()
 
         with step("open the project") as s:
@@ -197,6 +199,54 @@ def main() -> int:
             pump()
             assert not any(win.tree.topLevelItem(i).isHidden() for i in range(win.tree.topLevelItemCount()))
             s.note = f"{names} named switches"
+
+        with step("the preview dialog: enabled only when the plan can be applied (and confirmed)") as s:
+            from rpg_story_window.change_dialog import ChangeDialog
+            ok = viewmodel.preview_change(folder, "switch", 24 if not args.project else 1, 900)
+            dialog = ChangeDialog(ok)
+            assert "Plan:" in dialog.text.toPlainText()
+            assert dialog.apply_button.isEnabled() == (ok.can_apply and not ok.needs_confirmation)
+            if not args.project:
+                taken = ChangeDialog(viewmodel.preview_change(folder, "switch", 24, 28))   # 28 is in use
+                assert not taken.apply_button.isEnabled()
+                assert "cannot be applied" in taken.text.toPlainText()
+                from tests.fixtures import command
+                data = project_data()
+                data["Map001.json"]["events"][1]["pages"][1]["list"] = [command(355, ["$gameSwitches.value(24)"]),
+                                                                       command(0, [])]
+                scripted = viewmodel.preview_change(write_project(Path(tmp.name) / "scripted", data),
+                                                    "switch", 24, 900)
+                dialog = ChangeDialog(scripted)
+                assert scripted.needs_confirmation and not dialog.apply_button.isEnabled()
+                dialog.confirm.setChecked(True)
+                pump()
+                assert dialog.apply_button.isEnabled() and dialog.confirmed
+                dialog.confirm.setChecked(False)
+                pump()
+                assert not dialog.apply_button.isEnabled()
+            s.note = "buttons follow the plan"
+
+        if not args.project:
+            with step("change a number through the window, then Undo it") as s:
+                from rpg_story_adjuster.apply import backups_folder
+                before = snapshot()
+                shown = []
+                win._run_dialog = lambda dialog: (shown.append(dialog), True)[1]
+                win._inform = lambda title, text: shown.append((title, text))
+                win._confirm = lambda title, text: True
+                win.kind.setCurrentIndex(0)
+                win.pick.setEditText("24")
+                win.new_number.setText("900")
+                win.change_number()
+                pump()
+                assert shown[-1][0] == "Changed", shown[-1]
+                assert snapshot() != before, "the change did not reach the files"
+                assert backups_folder(Path(folder)).is_dir(), "no backup was made"
+                win.undo_change()
+                pump()
+                assert shown[-1][0] == "Undone", shown[-1]
+                assert snapshot() == before, "Undo did not put every file back"
+                assert win.tree.topLevelItemCount() > 0, "the tree was not filled again"
 
         if not args.project:
             with step("a project without events shows the help text") as s:

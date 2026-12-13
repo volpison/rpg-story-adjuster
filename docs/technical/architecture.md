@@ -28,7 +28,7 @@ The full chain from file to readable text and back, with the planned modules and
 rpg_story_adjuster/   the package (flat modules; the core has no dependencies)
 tests/                unittest tests, mirroring the package
 docs/                 user guide and technical pages
-rpg_story_window/    the window (PySide6, read-only for now); the core never imports it
+rpg_story_window/    the window (PySide6; writes only through `apply`); the core never imports it
 scripts/              the docs check and the version script (Node, no dependencies); make_roadmap_svg.py draws docs/roadmap.svg from ROADMAP.md
 ```
 
@@ -103,6 +103,8 @@ A separate package, so the core stays standard-library only and a machine withou
 
 * `viewmodel.py` (pure, no Qt): `load` (project → tree, files and problems, using the same loaders as the command line), `children` (the skeleton, or the commands of a page when it is opened), `details`, `list_view` (the records of a list as one JSON line each, the printed text, and the ranges to mark) and `title_of`. It calls the public `explore.list_of` and `explore.entries`.
 * `choices` and `parse_pick` (the picker's names from `project.system_names`, and the number a picker text stands for), `find_uses` (the `scan` answer as one row per use, with its words from `report.describe_*`) and `locate` (where a use sits in the tree, as child positions to follow; the same positions work after the lazy page is filled).
+* `preview_change`, `apply_enabled`, `apply_change`, `last_change`, `undo_last` (reassign as plain results: a `Preview` with the plan's own text and flags, an `Outcome` with sentences; they call `make_plan`, `apply_plan` and `undo_operation` and never raise for a refusal).
+* `change_dialog.py` (needs PySide6): the preview dialog; the Apply button follows `viewmodel.apply_enabled`.
 * `window.py` (needs PySide6): shows what `viewmodel` returns. It decides how things look and nothing else. It never writes to a project; when it does, that goes through `apply` like everything else.
 * `__main__.py`: `python -m rpg_story_window [PROJECT]`; explains how to install PySide6 when it is missing.
 * `smoke_test_qt.py`: drives the real window, by hand (see [Tests](testing.md)).

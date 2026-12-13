@@ -10,8 +10,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from rpg_story_adjuster import explore, report
+from rpg_story_adjuster.apply import (UNDOABLE, ROLLBACK_FAILED, ApplyError, apply_plan, list_operations,
+                                      undo_operation)
 from rpg_story_adjuster.printer import print_list
-from rpg_story_adjuster.project import data_folder, load_files, system_names
+from rpg_story_adjuster.plan import make_plan
+from rpg_story_adjuster.project import ProjectError, data_folder, load_files, read_snapshot, system_names
 from rpg_story_adjuster.textjson import dumps
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
 from rpg_story_adjuster.walker import walk_files
@@ -210,3 +213,134 @@ def _descend(loaded: Loaded, node: explore.Node, record: int) -> tuple:
         else:
             break
     return tuple(route)
+
+
+# --------------------------------------------------------------------------------------------
+# giving a switch or variable a new number: preview, apply, undo (all writing is done by `apply`)
+# --------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Preview:
+    """What a change would do, for people, and the plan that `apply` would run."""
+    folder: Path
+    plan: object                             # plan.Plan
+    lines: tuple                             # the preview text, as `plan` prints it
+    can_apply: bool                          # the plan has no conflicts and something to change
+    needs_confirmation: bool                 # it leaves uses on the old number, or the search had holes
+
+
+@dataclass(frozen=True)
+class Outcome:
+    ok: bool
+    lines: tuple                             # plain sentences to show
+
+
+def parse_number(text: str):
+    """A whole number typed in a box: digits only (no sign, no spaces inside), more than 0. None otherwise."""
+    text = text.strip()
+    if not text or any(ch not in "0123456789" for ch in text):
+        return None
+    try:
+        number = int(text)
+    except ValueError:                       # more digits than Python converts
+        return None
+    return number if number > 0 else None
+
+
+def apply_enabled(preview: Preview, confirmed: bool) -> bool:
+    """Whether the Apply button may be pressed: the plan can be applied and, when it asks for it, was confirmed."""
+    return preview.can_apply and (confirmed or not preview.needs_confirmation)
+
+
+def preview_change(path, kind: str, old: int, new: int) -> Preview:
+    """Read the project afresh and plan giving `kind` `old` the number `new`. Changes nothing. May raise
+    ProjectError (the folder is not a project)."""
+    try:
+        snapshot = read_snapshot(Path(path))
+    except OSError as e:                     # e.g. the folder can no longer be listed
+        raise ProjectError(f"The project could not be read ({e.strerror or e}). Check that you may read the game "
+                           "folder and that no other program is holding it open, then try again.") from None
+    plan = make_plan(snapshot.walk, [(kind, old, new)], snapshot.limits, snapshot.signatures)
+    return Preview(Path(path), plan, tuple(report.render_plan(plan)),
+                   plan.ok and bool(plan.changes or plan.splits), plan.needs_confirmation)
+
+
+_BACKUP_TROUBLE = ("The backups of this project could not be used: {error}. Check that you may write in the game "
+                   "folder and that no other program is holding it open, then try again.")
+
+
+def apply_change(preview: Preview, confirm: bool) -> Outcome:
+    """Apply a preview with `apply`'s own checks, backup and verification. Never raises: a refusal is an Outcome
+    whose sentences say what happened and what to do."""
+    try:
+        result = apply_plan(preview.folder, preview.plan, confirm=confirm)
+    except ProjectError as e:
+        return Outcome(False, (str(e),))
+    except ApplyError as e:
+        return Outcome(False, tuple(str(e).splitlines()))
+    except OSError as e:
+        return Outcome(False, (_BACKUP_TROUBLE.format(error=e),))
+    files = result["files"]
+    lines = [f"Done: {result['numbers']} {'number' if result['numbers'] == 1 else 'numbers'} changed in "
+             f"{len(files)} {'file' if len(files) == 1 else 'files'} ({', '.join(files)})."]
+    if result.get("splits"):
+        lines.append(f"{result['splits']} {'range' if result['splits'] == 1 else 'ranges'} of IDs split into "
+                     "several commands.")
+    lines.append("Checked after writing: the files the plan did not name are unchanged, the uses the plan moved no "
+                 "longer name the old number, and the new number holds exactly the uses that moved to it.")
+    if any(item.category != "computed" for item in preview.plan.left):
+        lines.append("As you confirmed, some uses stay on the old number (see the preview): look at them yourself.")
+    if preview.plan.incomplete:
+        lines.append("The search had gaps (a file that could not be read, or commands the tool does not know), so "
+                     "other uses of the old number may remain: see the notes in the preview.")
+    lines.append("Backup of the originals: " + str(result["folder"]))
+    lines.append("To put everything back: Edit > Undo last change.")
+    return Outcome(True, tuple(lines))
+
+
+@dataclass(frozen=True)
+class Undoable:
+    """What Undo would put back: `label` in a few words, empty when there is nothing; `problem` when the backups
+    could not be read (then the label is empty too, and the problem says why)."""
+    label: str = ""
+    problem: str = ""
+    operation: str = ""                      # its name in the backups: what Undo must be told to restore
+
+
+def last_change(path) -> Undoable:
+    """The operation `undo_last` would pick: the newest that Undo can still handle (applied, interrupted, or one
+    whose rollback failed)."""
+    try:
+        operations = [o for o in list_operations(Path(path)) if o.get("status") in UNDOABLE]
+    except ProjectError as e:
+        return Undoable(problem=str(e))
+    except ApplyError as e:
+        return Undoable(problem=" ".join(str(e).splitlines()))
+    except OSError as e:
+        return Undoable(problem=_BACKUP_TROUBLE.format(error=e))
+    if not operations:
+        return Undoable()
+    last = operations[-1]
+    pairs = last.get("pairs")
+    label = "the last change"
+    if last.get("kind") == "renumber" and isinstance(pairs, list):
+        label = ", ".join(f"{p[0]} {p[1]} -> {p[2]}" for p in pairs if isinstance(p, list) and len(p) == 3) or label
+    if last.get("status") == ROLLBACK_FAILED:
+        label += " (it could not be fully put back: Undo finishes the job)"
+    return Undoable(label, operation=str(last.get("operation", "")))
+
+
+def undo_last(path, operation: str = "") -> Outcome:
+    """Put back the files of a change from its backup (`undo`'s own checks): the one named (what the person was
+    asked about), or the latest. Never raises."""
+    try:
+        done = undo_operation(Path(path), operation or None)
+    except ProjectError as e:
+        return Outcome(False, (str(e),))
+    except ApplyError as e:
+        return Outcome(False, tuple(str(e).splitlines()))
+    except OSError as e:
+        return Outcome(False, (_BACKUP_TROUBLE.format(error=e),))
+    files = done["restored"]
+    return Outcome(True, (f"Undone: {len(files)} {'file' if len(files) == 1 else 'files'} put back"
+                          f"{' (' + ', '.join(files) + ')' if files else ''}.",))
