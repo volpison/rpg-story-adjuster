@@ -110,6 +110,11 @@ class SameReader(unittest.TestCase):
             lambda b: b"[" * 70 + b"]" * 70,                                   # too deep for the reader
             lambda b: b"[" * 64 + b"]" * 64,                                   # exactly as deep as it takes
             lambda b: b"[" * 65 + b"]" * 65,
+            lambda b: b"[" * 64 + b"1" + b"]" * 64,                            # a value inside the 64th container
+            lambda b: b"[" * 63 + b'"x"' + b"]" * 63,                          # 63 deep with a value: fine
+            lambda b: b"[" * 63 + b"{}" + b"]" * 63,                           # 64 brackets, the last one empty: fine
+            lambda b: b"[" * 63 + b'{"a":1}' + b"]" * 63,                      # a value inside the 64th: refused
+            lambda b: b"[" * 63 + b'{"a":' + b"[" * 3 + b"]" * 3 + b"}" + b"]" * 63,
             lambda b: b'{"a":1,"a":2}',                                        # a key twice
             lambda b: b'{"a":{"b":1,"c":2,"b":3}}',
             lambda b: b'["' + b"[" * 100 + b'"]',                              # brackets inside a string are no depth
@@ -169,6 +174,15 @@ class SamePatches(unittest.TestCase):
                 patches.append(old_patch.IntPatch(("missing",), 1, 2))
             new_patches = [new_patch.IntPatch(*p) for p in patches]
             self.same(lambda: old_patch.patch_ints(raw, patches), lambda: new_patch.patch_ints(raw, new_patches), n)
+
+    def test_values_json_would_quietly_change_are_still_refused(self):
+        raw = b'{"list":[]}'
+        for new in ([(1, 2)], [{1: "a"}], [{"a": (1,)}], [float("nan")], [object()]):
+            a = outcome(lambda: old_patch.patch_lists(raw, [old_patch.ListPatch(("list",), [], new)]))
+            b = outcome(lambda: new_patch.patch_lists(raw, [new_patch.ListPatch(("list",), [], new)]))
+            self.assertEqual(a[0], "refused", new)
+            self.assertEqual(b[0], "refused", new)
+            self.assertEqual(a[1], b[1], new)
 
     def same(self, old, new, n):
         a, b = outcome(old), outcome(new)

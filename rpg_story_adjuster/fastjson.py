@@ -20,7 +20,7 @@ import json
 import re
 from typing import Any
 
-from rpg_story_adjuster.span import BOM, MAX_DEPTH, SpanParseError, Span
+from rpg_story_adjuster.span import BOM, MAX_DEPTH, Span, SpanParseError, parse_with_spans
 
 _DECODER = json.JSONDecoder()
 _WS = re.compile(r"[ \t\n\r]*")
@@ -60,8 +60,11 @@ def load(raw: bytes) -> tuple[Any, str, int]:
         raise SpanParseError("nesting too deep") from None
     except ValueError as e:                                    # bad syntax, a control character, a bad escape ...
         raise SpanParseError(str(e)) from None
-    if _depth(raw[base:]) > MAX_DEPTH:
+    depth = _depth(raw[base:])
+    if depth > MAX_DEPTH:
         raise SpanParseError(f"nesting deeper than {MAX_DEPTH} levels")
+    if depth == MAX_DEPTH:                                     # the boundary: the old reader refuses any value
+        parse_with_spans(raw)                                  # inside the 64th container, so let it decide
     return value, text, base
 
 

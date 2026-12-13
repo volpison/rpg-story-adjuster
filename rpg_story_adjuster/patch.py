@@ -157,6 +157,9 @@ def _prove(patched: bytes, before: Any, new_values: dict) -> None:
         after, _, _ = fastjson.load(patched)
     except SpanParseError as e:
         raise PatchError(f"The change would have produced invalid JSON ({e}); nothing was written.") from None
+    for path, new in new_values.items():                       # the value read back is the one asked for, in kind too
+        if not same_json(_value_at(after, path), new):
+            raise PatchError(f"After the change {_where(path)} is {_value_at(after, path)!r}, not {new!r}.")
     expected = before
     for path, new in sorted(new_values.items(), key=lambda item: len(item[0])):
         if not path:
