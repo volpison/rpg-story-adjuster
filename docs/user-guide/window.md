@@ -51,6 +51,10 @@ When it is applied, the window says how many numbers changed in which files, whe
 
 Editing text and the other changes are still done with the command line (`plan-text`, `apply-text`); see [Read your events as text](read-your-events-as-text.md).
 
+## While the window is working
+
+Opening a big project, previewing, applying and undoing can take a while. A small window then says what is happening and names the file: *Reading Map012.json (40 of 362)*, *Making the plan…*, *Writing Map012.json (3 of 20)*, *Checking the result: searching for switch 44…*, with a bar and the seconds so far. It appears only when the work takes more than a moment. The window stays alive (you can move it), but the panes and menus are switched off until the work is done, so nothing else can be started in between. There is no Cancel button: stopping half-way through writing files is not something to offer; if anything goes wrong, the backup and the automatic put-back take care of it.
+
 ## When something is wrong
 
 * *"Cannot open this project":* the folder has no `data` folder with the game's files. Pick the game folder or its `data` folder.

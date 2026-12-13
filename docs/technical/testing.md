@@ -19,7 +19,7 @@ python -m rpg_story_window.smoke_test_qt
 python -m rpg_story_window.smoke_test_qt --project "D:\Games\MyGame\data"   # read-only timings on your own project
 ```
 
-It prints PASS or FAIL per step; `--show` makes the window visible.
+It prints PASS or FAIL per step (one of them runs the progress runner with a real thread and checks that a quick job shows no dialog and a slow one does); `--show` makes the window visible.
 
 ## What the tests cover
 

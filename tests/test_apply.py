@@ -96,6 +96,40 @@ class ApplyTests(Base):
             self.assertEqual(after[name], self.before[name])
 
 
+class ProgressTests(Base):
+    def test_the_steps_are_told_in_order_and_change_nothing_about_the_result(self):
+        steps = []
+        said = lambda text, done=None, total=None: steps.append((text, done, total))   # noqa: E731
+        plain_folder = write_project(self.root / "other" / "data", self.data())
+        plain = apply_plan(plain_folder, plan_for(plain_folder, (S, 24, 90)), now=WHEN)
+        told = apply_plan(self.folder, plan_for(self.folder, (S, 24, 90)), now=WHEN, progress=said)
+        self.assertEqual({k: v for k, v in told.items() if k not in ("folder", "operation")},
+                         {k: v for k, v in plain.items() if k not in ("folder", "operation")})
+        texts = [t for t, _, _ in steps]
+        order = ["Checking that no file changed since the preview", "Preparing the new files",
+                 "Saving a backup of the original files", "Writing Map001.json", "Checking the result"]
+        self.assertEqual([t for t in texts if t in order], order)
+        self.assertIn(("Writing Map001.json", 1, 1), steps)
+        self.assertTrue(any(t.startswith("Checking the result: searching for switch 90") for t in texts))
+        self.assertEqual(files_of(self.folder), files_of(plain_folder))
+
+    def test_a_refused_apply_tells_nothing_about_writing(self):
+        steps = []
+        plan = plan_for(self.folder, (S, 24, 90))
+        path = self.folder / "Map001.json"
+        path.write_bytes(path.read_bytes() + b" ")
+        with self.assertRaises(ApplyError):
+            apply_plan(self.folder, plan, now=WHEN, progress=lambda *a: steps.append(a[0]))
+        self.assertFalse([t for t in steps if t.startswith("Writing")])
+
+    def test_undo_names_each_file(self):
+        apply_plan(self.folder, plan_for(self.folder, (S, 24, 90)), now=WHEN)
+        steps = []
+        undo_operation(self.folder, progress=lambda *a: steps.append(a))
+        self.assertIn(("Checking Map001.json against its backup", 1, 1), steps)
+        self.assertIn(("Putting back Map001.json", 1, 1), steps)
+
+
 class RefusalTests(Base):
     def test_a_plan_that_cannot_be_applied_writes_nothing(self):
         plan = plan_for(self.folder, (S, 24, 28))                     # 28 is used

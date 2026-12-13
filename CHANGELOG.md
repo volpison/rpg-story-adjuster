@@ -13,6 +13,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 - A search of a project with plugin commands no longer calls itself incomplete because of the editor's copy of the plugin command's arguments (command 657), which the game ignores.
 
 ### Added
+- In the window, opening a project, previewing, applying and undoing now show a small progress window that names the step and the file being read or written ("Writing Map012.json (3 of 20)"), with a bar and the seconds so far, and the window no longer looks frozen. See [Explore a project in a window](docs/user-guide/window.md).
 - In the window you can give a switch or variable a new number: **Preview change…** shows the plan, **Apply** writes it with a backup and the check after writing, and **Edit → Undo last change…** puts it back. The window reads the project again afterwards. Close RPG Maker MZ first, and work on a copy. See [Explore a project in a window](docs/user-guide/window.md).
 - In the window, switches and variables can be picked by the name your game gives them (Database, System 1) as well as by number, and a search box above the tree narrows files, events and pages by name. See [Explore a project in a window](docs/user-guide/window.md).
 - The window can answer "where is this switch or variable used?": choose Switch or Variable, type the number, press Find where used. Every place is listed (the same answer as the `scan` command), and clicking a row opens that page in the tree and selects the command. See [Explore a project in a window](docs/user-guide/window.md).

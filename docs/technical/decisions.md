@@ -735,3 +735,19 @@ Decided:
 Left out: caching on disk, skipping the hash by file date, a lazier tree.
 
 Checked here: tests that a reuse parses only the changed file and equals a fresh read, that a preview/apply with reuse equals one without, and that a file changed after the preview still stops Apply; the full suite (also with the Windows-like encoding settings). Not checked here: timings on the real game, real Qt.
+
+## 2026-12-13: progress in the window: a callback in the core, a worker thread in the window
+
+What: `progress(text, done, total)` callbacks in `apply_plan`, `undo_operation`, `read_snapshot`/`read_parts` and the view model functions; `rpg_story_window/progress_dialog.py` runs the work in a `QThread`.
+
+Decided:
+* *The core only reports.* A plain optional callable, no Qt; a caller that passes nothing gets the same behaviour, and tests compare results with and without it. The messages name the file being read or written, so the person can see what is touched.
+* *Worker thread, not `processEvents`.* The work is pure Python and touches no widget; its words travel to the dialog as a queued signal. Calling `processEvents` from inside the core would let clicks re-enter the window half-way through a write.
+* *The dialog appears after 0.4 s*, so quick jobs (the small projects, the tests) never flash one.
+* *No Cancel button.* Stopping between two writes is exactly what the backup and rollback exist to repair; it is not offered as a normal action. A later version could cancel the read steps only.
+* *Panes and menus are switched off, not the window*, so a click cannot start a second job; the window itself stays enabled because the dialog is its child.
+* *One replaceable `_run_long`*, so the stand-in tests run the work directly and the real runner is covered by a smoke-test step.
+
+Left out: cancelling, a log of the steps, time estimates (they would be guesses).
+
+Checked here: the callbacks in the core (order of the steps, file names, counts, a refused apply says nothing about writing, results equal with and without a callback), the view model, the window against the PySide6 stand-in (which jobs go through the runner), the full suite. Not checked here: the real thread and dialog; the smoke test has a step for them, to run on Windows.
