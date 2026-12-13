@@ -42,8 +42,9 @@ def main() -> int:
         print(f"  {rows[-1][1]:7.2f} s  {name}", flush=True)
         return result
 
-    snapshot = step("read the project (preview, and again in apply's check after writing)",
-                    lambda: read_snapshot(folder))
+    snapshot = step("read the project (the first time: preview)", lambda: read_snapshot(folder, keep=True))
+    step("read it again, reusing the parts (apply's check after writing)",
+         lambda: read_snapshot(folder, snapshot.parts))
     plan = step("make the plan (preview)",
                 lambda: make_plan(snapshot.walk, [(kind, old, args.to)], snapshot.limits, snapshot.signatures))
     print(f"      the plan: ok={plan.ok}, {len(plan.changes)} numbers in {len(plan.files)} files")
@@ -58,7 +59,8 @@ def main() -> int:
     step("scan for the old and the new number (apply's check, twice)",
          lambda: [scan(snapshot.walk, kind, n) for n in (old, args.to)])
     from rpg_story_window import viewmodel
-    step("reload for the window: read, walk, build the tree", lambda: viewmodel.load(folder))
+    first = step("reload for the window: read, walk, build the tree", lambda: viewmodel.load(folder))
+    step("the same again, reusing the earlier read (what the window does now)", lambda: viewmodel.load(folder, first))
     print(f"  {sum(t for _, t in rows):7.2f} s  all of it (apply itself also writes a backup and the files)")
     return 0
 

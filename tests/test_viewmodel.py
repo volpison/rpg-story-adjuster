@@ -150,6 +150,34 @@ class ViewModelTests(unittest.TestCase):
         with self.assertRaises(ProjectError):
             viewmodel.preview_change(Path(self.tmp.name) / "nowhere", "switch", 1, 2)
 
+    def test_reusing_the_earlier_read_gives_the_same_tree_preview_and_bytes(self):
+        fresh = viewmodel.load(self.folder)
+        again = viewmodel.load(self.folder, self.loaded)
+        self.assertEqual([n.title for n in again.tree], [n.title for n in fresh.tree])
+        self.assertEqual(again.problems, fresh.problems)
+        self.assertEqual({k: v.signature for k, v in again.parts.items()}, {k: v.signature for k, v in fresh.parts.items()})
+        plain = viewmodel.preview_change(self.folder, "switch", 24, 900)
+        reused = viewmodel.preview_change(self.folder, "switch", 24, 900, again)
+        self.assertEqual(reused.lines, plain.lines)
+        self.assertEqual(reused.plan, plain.plan)
+
+    def test_an_apply_that_reuses_the_read_still_notices_a_file_changed_behind_its_back(self):
+        preview = viewmodel.preview_change(self.folder, "switch", 24, 900, self.loaded)
+        path = self.folder / "Troops.json"
+        path.write_bytes(path.read_bytes() + b" ")
+        before = self.snapshot()
+        outcome = viewmodel.apply_change(preview, True)
+        self.assertFalse(outcome.ok)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_an_apply_with_the_reused_read_writes_the_same_bytes_as_without(self):
+        other = write_project(Path(self.tmp.name) / "copy" / "data", project_data())
+        a = viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 24, 900, self.loaded), True)
+        b = viewmodel.apply_change(viewmodel.preview_change(other, "switch", 24, 900), True)
+        self.assertTrue(a.ok and b.ok)
+        for f in sorted(self.folder.glob("*.json")):
+            self.assertEqual(f.read_bytes(), (other / f.name).read_bytes(), f.name)
+
     def test_a_preview_that_cannot_list_or_parse_the_project_is_a_message(self):
         from unittest import mock
         with mock.patch("rpg_story_adjuster.project.event_file_names", side_effect=PermissionError(13, "denied")):

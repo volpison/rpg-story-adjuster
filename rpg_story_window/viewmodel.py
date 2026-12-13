@@ -14,10 +14,11 @@ from rpg_story_adjuster.apply import (UNDOABLE, ROLLBACK_FAILED, ApplyError, app
                                       undo_operation)
 from rpg_story_adjuster.printer import print_list
 from rpg_story_adjuster.plan import make_plan
-from rpg_story_adjuster.project import ProjectError, data_folder, load_files, read_snapshot, system_names
+from rpg_story_adjuster.model import Walk
+from rpg_story_adjuster.project import (ProjectError, data_folder, join_parts, read_parts, read_snapshot,
+                                        system_names)
 from rpg_story_adjuster.textjson import dumps
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
-from rpg_story_adjuster.walker import walk_files
 
 KINDS = (SWITCH, VARIABLE)
 
@@ -31,6 +32,8 @@ class Loaded:
     problems: tuple = ()                     # sentences about what could not be read
     unread: tuple = ()                       # of those, the files left out whole (the walker never saw them)
     names: dict = field(default_factory=dict)    # {"switch": {number: name}, "variable": {...}} from System.json
+    parts: dict = field(default_factory=dict, compare=False, repr=False)    # what each file gave: reused by a reload
+    finite: dict = field(default_factory=dict, compare=False, repr=False)   # checksum -> no number JSON cannot write
 
     @property
     def empty(self) -> bool:
@@ -63,19 +66,28 @@ def _has_non_finite(value) -> bool:
     return False
 
 
-def load(path) -> Loaded:
-    """Read a project folder (or its data folder). Raises `ProjectError` with a sentence if there is none."""
+def load(path, previous: Loaded | None = None) -> Loaded:
+    """Read a project folder (or its data folder). Raises `ProjectError` with a sentence if there is none.
+    With `previous` (an earlier `Loaded` of the same folder) only the files whose bytes changed are read again."""
     folder = data_folder(Path(path))
-    files, problems = load_files(folder)
-    unprintable = [name for name, data in files.items() if _has_non_finite(data)]
-    for name in unprintable:
-        del files[name]
-    walk = walk_files(files)
-    unread = tuple([f"{p.file} {p.message}." for p in problems]
+    same = previous is not None and previous.folder == folder
+    parts = read_parts(folder, previous.parts if same else None, keep=True)
+    finite = {}
+    for part in parts.values():
+        if part.data is not None:
+            known = previous.finite.get(part.signature) if same else None
+            finite[part.signature] = known if known is not None else not _has_non_finite(part.data)
+    unprintable = [name for name, part in parts.items() if part.data is not None and not finite[part.signature]]
+    usable = {name: part for name, part in parts.items() if name not in unprintable}
+    joined, read_problems, _ = join_parts(usable)
+    walk = Walk(joined.lists, joined.problems[len(read_problems):], joined.slots)     # as `walk_files` gives it
+    files = {name: part.data for name, part in usable.items() if part.data is not None}
+    unread = tuple([f"{p.file} {p.message}." for p in read_problems]
                    + [f"{name} holds a number too large to show (such as 1e400), so it was not read. "
                       f"Fix or remove that number in the file and open the project again." for name in unprintable])
     sentences = unread + tuple(f"{p}." for p in walk.problems)
-    return Loaded(folder, files, walk, explore.build_tree(files, walk), sentences, unread, system_names(folder))
+    return Loaded(folder, files, walk, explore.build_tree(files, walk), sentences, unread, system_names(folder),
+                  parts, finite)
 
 
 def children(loaded: Loaded, node: explore.Node) -> tuple:
@@ -227,6 +239,7 @@ class Preview:
     lines: tuple                             # the preview text, as `plan` prints it
     can_apply: bool                          # the plan has no conflicts and something to change
     needs_confirmation: bool                 # it leaves uses on the old number, or the search had holes
+    parts: dict = field(default_factory=dict, compare=False, repr=False)   # what was read: `apply` reuses it
 
 
 @dataclass(frozen=True)
@@ -252,17 +265,18 @@ def apply_enabled(preview: Preview, confirmed: bool) -> bool:
     return preview.can_apply and (confirmed or not preview.needs_confirmation)
 
 
-def preview_change(path, kind: str, old: int, new: int) -> Preview:
+def preview_change(path, kind: str, old: int, new: int, previous: Loaded | None = None) -> Preview:
     """Read the project afresh and plan giving `kind` `old` the number `new`. Changes nothing. May raise
     ProjectError (the folder is not a project)."""
     try:
-        snapshot = read_snapshot(Path(path))
+        reuse = previous.parts if previous is not None and previous.folder == data_folder(Path(path)) else None
+        snapshot = read_snapshot(Path(path), reuse)       # files unchanged since `previous` are not parsed again
     except OSError as e:                     # e.g. the folder can no longer be listed
         raise ProjectError(f"The project could not be read ({e.strerror or e}). Check that you may read the game "
                            "folder and that no other program is holding it open, then try again.") from None
     plan = make_plan(snapshot.walk, [(kind, old, new)], snapshot.limits, snapshot.signatures)
     return Preview(Path(path), plan, tuple(report.render_plan(plan)),
-                   plan.ok and bool(plan.changes or plan.splits), plan.needs_confirmation)
+                   plan.ok and bool(plan.changes or plan.splits), plan.needs_confirmation, snapshot.parts)
 
 
 _BACKUP_TROUBLE = ("The backups of this project could not be used: {error}. Check that you may write in the game "
@@ -273,7 +287,7 @@ def apply_change(preview: Preview, confirm: bool) -> Outcome:
     """Apply a preview with `apply`'s own checks, backup and verification. Never raises: a refusal is an Outcome
     whose sentences say what happened and what to do."""
     try:
-        result = apply_plan(preview.folder, preview.plan, confirm=confirm)
+        result = apply_plan(preview.folder, preview.plan, confirm=confirm, previous=preview.parts)
     except ProjectError as e:
         return Outcome(False, (str(e),))
     except ApplyError as e:
