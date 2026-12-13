@@ -720,3 +720,18 @@ Decided:
 Left out: several pairs at once, text edits (the next step), a list of all backups, choosing an older operation to undo.
 
 Checked here: view-model tests on a temp project (preview changes nothing; apply, then undo restores every byte; a taken number, a stale file and a plan that needs confirmation are refused with sentences), window code against the PySide6 stand-in (dialog replaced, `_inform`/`_confirm` replaced), the full suite. Not checked here: real Qt dialogs, a real game; the smoke test has steps for the dialog's buttons and for a change and Undo on a temporary project, for the author to run on Windows.
+
+## 2026-12-13: read each file once, parse it again only when its bytes changed
+
+What: `project.read_parts` / `join_parts`, `read_snapshot(previous, keep)`, `apply_plan(previous=)`, `viewmodel.load(previous)` and `preview_change(previous)`.
+
+Why: on a real game (362 files, 79 MB) reading and walking the project took about 20 s and happened three times per change (preview, Apply's check, the window's reload).
+
+Decided:
+* *Every file is still hashed, every time.* Reuse is by checksum of the bytes just read, so a file changed behind the program's back is parsed again and caught by the signature check as before; nothing is trusted from memory.
+* *Same results.* A part depends only on its bytes, so a reused part equals a fresh one; tests compare the two.
+* Parts without the parsed value are not reused when the value is wanted.
+
+Left out: caching on disk, skipping the hash by file date, a lazier tree.
+
+Checked here: tests that a reuse parses only the changed file and equals a fresh read, that a preview/apply with reuse equals one without, and that a file changed after the preview still stops Apply; the full suite (also with the Windows-like encoding settings). Not checked here: timings on the real game, real Qt.

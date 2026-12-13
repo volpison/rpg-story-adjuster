@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from rpg_story_adjuster.project import (ProjectError, data_folder, event_file_names, load_files,  # noqa: E402
-                                         read_snapshot, system_names, walk_project)
+                                         read_parts, read_snapshot, system_names, walk_project)
 from tests.fixtures import project_data, write_project  # noqa: E402
 
 
@@ -97,6 +97,49 @@ class SnapshotTests(unittest.TestCase):
         self.assertNotEqual(before["System.json"], after["System.json"])
         self.assertEqual({k: v for k, v in before.items() if k != "System.json"},
                          {k: v for k, v in after.items() if k != "System.json"})
+
+    def test_a_read_that_reuses_parts_equals_a_fresh_read_and_parses_only_what_changed(self):
+        from unittest import mock
+        from rpg_story_adjuster import project
+        folder = write_project(self.root / "data")
+        first = read_snapshot(folder, keep=True)
+        path = folder / "Map001.json"
+        path.write_bytes(path.read_bytes() + b" ")                      # same data, other bytes
+        parsed = []
+        real = project.walk_file
+        def counting(name, data, *a, **k):
+            parsed.append(name)
+            return real(name, data, *a, **k)
+        with mock.patch.object(project, "walk_file", counting):
+            again = read_snapshot(folder, first.parts, keep=True)
+        fresh = read_snapshot(folder, keep=True)
+        self.assertEqual(parsed, ["Map001.json"])
+        self.assertEqual(again, fresh)
+        self.assertNotEqual(again.signatures["Map001.json"], first.signatures["Map001.json"])
+        self.assertEqual(again.signatures["Troops.json"], first.signatures["Troops.json"])
+
+    def test_a_file_holding_null_is_kept_and_the_walker_says_it_is_not_a_map(self):
+        folder = write_project(self.root / "data")
+        (folder / "Map002.json").write_bytes(b"null")
+        files, problems = load_files(folder)
+        self.assertIn("Map002.json", files)
+        self.assertIsNone(files["Map002.json"])
+        self.assertEqual(problems, [])
+        self.assertEqual([p.file for p in walk_project(folder).problems], ["Map002.json"])
+        self.assertIn("not a map", walk_project(folder).problems[0].message)
+
+    def test_load_files_does_not_walk(self):
+        from unittest import mock
+        from rpg_story_adjuster import project
+        folder = write_project(self.root / "data")
+        with mock.patch.object(project, "walk_file", side_effect=AssertionError("walked")):
+            load_files(folder)
+
+    def test_parts_kept_without_data_are_not_reused_when_data_is_wanted(self):
+        folder = write_project(self.root / "data")
+        light = read_parts(folder)
+        full = read_parts(folder, light, keep=True)
+        self.assertTrue(all(part.data is not None for part in full.values()))
 
     def test_a_file_that_is_not_json_has_a_problem_and_a_signature_of_its_bytes(self):
         import hashlib

@@ -143,19 +143,21 @@ class _Job:
 
 
 def apply_plan(project: Path, plan: Plan, *, confirm: bool = False, now: datetime | None = None,
-               writer: Callable = write_atomic) -> dict:
-    """Apply `plan` to the project. Returns {"operation", "folder", "files", "numbers"} or raises ApplyError."""
+               writer: Callable = write_atomic, previous: dict | None = None) -> dict:
+    """Apply `plan` to the project. Returns {"operation", "folder", "files", "numbers"} or raises ApplyError.
+    `previous` is the `parts` of the snapshot the plan was made from: the check after writing then parses only
+    the files whose bytes changed (every file is still hashed, so a file that changed unnoticed is still found)."""
     _refuse_unless_ready(plan, confirm)
     data = data_folder(Path(project))
     with _locked(data):
-        return _run(data, _renumber_job(plan), now or datetime.now(), writer)
+        return _run(data, _renumber_job(plan, previous), now or datetime.now(), writer)
 
 
-def _renumber_job(plan: Plan) -> _Job:
+def _renumber_job(plan: Plan, previous: dict | None = None) -> _Job:
     return _Job(
         signatures=plan.signatures,
         patch=lambda originals: _patched_files(originals, plan),
-        verify=lambda data, originals, changed: _verify(data, plan, originals, changed),
+        verify=lambda data, originals, changed: _verify(data, plan, originals, changed, previous),
         fields={"pairs": [list(p) for p in plan.pairs], "numbers": len(plan.changes), "splits": len(plan.splits)},
         known=frozenset(plan.signatures) | {p.file for p in plan.coverage.problems},
         result={"numbers": len(plan.changes), "splits": len(plan.splits)})
@@ -386,9 +388,10 @@ def _restore(data: Path, folder: Path, names: list, manifest: dict) -> list:
 # the check after writing
 # --------------------------------------------------------------------------------------------
 
-def _verify(data: Path, plan: Plan, originals: dict, changed: dict) -> None:
-    """Rescan the written project and compare it with the plan. Raises ApplyError at the first difference."""
-    after = read_snapshot(data)
+def _verify(data: Path, plan: Plan, originals: dict, changed: dict, previous: dict | None = None) -> None:
+    """Rescan the written project and compare it with the plan. Raises ApplyError at the first difference.
+    Files that still have the checksum they had in `previous` are not parsed again; every other file is."""
+    after = read_snapshot(data, previous)
     for name, old_sha in plan.signatures.items():
         expected = _sha(changed[name]) if name in changed else old_sha
         if after.signatures.get(name) != expected:

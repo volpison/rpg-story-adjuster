@@ -5,6 +5,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Changed
+- In the window, opening a project again after a change, previewing and Apply no longer read every file anew: files whose bytes did not change are reused. Every file is still checked by its fingerprint, so a change made behind the program's back is still caught. The results are the same.
 - Applying a change (a new number, or edited text) is about three times faster on large projects: the files are read with Python's own fast reader and only the few places to change are located. The result is byte for byte the same; the checks before and after writing are the same.
 
 ### Fixed

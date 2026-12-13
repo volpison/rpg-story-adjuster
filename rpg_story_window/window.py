@@ -157,7 +157,7 @@ class MainWindow(QMainWindow):
     def open_project(self, path) -> bool:
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            loaded = viewmodel.load(path)
+            loaded = viewmodel.load(path, self.loaded)
         except ProjectError as e:
             QMessageBox.warning(self, "Cannot open this project", str(e))
             return False
@@ -273,7 +273,7 @@ class MainWindow(QMainWindow):
                                          "(a whole number, 1 or more).")
             return
         try:
-            preview = viewmodel.preview_change(self.loaded.folder, kind, old, new)
+            preview = viewmodel.preview_change(self.loaded.folder, kind, old, new, self.loaded)
         except ProjectError as e:
             self._inform("Cannot read the project", str(e))
             return

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from rpg_story_adjuster.model import Problem, Walk
-from rpg_story_adjuster.walker import is_map_file, walk_files
+from rpg_story_adjuster.walker import is_map_file, walk_file
 
 # files read for event commands or for conditions that start them
 EVENT_FILES = ("CommonEvents.json", "Troops.json", "Enemies.json")
@@ -41,6 +41,67 @@ def event_file_names(folder: Path) -> list:
     return sorted(names)
 
 
+@dataclass(frozen=True)
+class Part:
+    """What one data file gave: the checksum of the bytes read, its parsed value (None when it was not kept or
+    could not be parsed), its own walk and the problems met while reading it. Two reads of a file with the same
+    checksum give the same part, so a part can be reused instead of read again."""
+    signature: str
+    data: object
+    walk: Walk
+    problems: tuple
+
+
+def read_parts(folder: Path, previous: dict | None = None, keep: bool = False, walk: bool = True) -> dict:
+    """{file name: Part} for every event file, in file-name order. Each file is read once, so what was parsed and
+    what was hashed cannot differ. A file whose bytes have the checksum of the same file in `previous` is not
+    parsed again: its part is reused (that is what makes a second reading of a project after a change cheap).
+    `keep` keeps the parsed values in the parts (for a caller that shows them); otherwise they are dropped to save
+    memory. `walk=False` leaves out the walk of each file (for a caller that only wants the parsed values; such
+    parts are not for `previous`). A file that could not be opened has no part with a signature: only a problem."""
+    parts: dict = {}
+    for name in event_file_names(folder):
+        try:
+            raw = (Path(folder) / name).read_bytes()
+        except OSError as e:
+            parts[name] = Part("", None, Walk(), (Problem(name, (), f"could not be opened ({e.strerror or e}), "
+                                                                    "so it was not read"),))
+            continue
+        signature = hashlib.sha256(raw).hexdigest()          # also for a file that is not valid JSON
+        old = (previous or {}).get(name)
+        if old is not None and old.signature == signature and (old.data is not None or not keep):
+            parts[name] = old
+            continue
+        try:
+            data = json.loads(raw.decode("utf-8-sig"))
+        except ValueError as e:
+            parts[name] = Part(signature, None, Walk(), (Problem(name, (), f"is not valid JSON ({e}), so it was "
+                                                                          "not read"),))
+        except RecursionError:
+            parts[name] = Part(signature, None, Walk(), (Problem(name, (), "is nested far too deeply to be an RPG "
+                                                                          "Maker file, so it was not read"),))
+        else:
+            parts[name] = Part(signature, data if keep else None, walk_file(name, data) if walk else Walk(), ())
+    return parts
+
+
+def join_parts(parts: dict) -> tuple:
+    """(walk, read problems, signatures) of some parts: what `_load` and `walk_files` give, in the same order."""
+    lists: list = []
+    walk_problems: list = []
+    slots: list = []
+    problems: list = []
+    signatures: dict = {}
+    for name, part in parts.items():
+        problems.extend(part.problems)
+        if part.signature:
+            signatures[name] = part.signature
+        lists.extend(part.walk.lists)
+        walk_problems.extend(part.walk.problems)
+        slots.extend(part.walk.slots)
+    return Walk(tuple(lists), tuple(problems) + tuple(walk_problems), tuple(slots)), problems, signatures
+
+
 def load_files(folder: Path) -> tuple:
     """Parse every event file. Returns ({name: value}, [Problem]); a file that cannot be read is a
     Problem and is left out, the others are still returned."""
@@ -52,29 +113,19 @@ def _load(folder: Path) -> tuple:
     """Like load_files, and the sha256 of the very bytes that were read ({name: hex}), also for a file that
     could not be parsed (so a later change to it is noticed). Each file is read once, so what was parsed and
     what was hashed cannot differ. A file that could not be opened has no signature (only a Problem)."""
-    files: dict = {}
-    problems: list = []
-    signatures: dict = {}
-    for name in event_file_names(folder):
-        try:
-            raw = (Path(folder) / name).read_bytes()
-            signatures[name] = hashlib.sha256(raw).hexdigest()      # also for a file that is not valid JSON
-            files[name] = json.loads(raw.decode("utf-8-sig"))
-        except OSError as e:
-            problems.append(Problem(name, (), f"could not be opened ({e.strerror or e}), so it was not read"))
-        except ValueError as e:
-            problems.append(Problem(name, (), f"is not valid JSON ({e}), so it was not read"))
-        except RecursionError:
-            problems.append(Problem(name, (), "is nested far too deeply to be an RPG Maker file, so it was not read"))
+    parts = read_parts(folder, keep=True, walk=False)
+    # a file that parsed is kept even when its value is null (the walker says it is not a map); one that could
+    # not be read has a problem and no value
+    files = {name: part.data for name, part in parts.items() if part.signature and not part.problems}
+    problems = [p for part in parts.values() for p in part.problems]
+    signatures = {name: part.signature for name, part in parts.items() if part.signature}
     return files, problems, signatures
 
 
 def walk_project(project: Path) -> Walk:
     """Every command list of the project at `project`, plus every problem met on the way."""
     folder = data_folder(project)
-    files, problems = load_files(folder)
-    walk = walk_files(files)
-    return Walk(walk.lists, tuple(problems) + walk.problems, walk.slots)
+    return join_parts(read_parts(folder))[0]
 
 
 @dataclass(frozen=True)
@@ -85,18 +136,19 @@ class Snapshot:
     walk: Walk
     signatures: dict = field(default_factory=dict)       # file name -> sha256 of the bytes that were read
     limits: dict = field(default_factory=dict)           # "switch" / "variable" -> the highest valid number
+    parts: dict = field(default_factory=dict, compare=False, repr=False)   # what each file gave (reused by a re-read)
 
 
-def read_snapshot(project: Path) -> Snapshot:
-    """Read the project once and keep the evidence a plan needs. Reads only."""
+def read_snapshot(project: Path, previous: dict | None = None, keep: bool = False) -> Snapshot:
+    """Read the project once and keep the evidence a plan needs. Reads only. `previous` is the `parts` of an
+    earlier snapshot (or of a `viewmodel.Loaded`): files whose bytes have not changed since are not parsed again."""
     folder = data_folder(project)
-    files, problems, signatures = _load(folder)
-    walk = walk_files(files)
-    walk = Walk(walk.lists, tuple(problems) + walk.problems, walk.slots)
+    parts = read_parts(folder, previous, keep)
+    walk, _, signatures = join_parts(parts)
     limits, system_signature = _system(folder)
     if system_signature:
         signatures["System.json"] = system_signature
-    return Snapshot(walk, dict(sorted(signatures.items())), limits)
+    return Snapshot(walk, dict(sorted(signatures.items())), limits, parts)
 
 
 def system_limits(folder: Path) -> dict:
