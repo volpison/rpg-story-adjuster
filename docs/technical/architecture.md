@@ -29,14 +29,15 @@ rpg_story_adjuster/   the package (flat modules; the core has no dependencies)
 tests/                unittest tests, mirroring the package
 docs/                 user guide and technical pages
 rpg_story_window/    the window (PySide6; writes only through `apply`); the core never imports it
-scripts/              the docs check and the version script (Node, no dependencies); make_roadmap_svg.py draws docs/roadmap.svg from ROADMAP.md
+scripts/              the docs check and the version script (Node, no dependencies); make_roadmap_svg.py draws docs/roadmap.svg from ROADMAP.md; time_phases.py times the steps of a change on a real project (read-only)
 ```
 
 Modules appear with their phase. Present:
 
 * `commands/table.py`: the command table.
 * `span.py`: a strict JSON reader that also returns the byte range of every scalar, and on request of every object and array. Pure.
-* `patch.py`: `patch_ints(raw, patches)` replaces whole numbers in a file's bytes and, before returning, re-parses and proves that only the patched values changed. Pure.
+* `fastjson.py`: the fast way to the same answers. `load` reads a file with Python's C reader under the strictness of `span` (duplicate keys, NaN, control characters, bad escapes or UTF-8, trailing data, nesting over 64); `locate` finds the byte range of a few wanted values by decoding past the siblings that are not on the way. `tests/test_fastjson.py` compares it with `tests/reference_span.py` / `reference_patch.py` (copies of the old, slow code) on generated and damaged files. Pure.
+* `patch.py`: `patch_ints(raw, patches)` replaces whole numbers in a file's bytes (and `patch_lists` whole command lists, both through `fastjson`) and, before returning, re-reads the result and proves that only the patched values changed. Pure.
 * `jsonio.py`: the boundary. Reads a file's bytes and writes them back through a temporary file in the same folder, so a crash or a locked file never leaves half a file.
 
 * `model.py`: `Record` (a command as the file has it), `CommandList`, `Problem`, `Walk`. Frozen data; a place is a JSON path, the same one the patcher uses.

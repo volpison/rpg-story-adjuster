@@ -691,6 +691,20 @@ Left out: searching command text across the project, replacing names, showing na
 
 Checked here: unit tests (names, parse, picker and filter against the stand-in). Not checked here: real Qt, the completer's behaviour (the smoke test has a step for the picker and the filter), a real game's `System.json`.
 
+## 2026-12-12: the patcher reads files with the C reader and locates only what it changes
+
+What: `fastjson.py`; `patch_ints` and `patch_lists` use it instead of `span.parse_with_spans` (still used by `check` and `textplan`).
+
+Why: on a real game the Apply step took minutes. A profile of a synthetic project (7.6 MB in 4 files, 1.1 million values) showed about 90% of an apply in `parse_with_spans`: a pure-Python reader that runs four times per changed file (before and after, for lists and for numbers) at about one second per megabyte.
+
+Decided:
+* *Same strictness, checked by comparison.* `load` refuses what the old reader refused (duplicate keys, NaN and friends, control characters, bad escapes, bad UTF-8, trailing data, depth over 64; brackets inside strings are not depth). `tests/test_fastjson.py` compares the new code with copies of the old (`tests/reference_span.py`, `reference_patch.py`) on 400 generated documents (values, every byte range), 300 documents damaged 18 ways (accepted or refused alike), and 600 generated patches (same bytes or the same refusal, same words). Switching off the depth check or the duplicate check makes the test fail (tried).
+* *Locate, do not span everything.* The patcher needs the ranges of the few arrays or numbers it replaces. `locate` decodes past the siblings with `raw_decode` (C speed) and stops when nothing more is wanted.
+* *The proof compares two writings.* "Nothing else changed" is now a comparison of `json.dumps` of the expected and of the re-read document, which tells apart 1, 1.0 and true and the key order, at C speed. When they differ, the old recursive walk runs to say exactly what differs (the same messages as before).
+* *Left as it was:* `span.py` (used by `check` and the text plan's dry run), the verification scan after writing, the plan itself.
+
+Measured here (not on a real game): apply on the synthetic project 11.7 s to 3.5 s; the rest is the rescan that proves the result and the plan. The time on the author's game is the thing to compare.
+
 ## 2026-12-12: reassign and Undo in the window, through the same functions as the command line
 
 What: Preview change… (a dialog), Apply, and Edit → Undo last change… in the window; `viewmodel.preview_change/apply_change/undo_last`.
