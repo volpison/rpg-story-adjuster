@@ -29,7 +29,7 @@ rpg_story_adjuster/   the package (flat modules; the core has no dependencies)
 tests/                unittest tests, mirroring the package
 docs/                 user guide and technical pages
 rpg_story_window/    the window (PySide6; writes only through `apply`); the core never imports it
-scripts/              the docs check and the version script (Node, no dependencies); make_roadmap_svg.py draws docs/roadmap.svg from ROADMAP.md
+scripts/              the docs check and the version script (Node, no dependencies); make_roadmap_svg.py draws docs/roadmap.svg from ROADMAP.md; time_phases.py times the steps of a change on a real project (read-only)
 ```
 
 Modules appear with their phase. Present:
