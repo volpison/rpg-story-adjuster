@@ -47,6 +47,12 @@ def main() -> int:
     plan = step("make the plan (preview)",
                 lambda: make_plan(snapshot.walk, [(kind, old, args.to)], snapshot.limits, snapshot.signatures))
     print(f"      the plan: ok={plan.ok}, {len(plan.changes)} numbers in {len(plan.files)} files")
+    if not plan.ok:
+        from rpg_story_adjuster import report
+        print("      the plan cannot be applied, so the patch step below has nothing to do. Why:")
+        for line in report.render_plan(plan)[:12]:
+            print("      " + line)
+        print("      Run again with --to a number that no switch or variable uses, within the game's limit.")
     originals = {name: (folder / name).read_bytes() for name in snapshot.signatures}
     step("patch the changed files in memory (apply, before writing)", lambda: _patched_files(originals, plan))
     step("scan for the old and the new number (apply's check, twice)",
