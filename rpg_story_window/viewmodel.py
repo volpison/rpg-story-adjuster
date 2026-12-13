@@ -255,7 +255,11 @@ def apply_enabled(preview: Preview, confirmed: bool) -> bool:
 def preview_change(path, kind: str, old: int, new: int) -> Preview:
     """Read the project afresh and plan giving `kind` `old` the number `new`. Changes nothing. May raise
     ProjectError (the folder is not a project)."""
-    snapshot = read_snapshot(Path(path))
+    try:
+        snapshot = read_snapshot(Path(path))
+    except OSError as e:                     # e.g. the folder can no longer be listed
+        raise ProjectError(f"The project could not be read ({e.strerror or e}). Check that you may read the game "
+                           "folder and that no other program is holding it open, then try again.") from None
     plan = make_plan(snapshot.walk, [(kind, old, new)], snapshot.limits, snapshot.signatures)
     return Preview(Path(path), plan, tuple(report.render_plan(plan)),
                    plan.ok and bool(plan.changes or plan.splits), plan.needs_confirmation)

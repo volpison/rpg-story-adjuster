@@ -150,6 +150,18 @@ class ViewModelTests(unittest.TestCase):
         with self.assertRaises(ProjectError):
             viewmodel.preview_change(Path(self.tmp.name) / "nowhere", "switch", 1, 2)
 
+    def test_a_preview_that_cannot_list_or_parse_the_project_is_a_message(self):
+        from unittest import mock
+        with mock.patch("rpg_story_adjuster.project.event_file_names", side_effect=PermissionError(13, "denied")):
+            with self.assertRaises(ProjectError) as caught:
+                viewmodel.preview_change(self.folder, "switch", 24, 900)
+        self.assertIn("could not be read", str(caught.exception))
+        path = self.folder / "Map001.json"
+        path.write_text("[" * 100000 + "]" * 100000, encoding="utf-8")        # nested far too deeply
+        preview = viewmodel.preview_change(self.folder, "switch", 24, 900)
+        self.assertTrue(any("nested far too deeply" in str(p) for p in preview.plan.coverage.problems))
+        self.assertTrue(preview.needs_confirmation)                           # an incomplete search
+
     def test_a_number_that_is_taken_cannot_be_applied(self):
         preview = viewmodel.preview_change(self.folder, "switch", 24, 28)       # 28 is a page condition
         self.assertFalse(preview.can_apply)

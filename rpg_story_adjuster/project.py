@@ -64,6 +64,8 @@ def _load(folder: Path) -> tuple:
             problems.append(Problem(name, (), f"could not be opened ({e.strerror or e}), so it was not read"))
         except ValueError as e:
             problems.append(Problem(name, (), f"is not valid JSON ({e}), so it was not read"))
+        except RecursionError:
+            problems.append(Problem(name, (), "is nested far too deeply to be an RPG Maker file, so it was not read"))
     return files, problems, signatures
 
 
