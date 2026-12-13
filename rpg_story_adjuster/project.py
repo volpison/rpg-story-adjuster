@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from rpg_story_adjuster.model import Problem, Walk
-from rpg_story_adjuster.walker import is_map_file, walk_file, walk_files
+from rpg_story_adjuster.walker import is_map_file, walk_file
 
 # files read for event commands or for conditions that start them
 EVENT_FILES = ("CommonEvents.json", "Troops.json", "Enemies.json")
@@ -52,12 +52,13 @@ class Part:
     problems: tuple
 
 
-def read_parts(folder: Path, previous: dict | None = None, keep: bool = False) -> dict:
+def read_parts(folder: Path, previous: dict | None = None, keep: bool = False, walk: bool = True) -> dict:
     """{file name: Part} for every event file, in file-name order. Each file is read once, so what was parsed and
     what was hashed cannot differ. A file whose bytes have the checksum of the same file in `previous` is not
     parsed again: its part is reused (that is what makes a second reading of a project after a change cheap).
     `keep` keeps the parsed values in the parts (for a caller that shows them); otherwise they are dropped to save
-    memory. A file that could not be opened has no part with a signature: only a problem."""
+    memory. `walk=False` leaves out the walk of each file (for a caller that only wants the parsed values; such
+    parts are not for `previous`). A file that could not be opened has no part with a signature: only a problem."""
     parts: dict = {}
     for name in event_file_names(folder):
         try:
@@ -80,7 +81,7 @@ def read_parts(folder: Path, previous: dict | None = None, keep: bool = False) -
             parts[name] = Part(signature, None, Walk(), (Problem(name, (), "is nested far too deeply to be an RPG "
                                                                           "Maker file, so it was not read"),))
         else:
-            parts[name] = Part(signature, data if keep else None, walk_file(name, data), ())
+            parts[name] = Part(signature, data if keep else None, walk_file(name, data) if walk else Walk(), ())
     return parts
 
 
@@ -112,8 +113,10 @@ def _load(folder: Path) -> tuple:
     """Like load_files, and the sha256 of the very bytes that were read ({name: hex}), also for a file that
     could not be parsed (so a later change to it is noticed). Each file is read once, so what was parsed and
     what was hashed cannot differ. A file that could not be opened has no signature (only a Problem)."""
-    parts = read_parts(folder, keep=True)
-    files = {name: part.data for name, part in parts.items() if part.signature and part.data is not None}
+    parts = read_parts(folder, keep=True, walk=False)
+    # a file that parsed is kept even when its value is null (the walker says it is not a map); one that could
+    # not be read has a problem and no value
+    files = {name: part.data for name, part in parts.items() if part.signature and not part.problems}
     problems = [p for part in parts.values() for p in part.problems]
     signatures = {name: part.signature for name, part in parts.items() if part.signature}
     return files, problems, signatures
@@ -122,9 +125,7 @@ def _load(folder: Path) -> tuple:
 def walk_project(project: Path) -> Walk:
     """Every command list of the project at `project`, plus every problem met on the way."""
     folder = data_folder(project)
-    files, problems = load_files(folder)
-    walk = walk_files(files)
-    return Walk(walk.lists, tuple(problems) + walk.problems, walk.slots)
+    return join_parts(read_parts(folder))[0]
 
 
 @dataclass(frozen=True)

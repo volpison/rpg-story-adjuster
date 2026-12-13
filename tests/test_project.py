@@ -118,6 +118,23 @@ class SnapshotTests(unittest.TestCase):
         self.assertNotEqual(again.signatures["Map001.json"], first.signatures["Map001.json"])
         self.assertEqual(again.signatures["Troops.json"], first.signatures["Troops.json"])
 
+    def test_a_file_holding_null_is_kept_and_the_walker_says_it_is_not_a_map(self):
+        folder = write_project(self.root / "data")
+        (folder / "Map002.json").write_bytes(b"null")
+        files, problems = load_files(folder)
+        self.assertIn("Map002.json", files)
+        self.assertIsNone(files["Map002.json"])
+        self.assertEqual(problems, [])
+        self.assertEqual([p.file for p in walk_project(folder).problems], ["Map002.json"])
+        self.assertIn("not a map", walk_project(folder).problems[0].message)
+
+    def test_load_files_does_not_walk(self):
+        from unittest import mock
+        from rpg_story_adjuster import project
+        folder = write_project(self.root / "data")
+        with mock.patch.object(project, "walk_file", side_effect=AssertionError("walked")):
+            load_files(folder)
+
     def test_parts_kept_without_data_are_not_reused_when_data_is_wanted(self):
         folder = write_project(self.root / "data")
         light = read_parts(folder)
