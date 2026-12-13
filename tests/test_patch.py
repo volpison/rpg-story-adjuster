@@ -143,15 +143,33 @@ class ProofTests(unittest.TestCase):
                     self.check({"a": 1, "b": 2}, after)
 
     def test_patch_ints_runs_the_proof_before_returning_bytes(self):
-        with mock.patch("rpg_story_adjuster.patch._check_only_patched_changed",
-                        side_effect=PatchError("proof failed")) as proof:
-            with self.assertRaisesRegex(PatchError, "proof failed"):
+        with lying_second_reading(lambda value: value.__setitem__("autoplayBgm", False)):
+            with self.assertRaisesRegex(PatchError, "would alter"):
                 patch_ints(MAP_LAYOUT, [IntPatch(BRANCH_VAR, 4, 9)])
-        proof.assert_called_once()
+
+    def test_a_change_that_only_the_slow_walk_can_explain_is_still_refused(self):
+        with lying_second_reading(lambda value: value["events"][1].__setitem__("x", 1.0)):   # 1 became 1.0
+            with self.assertRaises(PatchError):
+                patch_ints(MAP_LAYOUT, [IntPatch(BRANCH_VAR, 4, 9)])
 
     def test_catches_a_list_length_change(self):
         with self.assertRaisesRegex(PatchError, "length"):
             self.check([1, 2], [1, 2, 3])
+
+
+def lying_second_reading(corrupt):
+    """Patch the reader so that the second reading of a file (the proof's) sees a value changed by `corrupt`."""
+    from rpg_story_adjuster import fastjson
+    real = fastjson.load
+    calls = []
+
+    def fake(raw):
+        calls.append(1)
+        value, text, base = real(raw)
+        if len(calls) == 2:
+            corrupt(value)
+        return value, text, base
+    return mock.patch("rpg_story_adjuster.patch.fastjson.load", side_effect=fake)
 
 
 class ListPatchTests(unittest.TestCase):
@@ -251,17 +269,7 @@ class ListPatchTests(unittest.TestCase):
         self.assertEqual(patch_lists(raw, [ListPatch(("list",), [1], [2])]), BOM + b'{"list":[2]}')
 
     def test_the_proof_catches_a_change_outside_the_list(self):
-        with mock.patch("rpg_story_adjuster.patch.parse_with_spans") as parser:
-            from rpg_story_adjuster.span import parse_with_spans as real
-            calls = []
-
-            def fake(raw, containers=None):
-                calls.append(1)
-                value, spans = real(raw, containers)
-                if len(calls) == 2:
-                    value["autoplayBgm"] = False                   # what the second reading "sees"
-                return value, spans
-            parser.side_effect = fake
+        with lying_second_reading(lambda value: value.__setitem__("autoplayBgm", False)):    # what it "sees" after
             with self.assertRaisesRegex(PatchError, "would alter"):
                 patch_lists(MAP_LAYOUT, [ListPatch(LIST, self.OLD, [self.OLD[4]])])
 
