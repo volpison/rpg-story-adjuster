@@ -751,3 +751,20 @@ Decided:
 Left out: cancelling, a log of the steps, time estimates (they would be guesses).
 
 Checked here: the callbacks in the core (order of the steps, file names, counts, a refused apply says nothing about writing, results equal with and without a callback), the view model, the window against the PySide6 stand-in (which jobs go through the runner), the full suite. Not checked here: the real thread and dialog; the smoke test has a step for them, to run on Windows.
+
+## 2026-12-14: one read of each command list for all IDs; no cycle collector while reading
+
+What: `scan._facts` (per-list facts kept on `CommandList.memo`), `speed.without_gc`, and two quadratic loops in `plan._splits` made linear.
+
+Why: after #47 the plan (5.4 s) and the scans (5.3 s) were the slowest steps on a real game (821,616 commands). Each scan read every command again, and each read built the project's data under a cycle collector that kept re-walking it.
+
+Decided:
+* *Facts per list, not per project.* A list never changes, and a read that reuses a file's earlier walk reuses its list objects, so the facts follow. In the window, after Apply only the changed files' lists are read again; each command-line run builds a fresh walk, so it reads every list once and (like the CLI's Apply, which passes no earlier parts) gains only from the shared read across its own scans.
+* *Same result, proven against the old reader.* The old scanner is frozen in `tests/reference_scan.py`; tests compare both for every ID of both kinds on the corpus, on a corpus with every way of naming an ID, and on 60 randomly changed copies. Breaking the new one on purpose makes them fail. The command table is not touched: both readers use it.
+* *Plain tuples in the facts, Hit objects built on lookup*, because most slots are never asked for.
+* *`without_gc` only around the heavy entry points* (`read_parts`, `scan`, `make_plan`, `_run`, `viewmodel.load`), restoring the previous state also after an error, so it nests.
+* The two quadratic loops in `_splits` (every list against every change, every list against every split) became lookups by file and a flag; plans are identical (checked by hash on a 34 MB synthetic project, three pair sets).
+
+Left out: a project-wide index (a per-list one is enough and keeps reuse simple), faster `deepcopy` in the splitter, running reads in parallel.
+
+Measured here (synthetic, 34 MB, 300 maps): read 2.7 s to 1.7 s, plan 4.8 s to 1.6 s, Apply's check 1.4 s to 0.13 s, window reload 6.3 s to 1.7 s. Not measured: the real game.

@@ -41,6 +41,7 @@ class CommandList:
     label: str                          # for people: "Map001.json · event 3 (Innkeeper) · page 1"
     records: tuple = ()
     size: int = -1                      # how many entries the list has in the file (records may be fewer: skipped ones)
+    memo: dict = field(default_factory=dict, init=False, compare=False, repr=False)   # what was worked out from it
 
 
 @dataclass(frozen=True)

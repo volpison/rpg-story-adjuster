@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from rpg_story_adjuster.model import Problem, Walk
+from rpg_story_adjuster.speed import without_gc
 from rpg_story_adjuster.walker import is_map_file, walk_file
 
 # files read for event commands or for conditions that start them
@@ -63,6 +64,7 @@ def report(progress: Callable | None, text: str, done: int | None = None, total:
             pass
 
 
+@without_gc
 def read_parts(folder: Path, previous: dict | None = None, keep: bool = False, walk: bool = True,
                progress: Callable | None = None) -> dict:
     """{file name: Part} for every event file, in file-name order. Each file is read once, so what was parsed and

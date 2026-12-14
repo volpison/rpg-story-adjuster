@@ -38,9 +38,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from bisect import bisect_right
+
 from rpg_story_adjuster import strings
 from rpg_story_adjuster.commands import table
 from rpg_story_adjuster.model import COMMANDS, Path, Walk
+from rpg_story_adjuster.speed import without_gc
 
 SWITCH = "switch"
 VARIABLE = "variable"
@@ -139,54 +142,50 @@ class ScanResult:
         return sorted({h.file for h in self.hits})
 
 
+@without_gc
 def scan(walk: Walk, kind: str, id_: int) -> ScanResult:
-    """Find every use of the switch or variable `id_` in the command lists of `walk`."""
+    """Find every use of the switch or variable `id_` in the command lists of `walk`.
+
+    Each list is read once, for every ID at once (`_facts`, kept on the list itself); a scan then only looks up
+    `id_` in each list's facts. The result is the same, hit for hit and in the same order, as reading every
+    command for this one ID (tests/reference_scan.py is that reader)."""
     if kind not in (SWITCH, VARIABLE):
         raise ValueError(f"kind must be {SWITCH!r} or {VARIABLE!r}")
     if type(id_) is not int or id_ < 1:
         raise ValueError("an ID is a whole number from 1")
+    key = (kind, id_)
+    dynamic_key = (kind, None)
     hits, ranges, scripts, texts, dynamic = [], [], [], [], []
     lists = commands = route_lists = autonomous = 0
     gaps: dict = {}
     unknown: dict = {}
     unknown_steps: dict = {}
     for command_list in walk.lists:
-        if command_list.kind != COMMANDS:
-            route_lists += 1                         # a movement route: its steps have their own code table
-            if command_list.path[-2:] == ("moveRoute", "list"):
-                autonomous += 1
-            _scan_route(command_list, kind, id_, hits, scripts, dynamic, unknown_steps)
-            continue
-        lists += 1
-        for record in command_list.records:
-            commands += 1
-            status = table.coverage_of(record.code)
-            if status == "gap":
-                gaps[record.code] = gaps.get(record.code, 0) + 1
-            elif status == "unknown":
-                unknown[record.code] = unknown.get(record.code, 0) + 1
-            if status != "table":
-                continue
-            spec = table.get(record.code)
-            for role in spec.roles(record.params):
-                if role.kind in ("script", "text"):
-                    continue                                 # searched below, as whole texts
-                found = _match(role, kind, id_, record.params)
-                if found is None:
-                    continue
-                common = (command_list.file, record.path, command_list.label, record.index, record.code,
-                          spec.name, role.use)
-                if found[0] == "hit":
-                    hits.append(Hit(*common, found[1]))
-                else:
-                    ranges.append(RangeHit(*common, found[1], found[2], found[3]))
-        for found in _text_hits(command_list, kind, id_):
-            if found.number is None:
-                dynamic.append(found)
-            elif found.where == "script":
-                scripts.append(found)
-            else:
-                texts.append(found)
+        facts = _facts(command_list)
+        if facts.route:
+            route_lists += 1
+            autonomous += facts.autonomous
+            for code, count in facts.unknown_steps.items():
+                unknown_steps[code] = unknown_steps.get(code, 0) + count
+        else:
+            lists += 1
+            commands += facts.commands
+            for code, count in facts.gaps.items():
+                gaps[code] = gaps.get(code, 0) + count
+            for code, count in facts.unknown.items():
+                unknown[code] = unknown.get(code, 0) + count
+        for record, name, use, slots, step in facts.hits.get(key, ()):
+            hits.append(Hit(command_list.file, record.path, command_list.label, record.index, record.code, name,
+                            use, slots, step))
+        for first, last, record, name, use, slots in facts.ranges.get(kind, ()):
+            if first <= id_ <= last:
+                ranges.append(RangeHit(command_list.file, record.path, command_list.label, record.index,
+                                       record.code, name, use, first, last, slots))
+        for ref in facts.refs.get(key, ()):
+            (scripts if ref.where == "script" else texts).append(ref)
+        found = facts.refs.get(dynamic_key)
+        if found:
+            dynamic.extend(found)
     conditions = tuple(SlotHit(s.file, s.path, s.label, s.what)
                        for s in walk.slots if s.kind == kind and s.number == id_)
     coverage = Coverage(lists, commands, route_lists, autonomous, walk.problems, dict(sorted(gaps.items())),
@@ -195,11 +194,37 @@ def scan(walk: Walk, kind: str, id_: int) -> ScanResult:
                       tuple(dynamic), conditions)
 
 
-def _scan_route(command_list, kind: str, id_: int, hits: list, scripts: list, dynamic: list, unknown: dict) -> None:
+class _Facts:
+    """Everything one list says about switches and variables, for every ID, in the order the list has it."""
+    __slots__ = ("route", "autonomous", "commands", "gaps", "unknown", "unknown_steps", "hits", "ranges", "refs")
+
+    def __init__(self, route: bool, autonomous: bool = False):
+        self.route, self.autonomous, self.commands = route, autonomous, 0
+        self.gaps: dict = {}             # code -> commands that can hold an ID, not read yet
+        self.unknown: dict = {}          # code -> commands the project does not know
+        self.unknown_steps: dict = {}    # code -> movement route steps not known
+        # Plain tuples, not Hit objects: most of them are never asked for, and `scan` builds the few it is.
+        self.hits: dict = {}             # (kind, id) -> [(record, command name, use, slots, step)]
+        self.ranges: dict = {}           # kind -> [(first, last, record, command name, use, slots)], first < last
+        self.refs: dict = {}             # (kind, id or None) -> [TextHit]; None: not a plain whole number
+
+
+def _facts(command_list) -> _Facts:
+    """The facts of one list, read once and kept on the list (a list never changes, and a read that reuses a
+    file's earlier walk reuses its lists, so it reuses their facts too)."""
+    facts = command_list.memo.get("scan")
+    if facts is None:
+        facts = command_list.memo["scan"] = (_route_facts(command_list) if command_list.kind != COMMANDS
+                                             else _command_facts(command_list))
+    return facts
+
+
+def _route_facts(command_list) -> _Facts:
     """The steps of one movement route: Switch ON / OFF hold a switch ID, Script holds script text."""
+    facts = _Facts(True, command_list.path[-2:] == ("moveRoute", "list"))
     for record in command_list.records:
         if record.code not in table.ROUTE_STEP_CODES:
-            unknown[record.code] = unknown.get(record.code, 0) + 1
+            facts.unknown_steps[record.code] = facts.unknown_steps.get(record.code, 0) + 1
             continue
         step = table.route_step(record.code)
         if step is None:
@@ -209,19 +234,50 @@ def _scan_route(command_list, kind: str, id_: int, hits: list, scripts: list, dy
         if role.kind == "script":
             value = record.params[0] if record.params else None
             for ref in strings.script_refs(value):
-                if ref.kind == kind and ref.number in (None, id_):
-                    found = TextHit(command_list.file, record.path, command_list.label, record.index, record.code,
-                                    label, "script", ref.how, ref.number, ref.context, ref.snippet, True)
-                    (dynamic if ref.number is None else scripts).append(found)
-        elif role.kind == kind and record.params and type(record.params[0]) is int and record.params[0] == id_:
-            hits.append(Hit(command_list.file, record.path, command_list.label, record.index, record.code, label,
-                            role.use, (role.index,), True))
+                found = TextHit(command_list.file, record.path, command_list.label, record.index, record.code,
+                                label, "script", ref.how, ref.number, ref.context, ref.snippet, True)
+                facts.refs.setdefault((ref.kind, ref.number), []).append(found)
+        elif record.params and type(record.params[0]) is int:
+            facts.hits.setdefault((role.kind, record.params[0]), []).append(
+                (record, label, role.use, (role.index,), True))
+    return facts
 
 
-def _text_hits(command_list, kind: str, id_: int) -> list:
-    """Script and message-text references to `kind` in one command list (all of them when dynamic, only `id_`
-    when a number)."""
-    out = []
+def _command_facts(command_list) -> _Facts:
+    facts = _Facts(False)
+    for record in command_list.records:
+        facts.commands += 1
+        status = table.coverage_of(record.code)
+        if status == "gap":
+            facts.gaps[record.code] = facts.gaps.get(record.code, 0) + 1
+        elif status == "unknown":
+            facts.unknown[record.code] = facts.unknown.get(record.code, 0) + 1
+        if status != "table":
+            continue
+        spec = table.get(record.code)
+        for role in spec.roles(record.params):
+            if role.kind in (SWITCH, VARIABLE):                  # a single switch or variable slot
+                value = record.params[role.index]
+                if _is_int(value):
+                    facts.hits.setdefault((role.kind, value), []).append(
+                        (record, spec.name, role.use, (role.index,), False))
+            elif role.kind in (SWITCH + "_range", VARIABLE + "_range"):
+                first, last = record.params[role.index], record.params[role.end_index]
+                if not (_is_int(first) and _is_int(last)):
+                    continue
+                kind = role.kind[:-len("_range")]
+                if first == last:                                # a range of one ID is a hit on two numbers
+                    facts.hits.setdefault((kind, first), []).append(
+                        (record, spec.name, role.use, (role.index, role.end_index), False))
+                elif first < last:
+                    facts.ranges.setdefault(kind, []).append(
+                        (first, last, record, spec.name, role.use, (role.index, role.end_index)))
+    _text_facts(command_list, facts)
+    return facts
+
+
+def _text_facts(command_list, facts: _Facts) -> None:
+    """Script and message-text references to switches and variables in one command list, all of them."""
     block = None                                              # [first record, [records], [lines]] of a script
     blocks = []
     for record in command_list.records:
@@ -245,8 +301,8 @@ def _text_hits(command_list, kind: str, id_: int) -> list:
             block = None
             for text in (value if isinstance(value, list) else [value]):
                 for ref in strings.text_refs(text):
-                    if kind == VARIABLE and ref.number in (None, id_):
-                        out.append(_text_hit(command_list, record, "text", ref))
+                    facts.refs.setdefault((VARIABLE, ref.number), []).append(
+                        _text_hit(command_list, record, "text", ref))
         if record.code not in (355, 655):
             block = None
     for first, records, lines in blocks:
@@ -256,31 +312,14 @@ def _text_hits(command_list, kind: str, id_: int) -> list:
             starts.append(at)
             at += len(line) + 1
         for ref in strings.script_refs(text):
-            if ref.kind != kind or ref.number not in (None, id_):
-                continue
-            line = max(i for i, s in enumerate(starts) if s <= ref.start)
-            out.append(_text_hit(command_list, records[line], "script", ref))
-    return out
+            line = bisect_right(starts, ref.start) - 1            # the last line that starts at or before it
+            facts.refs.setdefault((ref.kind, ref.number), []).append(
+                _text_hit(command_list, records[line], "script", ref))
 
 
 def _text_hit(command_list, record, where: str, ref) -> TextHit:
     return TextHit(command_list.file, record.path, command_list.label, record.index, record.code,
                    table.get(record.code).name, where, ref.how, ref.number, ref.context, ref.snippet)
-
-
-def _match(role, kind: str, id_: int, params: list):
-    """None (no match), ("hit", slots) or ("range", first, last, slots) for one role."""
-    if role.kind == kind:                                           # a single switch or variable slot
-        return ("hit", (role.index,)) if _is_int(params[role.index]) and params[role.index] == id_ else None
-    if role.kind == kind + "_range":
-        first, last = params[role.index], params[role.end_index]
-        if not (_is_int(first) and _is_int(last)):
-            return None
-        if first == last == id_:
-            return ("hit", (role.index, role.end_index))
-        if first <= id_ <= last and first != last:
-            return ("range", first, last, (role.index, role.end_index))
-    return None
 
 
 def _is_int(value) -> bool:

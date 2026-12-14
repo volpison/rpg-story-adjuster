@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from rpg_story_adjuster.speed import without_gc                 # noqa: E402  (apply runs this step with it)
 from rpg_story_adjuster.apply import _patched_files            # noqa: E402  (the same step apply runs)
 from rpg_story_adjuster.plan import make_plan                   # noqa: E402
 from rpg_story_adjuster.project import data_folder, read_snapshot  # noqa: E402
@@ -55,7 +56,7 @@ def main() -> int:
             print("      " + line)
         print("      Run again with --to a number that no switch or variable uses, within the game's limit.")
     originals = {name: (folder / name).read_bytes() for name in snapshot.signatures}
-    step("patch the changed files in memory (apply, before writing)", lambda: _patched_files(originals, plan))
+    step("patch the changed files in memory (apply, before writing)", lambda: without_gc(_patched_files)(originals, plan))
     step("scan for the old and the new number (apply's check, twice)",
          lambda: [scan(snapshot.walk, kind, n) for n in (old, args.to)])
     from rpg_story_window import viewmodel

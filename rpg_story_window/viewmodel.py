@@ -21,6 +21,7 @@ from rpg_story_adjuster.project import (ProjectError, data_folder, join_parts, r
 from rpg_story_adjuster.project import report as say
 from rpg_story_adjuster.textjson import dumps
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
+from rpg_story_adjuster.speed import without_gc
 
 KINDS = (SWITCH, VARIABLE)
 
@@ -68,6 +69,7 @@ def _has_non_finite(value) -> bool:
     return False
 
 
+@without_gc
 def load(path, previous: Loaded | None = None, progress: Callable | None = None) -> Loaded:
     """Read a project folder (or its data folder). Raises `ProjectError` with a sentence if there is none.
     With `previous` (an earlier `Loaded` of the same folder) only the files whose bytes changed are read again."""
