@@ -264,6 +264,8 @@ def main() -> int:
                 assert not shown, "a quick job flashed a dialog"
             finally:
                 progress_dialog.ProgressDialog.show = real_show
+            assert "Nothing in your project is changed" in progress_dialog.ProgressDialog("Open", win).note.text()
+            assert "backed up first" in progress_dialog.ProgressDialog("Apply", win, True).note.text()
             s.note = "worker thread, 1 dialog for the slow job, none for the quick one"
 
         if not args.project:

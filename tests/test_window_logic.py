@@ -213,10 +213,12 @@ class WindowLogic(unittest.TestCase):
         sys.modules.pop("rpg_story_window.change_dialog", None)
         from rpg_story_window import window
         self.window = window
-        self.long_jobs, self.steps = [], []
+        self.long_jobs, self.steps, self.writing_jobs = [], [], []
 
-        def direct(win, title, work):                   # no thread here: the work runs at once, its steps noted
+        def direct(win, title, work, writes=False):                   # no thread here: the work runs at once, its steps noted
             self.long_jobs.append(title)
+            if writes:
+                self.writing_jobs.append(title)
             return work(lambda text, done=None, total=None: self.steps.append((text, done, total)))
         window.MainWindow._run_long = direct
         self.tmp = tempfile.TemporaryDirectory()
@@ -379,6 +381,7 @@ class WindowLogic(unittest.TestCase):
         win.undo_change()
         self.assertEqual(self.long_jobs, ["Undoing the last change", "Opening the project"])
         self.assertIn(("Putting back Map001.json", 1, 1), self.steps)
+        self.assertEqual(self.writing_jobs, ["Changing the project", "Undoing the last change"])   # only these write
 
     def test_a_change_is_previewed_then_applied_and_the_window_shows_the_new_state(self):
         self._typed = "900"

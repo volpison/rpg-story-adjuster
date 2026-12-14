@@ -19,6 +19,11 @@ SHOW_AFTER_MS = 400                      # a job faster than this never flashes 
 _MIN_GAP = 0.05                          # seconds between two counted messages; the last of a series always goes
 
 
+READING_NOTE = "Please wait. Nothing in your project is changed."
+WRITING_NOTE = ("Please wait. Do not close this program or RPG Maker MZ's project meanwhile; "
+                "your files are backed up first.")
+
+
 class _Job(QThread):
     reported = Signal(str, int, int)     # text, done, total (-1: not known)
 
@@ -41,7 +46,7 @@ class _Job(QThread):
 
 
 class ProgressDialog(QDialog):
-    def __init__(self, title: str, parent=None):
+    def __init__(self, title: str, parent=None, writes: bool = False):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setModal(True)
@@ -51,8 +56,7 @@ class ProgressDialog(QDialog):
         self.bar = QProgressBar()
         self.bar.setRange(0, 0)                          # busy until a count is known
         self.elapsed = QLabel("")
-        self.note = QLabel("Please wait. Your files are checked and backed up; do not close the game editor's "
-                           "project or this program meanwhile.")
+        self.note = QLabel(WRITING_NOTE if writes else READING_NOTE)
         self.note.setWordWrap(True)
         layout = QVBoxLayout(self)
         for widget in (self.step, self.bar, self.elapsed, self.note):
@@ -100,9 +104,10 @@ def _switch_off(window) -> list:
     return widgets
 
 
-def run_with_progress(parent, title: str, work):
+def run_with_progress(parent, title: str, work, writes: bool = False):
+    """`writes=True` for a job that changes files (Apply, Undo): the dialog then says so."""
     job = _Job(work)
-    dialog = ProgressDialog(title, parent)
+    dialog = ProgressDialog(title, parent, writes)
     loop = QEventLoop()
     job.finished.connect(loop.quit)
     job.reported.connect(dialog.show_step)

@@ -282,7 +282,7 @@ class MainWindow(QMainWindow):
             return
         confirmed = dialog.confirmed                            # read here: the worker touches no widget
         outcome = self._run_long("Changing the project",
-                                 lambda progress: viewmodel.apply_change(preview, confirmed, progress))
+                                 lambda progress: viewmodel.apply_change(preview, confirmed, progress), writes=True)
         self._inform("Changed" if outcome.ok else "The change failed", "\n".join(outcome.lines))
         self.open_project(str(self.loaded.folder))            # what is on disk now
         self.statusBar().showMessage(outcome.lines[0] if outcome.lines else "")
@@ -304,14 +304,14 @@ class MainWindow(QMainWindow):
             return
         folder = self.loaded.folder
         outcome = self._run_long("Undoing the last change",
-                                 lambda progress: viewmodel.undo_last(folder, found.operation, progress))
+                                 lambda progress: viewmodel.undo_last(folder, found.operation, progress), writes=True)
         self._inform("Undone" if outcome.ok else "Undo did not finish", "\n".join(outcome.lines))
         self.open_project(str(self.loaded.folder))
 
-    def _run_long(self, title: str, work):
+    def _run_long(self, title: str, work, writes: bool = False):
         """Run `work(progress)` off the screen thread with a progress dialog; one place to replace in tests."""
         from rpg_story_window.progress_dialog import run_with_progress
-        return run_with_progress(self, title, work)
+        return run_with_progress(self, title, work, writes)
 
     def _run_dialog(self, dialog) -> bool:                    # one place to replace in tests
         return dialog.exec() == QDialog.DialogCode.Accepted
