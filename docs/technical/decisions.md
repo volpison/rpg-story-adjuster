@@ -741,7 +741,7 @@ Checked here: tests that a reuse parses only the changed file and equals a fresh
 What: `progress(text, done, total)` callbacks in `apply_plan`, `undo_operation`, `read_snapshot`/`read_parts` and the view model functions; `rpg_story_window/progress_dialog.py` runs the work in a `QThread`.
 
 Decided:
-* *The core only reports.* A plain optional callable, no Qt; a caller that passes nothing gets the same behaviour, and tests compare results with and without it. The messages name the file being read or written, so the person can see what is touched.
+* *The core only reports.* A plain optional callable, no Qt, called through `project.report`, which drops the callback's own errors (a failing callback must not skip a rollback); a caller that passes nothing gets the same behaviour, and tests compare results with and without it. The messages name the file being read or written, so the person can see what is touched.
 * *Worker thread, not `processEvents`.* The work is pure Python and touches no widget; its words travel to the dialog as a queued signal. Calling `processEvents` from inside the core would let clicks re-enter the window half-way through a write.
 * *The dialog appears after 0.4 s*, so quick jobs (the small projects, the tests) never flash one.
 * *No Cancel button.* Stopping between two writes is exactly what the backup and rollback exist to repair; it is not offered as a normal action. A later version could cancel the read steps only.

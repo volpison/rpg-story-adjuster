@@ -72,6 +72,12 @@ class ProgressDialog(QDialog):
     def _tick(self) -> None:
         self.elapsed.setText(f"{int(time.monotonic() - self._started)} s")
 
+    def dispose(self) -> None:
+        """Hide it, stop its clock and let Qt delete it: one dialog per job, none left behind."""
+        self._clock.stop()
+        self.close()
+        self.deleteLater()
+
     def reject(self) -> None:            # Esc does not stop a job
         if not self.running:
             super().reject()
@@ -112,7 +118,7 @@ def run_with_progress(parent, title: str, work):
     finally:
         show.stop()
         dialog.running = False
-        dialog.close()
+        dialog.dispose()
         for widget in switched:
             widget.setEnabled(True)
     if job.error is not None:

@@ -18,6 +18,7 @@ from rpg_story_adjuster.plan import make_plan
 from rpg_story_adjuster.model import Walk
 from rpg_story_adjuster.project import (ProjectError, data_folder, join_parts, read_parts, read_snapshot,
                                         system_names)
+from rpg_story_adjuster.project import report as say
 from rpg_story_adjuster.textjson import dumps
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
 
@@ -73,8 +74,7 @@ def load(path, previous: Loaded | None = None, progress: Callable | None = None)
     folder = data_folder(Path(path))
     same = previous is not None and previous.folder == folder
     parts = read_parts(folder, previous.parts if same else None, keep=True, progress=progress)
-    if progress is not None:
-        progress("Building the tree", None, None)
+    say(progress, "Building the tree")
     finite = {}
     for part in parts.values():
         if part.data is not None:
@@ -285,8 +285,7 @@ def preview_change(path, kind: str, old: int, new: int, previous: Loaded | None 
     except OSError as e:                     # e.g. the folder can no longer be listed
         raise ProjectError(f"The project could not be read ({e.strerror or e}). Check that you may read the game "
                            "folder and that no other program is holding it open, then try again.") from None
-    if progress is not None:
-        progress("Making the plan", None, None)
+    say(progress, "Making the plan")
     plan = make_plan(snapshot.walk, [(kind, old, new)], snapshot.limits, snapshot.signatures)
     return Preview(Path(path), plan, tuple(report.render_plan(plan)),
                    plan.ok and bool(plan.changes or plan.splits), plan.needs_confirmation, snapshot.parts)

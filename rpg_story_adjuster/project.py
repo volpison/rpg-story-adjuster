@@ -53,6 +53,16 @@ class Part:
     problems: tuple
 
 
+def report(progress: Callable | None, text: str, done: int | None = None, total: int | None = None) -> None:
+    """Tell a caller what is happening: `progress(text, done, total)` (done/total count files when known).
+    Best effort: a callback that fails must never change a result or skip a rollback, so its errors are dropped."""
+    if progress is not None:
+        try:
+            progress(text, done, total)
+        except Exception:                       # noqa: BLE001 - reporting never decides anything
+            pass
+
+
 def read_parts(folder: Path, previous: dict | None = None, keep: bool = False, walk: bool = True,
                progress: Callable | None = None) -> dict:
     """{file name: Part} for every event file, in file-name order. Each file is read once, so what was parsed and
@@ -64,8 +74,7 @@ def read_parts(folder: Path, previous: dict | None = None, keep: bool = False, w
     parts: dict = {}
     names = event_file_names(folder)
     for number, name in enumerate(names, 1):
-        if progress is not None:
-            progress(f"Reading {name}", number, len(names))
+        report(progress, f"Reading {name}", number, len(names))
         try:
             raw = (Path(folder) / name).read_bytes()
         except OSError as e:

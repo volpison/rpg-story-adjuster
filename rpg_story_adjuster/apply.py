@@ -49,7 +49,7 @@ from rpg_story_adjuster.jsonio import WriteError, write_atomic
 from rpg_story_adjuster import textverify
 from rpg_story_adjuster.patch import IntPatch, PatchError, patch_ints, patch_lists
 from rpg_story_adjuster.plan import Plan
-from rpg_story_adjuster.project import ProjectError, data_folder, event_file_names, read_snapshot
+from rpg_story_adjuster.project import ProjectError, data_folder, event_file_names, read_snapshot, report
 from rpg_story_adjuster.scan import scan
 from rpg_story_adjuster.textplan import TextPlan
 
@@ -144,9 +144,8 @@ class _Job:
 
 def _say(progress: Callable | None, text: str, done: int | None = None, total: int | None = None) -> None:
     """Tell the caller what is happening (`progress(text, done, total)`); done/total count files when they are known.
-    A caller that does not want to know passes nothing. What the callback does never changes the result."""
-    if progress is not None:
-        progress(text, done, total)
+    Best effort (see `project.report`): what the callback does, or fails to do, never changes the result."""
+    report(progress, text, done, total)
 
 
 def apply_plan(project: Path, plan: Plan, *, confirm: bool = False, now: datetime | None = None,

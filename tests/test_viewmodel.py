@@ -183,6 +183,14 @@ class ViewModelTests(unittest.TestCase):
         self.assertEqual(viewmodel.describe_progress("Making the plan"), "Making the plan…")
         self.assertEqual(viewmodel.describe_progress("Reading", 0, 0), "Reading…")
 
+    def test_a_failing_progress_callback_changes_no_result(self):
+        def broken(*args):
+            raise RuntimeError("the screen is gone")
+        plain = viewmodel.preview_change(self.folder, "switch", 24, 900)
+        self.assertEqual(viewmodel.preview_change(self.folder, "switch", 24, 900, progress=broken).plan, plain.plan)
+        self.assertEqual([n.title for n in viewmodel.load(self.folder, progress=broken).tree],
+                         [n.title for n in self.loaded.tree])
+
     def test_progress_changes_no_result(self):
         steps = []
         said = lambda text, done=None, total=None: steps.append((text, done, total))   # noqa: E731

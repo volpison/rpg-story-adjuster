@@ -280,8 +280,9 @@ class MainWindow(QMainWindow):
         if not self._run_dialog(dialog) or not preview.can_apply:
             self.statusBar().showMessage("Nothing was changed.")
             return
+        confirmed = dialog.confirmed                            # read here: the worker touches no widget
         outcome = self._run_long("Changing the project",
-                                 lambda progress: viewmodel.apply_change(preview, dialog.confirmed, progress))
+                                 lambda progress: viewmodel.apply_change(preview, confirmed, progress))
         self._inform("Changed" if outcome.ok else "The change failed", "\n".join(outcome.lines))
         self.open_project(str(self.loaded.folder))            # what is on disk now
         self.statusBar().showMessage(outcome.lines[0] if outcome.lines else "")

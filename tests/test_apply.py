@@ -113,6 +113,18 @@ class ProgressTests(Base):
         self.assertTrue(any(t.startswith("Checking the result: searching for switch 90") for t in texts))
         self.assertEqual(files_of(self.folder), files_of(plain_folder))
 
+    def test_a_callback_that_fails_changes_nothing(self):
+        def broken(*args):
+            raise RuntimeError("the screen is gone")
+        other = write_project(self.root / "other" / "data", self.data())
+        apply_plan(other, plan_for(other, (S, 24, 90)), now=WHEN)
+        result = apply_plan(self.folder, plan_for(self.folder, (S, 24, 90)), now=WHEN, progress=broken)
+        self.assertEqual(files_of(self.folder), files_of(other))
+        self.assertEqual(list_operations(self.folder)[0]["status"], APPLIED)
+        undo_operation(self.folder, progress=broken)
+        self.nothing_changed()
+        self.assertEqual(result["files"], ["Map001.json"])
+
     def test_a_refused_apply_tells_nothing_about_writing(self):
         steps = []
         plan = plan_for(self.folder, (S, 24, 90))
