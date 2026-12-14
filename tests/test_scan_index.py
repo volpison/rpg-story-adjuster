@@ -119,6 +119,16 @@ class IndexTests(unittest.TestCase):
             self.assertTrue(all(l.memo.get("scan") for l in walk.lists))
             same(walk)
 
+    def test_a_long_script_block_puts_each_reference_on_its_own_line(self):
+        lines = [c(355, 0, ["// start"])] + [c(655, 0, [f"$gameVariables.value({n % 5 + 1}); // {n}"]) for n in range(400)]
+        data = project_data()
+        data["Map001.json"]["events"].append({"id": 98, "name": "BIG", "x": 1, "y": 1, "pages": [
+            {"conditions": {}, "moveRoute": ROUTE_WITH_IDS, "list": lines + [c(0, 0)]}]})
+        walk = walker.walk_files(data)
+        same(walk)
+        found = scan(walk, VARIABLE, 3)
+        self.assertEqual(len({t.index for t in found.scripts}), len(found.scripts))      # one line each
+
     def test_a_changed_file_gets_facts_of_its_own(self):
         before = walker.walk_files(with_ids(project_data()))
         old = scan(before, SWITCH, 3)

@@ -38,6 +38,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from bisect import bisect_right
+
 from rpg_story_adjuster import strings
 from rpg_story_adjuster.commands import table
 from rpg_story_adjuster.model import COMMANDS, Path, Walk
@@ -310,7 +312,7 @@ def _text_facts(command_list, facts: _Facts) -> None:
             starts.append(at)
             at += len(line) + 1
         for ref in strings.script_refs(text):
-            line = max(i for i, s in enumerate(starts) if s <= ref.start)
+            line = bisect_right(starts, ref.start) - 1            # the last line that starts at or before it
             facts.refs.setdefault((ref.kind, ref.number), []).append(
                 _text_hit(command_list, records[line], "script", ref))
 

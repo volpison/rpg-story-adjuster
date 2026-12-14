@@ -5,7 +5,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Changed
-- Large projects are noticeably faster to open, scan and plan. Each command list is now read once for all switches and variables, so the second and later searches (and the check after Apply, which only re-reads the files it changed) are almost instant, and Python's memory cleaner no longer re-examines the whole project while it is being read. On a synthetic 34 MB project the whole preview-and-apply took 13 s instead of 21 s; on a real game the numbers are yet to be measured. The results are the same, hit for hit.
+- Large projects are noticeably faster to open, scan and plan. Each command list is now read once for all switches and variables, so the second and later searches on the same opened project (in the window, also the check after Apply, which only re-parses the files it changed) are almost instant, and Python's memory cleaner no longer re-examines the whole project while it is being read. On a synthetic 34 MB project the whole preview-and-apply took 13 s instead of 21 s; on a real game the numbers are yet to be measured. The results are the same, hit for hit.
 - In the window, opening a project again after a change, previewing and Apply no longer read every file anew: files whose bytes did not change are reused. Every file is still checked by its fingerprint, so a change made behind the program's back is still caught. The results are the same.
 - Applying a change (a new number, or edited text) is about three times faster on large projects: the files are read with Python's own fast reader and only the few places to change are located. The result is byte for byte the same; the checks before and after writing are the same.
 
