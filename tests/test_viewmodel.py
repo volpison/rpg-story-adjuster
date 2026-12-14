@@ -178,6 +178,38 @@ class ViewModelTests(unittest.TestCase):
         for f in sorted(self.folder.glob("*.json")):
             self.assertEqual(f.read_bytes(), (other / f.name).read_bytes(), f.name)
 
+    def test_progress_words_name_the_file_and_count_when_they_can(self):
+        self.assertEqual(viewmodel.describe_progress("Writing Map012.json", 3, 20), "Writing Map012.json (3 of 20)")
+        self.assertEqual(viewmodel.describe_progress("Making the plan"), "Making the plan…")
+        self.assertEqual(viewmodel.describe_progress("Reading", 0, 0), "Reading…")
+
+    def test_a_failing_progress_callback_changes_no_result(self):
+        def broken(*args):
+            raise RuntimeError("the screen is gone")
+        plain = viewmodel.preview_change(self.folder, "switch", 24, 900)
+        self.assertEqual(viewmodel.preview_change(self.folder, "switch", 24, 900, progress=broken).plan, plain.plan)
+        self.assertEqual([n.title for n in viewmodel.load(self.folder, progress=broken).tree],
+                         [n.title for n in self.loaded.tree])
+
+    def test_progress_changes_no_result(self):
+        steps = []
+        said = lambda text, done=None, total=None: steps.append((text, done, total))   # noqa: E731
+        plain = viewmodel.preview_change(self.folder, "switch", 24, 900)
+        told = viewmodel.preview_change(self.folder, "switch", 24, 900, progress=said)
+        self.assertEqual((told.lines, told.plan), (plain.lines, plain.plan))
+        self.assertEqual([s for s in steps if s[0].startswith("Reading")][-1], ("Reading Troops.json", 3, 3))
+        self.assertEqual(steps[-1][0], "Making the plan")
+        loaded = viewmodel.load(self.folder, progress=said)
+        self.assertEqual([n.title for n in loaded.tree], [n.title for n in self.loaded.tree])
+        self.assertEqual(steps[-1][0], "Building the tree")
+        steps.clear()
+        outcome = viewmodel.apply_change(told, True, said)
+        self.assertTrue(outcome.ok)
+        self.assertIn(("Writing Map001.json", 1, 1), steps)
+        steps.clear()
+        self.assertTrue(viewmodel.undo_last(self.folder, progress=said).ok)
+        self.assertIn(("Putting back Map001.json", 1, 1), steps)
+
     def test_a_preview_that_cannot_list_or_parse_the_project_is_a_message(self):
         from unittest import mock
         with mock.patch("rpg_story_adjuster.project.event_file_names", side_effect=PermissionError(13, "denied")):

@@ -49,7 +49,7 @@ from rpg_story_adjuster.jsonio import WriteError, write_atomic
 from rpg_story_adjuster import textverify
 from rpg_story_adjuster.patch import IntPatch, PatchError, patch_ints, patch_lists
 from rpg_story_adjuster.plan import Plan
-from rpg_story_adjuster.project import ProjectError, data_folder, event_file_names, read_snapshot
+from rpg_story_adjuster.project import ProjectError, data_folder, event_file_names, read_snapshot, report
 from rpg_story_adjuster.scan import scan
 from rpg_story_adjuster.textplan import TextPlan
 
@@ -142,22 +142,30 @@ class _Job:
     result: dict = field(default_factory=dict)      # added to what the run returns
 
 
+def _say(progress: Callable | None, text: str, done: int | None = None, total: int | None = None) -> None:
+    """Tell the caller what is happening (`progress(text, done, total)`); done/total count files when they are known.
+    Best effort (see `project.report`): what the callback does, or fails to do, never changes the result."""
+    report(progress, text, done, total)
+
+
 def apply_plan(project: Path, plan: Plan, *, confirm: bool = False, now: datetime | None = None,
-               writer: Callable = write_atomic, previous: dict | None = None) -> dict:
+               writer: Callable = write_atomic, previous: dict | None = None,
+               progress: Callable | None = None) -> dict:
     """Apply `plan` to the project. Returns {"operation", "folder", "files", "numbers"} or raises ApplyError.
     `previous` is the `parts` of the snapshot the plan was made from: the check after writing then parses only
-    the files whose bytes changed (every file is still hashed, so a file that changed unnoticed is still found)."""
+    the files whose bytes changed (every file is still hashed, so a file that changed unnoticed is still found).
+    `progress(text, done, total)` is called as the steps go by (see `_say`)."""
     _refuse_unless_ready(plan, confirm)
     data = data_folder(Path(project))
     with _locked(data):
-        return _run(data, _renumber_job(plan, previous), now or datetime.now(), writer)
+        return _run(data, _renumber_job(plan, previous, progress), now or datetime.now(), writer, progress)
 
 
-def _renumber_job(plan: Plan, previous: dict | None = None) -> _Job:
+def _renumber_job(plan: Plan, previous: dict | None = None, progress: Callable | None = None) -> _Job:
     return _Job(
         signatures=plan.signatures,
         patch=lambda originals: _patched_files(originals, plan),
-        verify=lambda data, originals, changed: _verify(data, plan, originals, changed, previous),
+        verify=lambda data, originals, changed: _verify(data, plan, originals, changed, previous, progress),
         fields={"pairs": [list(p) for p in plan.pairs], "numbers": len(plan.changes), "splits": len(plan.splits)},
         known=frozenset(plan.signatures) | {p.file for p in plan.coverage.problems},
         result={"numbers": len(plan.changes), "splits": len(plan.splits)})
@@ -212,8 +220,10 @@ def _text_job(data: Path, plan: TextPlan) -> _Job:
                 result={"lists": len(plan.changes)})
 
 
-def _run(data: Path, job: _Job, when: datetime, writer: Callable) -> dict:
+def _run(data: Path, job: _Job, when: datetime, writer: Callable, progress: Callable | None = None) -> dict:
+    _say(progress, "Checking that no file changed since the preview")
     originals = _check_signatures(data, job)
+    _say(progress, "Preparing the new files")
     changed = job.patch(originals)                            # {name: new bytes}, only files that really change
     if not changed:
         raise ApplyError(job.nothing)
@@ -225,15 +235,19 @@ def _run(data: Path, job: _Job, when: datetime, writer: Callable) -> dict:
         "sequence": _next_sequence(data), "status": APPLYING, **job.fields,
         "files": {name: {"before": _sha(originals[name]), "after": _sha(new)} for name, new in changed.items()},
     }
+    _say(progress, "Saving a backup of the original files", 0, len(changed))
     _write_backup(folder, changed, originals, manifest)
     attempted = []                                              # only files this run may have touched are restored
     try:
-        for name, new in changed.items():
+        for number, (name, new) in enumerate(changed.items(), 1):
+            _say(progress, f"Writing {name}", number, len(changed))
             _still(data / name, manifest["files"][name]["before"])    # the editor may have saved since the check
             attempted.append(name)                                  # from here on a half-written file is ours
             writer(data / name, new)
+        _say(progress, "Checking the result")
         job.verify(data, originals, changed)
     except (OSError, ApplyError, ProjectError) as e:
+        _say(progress, "Something went wrong: putting the original files back")
         failed = _restore(data, folder, attempted, manifest)
         if failed:
             saved = _update_manifest(folder, status=ROLLBACK_FAILED, reason=str(e), failed_files=sorted(failed),
@@ -388,10 +402,12 @@ def _restore(data: Path, folder: Path, names: list, manifest: dict) -> list:
 # the check after writing
 # --------------------------------------------------------------------------------------------
 
-def _verify(data: Path, plan: Plan, originals: dict, changed: dict, previous: dict | None = None) -> None:
+def _verify(data: Path, plan: Plan, originals: dict, changed: dict, previous: dict | None = None,
+            progress: Callable | None = None) -> None:
     """Rescan the written project and compare it with the plan. Raises ApplyError at the first difference.
     Files that still have the checksum they had in `previous` are not parsed again; every other file is."""
-    after = read_snapshot(data, previous)
+    _say(progress, "Checking the result: reading the project again")
+    after = read_snapshot(data, previous, progress=progress)
     for name, old_sha in plan.signatures.items():
         expected = _sha(changed[name]) if name in changed else old_sha
         if after.signatures.get(name) != expected:
@@ -412,6 +428,7 @@ def _verify(data: Path, plan: Plan, originals: dict, changed: dict, previous: di
     news = {(k, n): (k, o) for k, o, n in plan.pairs}
     for kind, old, new in plan.pairs:
         for number in (old, new):
+            _say(progress, f"Checking the result: searching for {kind} {number}")
             result = scan(after.walk, kind, number)
             edited = sum(len(h.slots) for h in result.hits) + len(result.conditions)
             if (kind, number) in news:
@@ -495,7 +512,8 @@ def _check_fields(name: str, manifest: dict) -> None:
         bad("the checksums left by a failed rollback")
 
 
-def undo_operation(project: Path, operation: str | None = None, *, writer: Callable = write_atomic) -> dict:
+def undo_operation(project: Path, operation: str | None = None, *, writer: Callable = write_atomic,
+                   progress: Callable | None = None) -> dict:
     """Restore the files of an operation (the latest that is not undone, by default). Returns its manifest."""
     data = data_folder(Path(project))
     if not backups_folder(data).is_dir():
@@ -503,10 +521,10 @@ def undo_operation(project: Path, operation: str | None = None, *, writer: Calla
             raise ApplyError(f"There is no operation {operation!r} in the backups of this project.")
         raise ApplyError("There is nothing to undo: no applied operation was found in the backups of this project.")
     with _locked(data):
-        return _undo_locked(data, operation, writer)
+        return _undo_locked(data, operation, writer, progress)
 
 
-def _undo_locked(data: Path, operation: str | None, writer: Callable) -> dict:
+def _undo_locked(data: Path, operation: str | None, writer: Callable, progress: Callable | None = None) -> dict:
     operations = _manifests(data)
     candidates = [o for o in operations if o["status"] in UNDOABLE]
     if operation is not None:
@@ -529,7 +547,8 @@ def _undo_locked(data: Path, operation: str | None, writer: Callable) -> dict:
     files = chosen["files"]
     if chosen["status"] == ROLLBACK_FAILED and broken:      # the other files were never touched by the run: leave them
         files = {n: s for n, s in files.items() if n in broken}
-    for name, shas in sorted(files.items()):
+    for number, (name, shas) in enumerate(sorted(files.items()), 1):
+        _say(progress, f"Checking {name} against its backup", number, len(files))
         try:
             current = _sha((data / name).read_bytes())
         except OSError:
@@ -553,7 +572,8 @@ def _undo_locked(data: Path, operation: str | None, writer: Callable) -> dict:
         to_write[name] = original
     done = []
     try:
-        for name, original in to_write.items():
+        for number, (name, original) in enumerate(to_write.items(), 1):
+            _say(progress, f"Putting back {name}", number, len(to_write))
             writer(data / name, original)
             done.append(name)
     except OSError as e:

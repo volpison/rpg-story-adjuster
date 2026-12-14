@@ -213,6 +213,14 @@ class WindowLogic(unittest.TestCase):
         sys.modules.pop("rpg_story_window.change_dialog", None)
         from rpg_story_window import window
         self.window = window
+        self.long_jobs, self.steps, self.writing_jobs = [], [], []
+
+        def direct(win, title, work, writes=False):                   # no thread here: the work runs at once, its steps noted
+            self.long_jobs.append(title)
+            if writes:
+                self.writing_jobs.append(title)
+            return work(lambda text, done=None, total=None: self.steps.append((text, done, total)))
+        window.MainWindow._run_long = direct
         self.tmp = tempfile.TemporaryDirectory()
         self.folder = write_project(Path(self.tmp.name) / "data", project_data())
 
@@ -355,6 +363,26 @@ class WindowLogic(unittest.TestCase):
         win.kind.current, win.pick.typed, win.new_number.text = 0, "24", lambda: self._typed
         return win
 
+    def test_every_slow_step_goes_through_the_progress_runner_and_says_what_it_does(self):
+        self._typed = "900"
+        win = self.change_window()
+        self.long_jobs.clear()                              # the opening of the window
+        win.change_number()
+        self.assertEqual(self.long_jobs, ["Preparing the preview", "Changing the project", "Opening the project"])
+        said = [text for text, _, _ in self.steps]
+        self.assertIn("Reading Map001.json", said)
+        self.assertIn("Making the plan", said)
+        self.assertIn("Writing Map001.json", said)
+        self.assertIn("Checking the result", said)
+        self.assertIn("Building the tree", said)
+        self.assertIn(("Writing Map001.json", 1, 1), self.steps)
+        self.long_jobs.clear()
+        win._confirm = lambda title, text: True
+        win.undo_change()
+        self.assertEqual(self.long_jobs, ["Undoing the last change", "Opening the project"])
+        self.assertIn(("Putting back Map001.json", 1, 1), self.steps)
+        self.assertEqual(self.writing_jobs, ["Changing the project", "Undoing the last change"])   # only these write
+
     def test_a_change_is_previewed_then_applied_and_the_window_shows_the_new_state(self):
         self._typed = "900"
         win = self.change_window()
@@ -419,7 +447,7 @@ class WindowLogic(unittest.TestCase):
         self._typed = "900"
         win = self.change_window()
         real = self.window.viewmodel.apply_change
-        self.window.viewmodel.apply_change = lambda preview, confirm: self.window.viewmodel.Outcome(False, ("x",))
+        self.window.viewmodel.apply_change = lambda preview, confirm, progress=None: self.window.viewmodel.Outcome(False, ("x",))
         try:
             win.change_number()
         finally:

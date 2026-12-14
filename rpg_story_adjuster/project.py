@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -52,7 +53,18 @@ class Part:
     problems: tuple
 
 
-def read_parts(folder: Path, previous: dict | None = None, keep: bool = False, walk: bool = True) -> dict:
+def report(progress: Callable | None, text: str, done: int | None = None, total: int | None = None) -> None:
+    """Tell a caller what is happening: `progress(text, done, total)` (done/total count files when known).
+    Best effort: a callback that fails must never change a result or skip a rollback, so its errors are dropped."""
+    if progress is not None:
+        try:
+            progress(text, done, total)
+        except Exception:                       # noqa: BLE001 - reporting never decides anything
+            pass
+
+
+def read_parts(folder: Path, previous: dict | None = None, keep: bool = False, walk: bool = True,
+               progress: Callable | None = None) -> dict:
     """{file name: Part} for every event file, in file-name order. Each file is read once, so what was parsed and
     what was hashed cannot differ. A file whose bytes have the checksum of the same file in `previous` is not
     parsed again: its part is reused (that is what makes a second reading of a project after a change cheap).
@@ -60,7 +72,9 @@ def read_parts(folder: Path, previous: dict | None = None, keep: bool = False, w
     memory. `walk=False` leaves out the walk of each file (for a caller that only wants the parsed values; such
     parts are not for `previous`). A file that could not be opened has no part with a signature: only a problem."""
     parts: dict = {}
-    for name in event_file_names(folder):
+    names = event_file_names(folder)
+    for number, name in enumerate(names, 1):
+        report(progress, f"Reading {name}", number, len(names))
         try:
             raw = (Path(folder) / name).read_bytes()
         except OSError as e:
@@ -139,11 +153,12 @@ class Snapshot:
     parts: dict = field(default_factory=dict, compare=False, repr=False)   # what each file gave (reused by a re-read)
 
 
-def read_snapshot(project: Path, previous: dict | None = None, keep: bool = False) -> Snapshot:
+def read_snapshot(project: Path, previous: dict | None = None, keep: bool = False,
+                  progress: Callable | None = None) -> Snapshot:
     """Read the project once and keep the evidence a plan needs. Reads only. `previous` is the `parts` of an
     earlier snapshot (or of a `viewmodel.Loaded`): files whose bytes have not changed since are not parsed again."""
     folder = data_folder(project)
-    parts = read_parts(folder, previous, keep)
+    parts = read_parts(folder, previous, keep, progress=progress)
     walk, _, signatures = join_parts(parts)
     limits, system_signature = _system(folder)
     if system_signature:

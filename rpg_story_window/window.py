@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QColor, QFontDatabase, QKeySequence, QTextCursor, QTextFormat
-from PySide6.QtWidgets import (QApplication, QComboBox, QCompleter, QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QComboBox, QCompleter, QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
                                QSplitter, QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -155,14 +155,11 @@ class MainWindow(QMainWindow):
             self.open_project(folder)
 
     def open_project(self, path) -> bool:
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            loaded = viewmodel.load(path, self.loaded)
+            loaded = self._run_long("Opening the project", lambda progress: viewmodel.load(path, self.loaded, progress))
         except ProjectError as e:
             QMessageBox.warning(self, "Cannot open this project", str(e))
             return False
-        finally:
-            QApplication.restoreOverrideCursor()
         self.loaded = loaded
         self.tree.clear()
         self._nodes.clear()
@@ -273,7 +270,9 @@ class MainWindow(QMainWindow):
                                          "(a whole number, 1 or more).")
             return
         try:
-            preview = viewmodel.preview_change(self.loaded.folder, kind, old, new, self.loaded)
+            loaded = self.loaded
+            preview = self._run_long("Preparing the preview", lambda progress: viewmodel.preview_change(
+                loaded.folder, kind, old, new, loaded, progress))
         except ProjectError as e:
             self._inform("Cannot read the project", str(e))
             return
@@ -281,7 +280,9 @@ class MainWindow(QMainWindow):
         if not self._run_dialog(dialog) or not preview.can_apply:
             self.statusBar().showMessage("Nothing was changed.")
             return
-        outcome = viewmodel.apply_change(preview, dialog.confirmed)
+        confirmed = dialog.confirmed                            # read here: the worker touches no widget
+        outcome = self._run_long("Changing the project",
+                                 lambda progress: viewmodel.apply_change(preview, confirmed, progress), writes=True)
         self._inform("Changed" if outcome.ok else "The change failed", "\n".join(outcome.lines))
         self.open_project(str(self.loaded.folder))            # what is on disk now
         self.statusBar().showMessage(outcome.lines[0] if outcome.lines else "")
@@ -301,9 +302,16 @@ class MainWindow(QMainWindow):
                              f"Put back the files of the last change ({what}) from its backup?\n\n"
                              "Close RPG Maker MZ first. Files that the change did not touch stay as they are."):
             return
-        outcome = viewmodel.undo_last(self.loaded.folder, found.operation)
+        folder = self.loaded.folder
+        outcome = self._run_long("Undoing the last change",
+                                 lambda progress: viewmodel.undo_last(folder, found.operation, progress), writes=True)
         self._inform("Undone" if outcome.ok else "Undo did not finish", "\n".join(outcome.lines))
         self.open_project(str(self.loaded.folder))
+
+    def _run_long(self, title: str, work, writes: bool = False):
+        """Run `work(progress)` off the screen thread with a progress dialog; one place to replace in tests."""
+        from rpg_story_window.progress_dialog import run_with_progress
+        return run_with_progress(self, title, work, writes)
 
     def _run_dialog(self, dialog) -> bool:                    # one place to replace in tests
         return dialog.exec() == QDialog.DialogCode.Accepted

@@ -226,6 +226,48 @@ def main() -> int:
                 assert not dialog.apply_button.isEnabled()
             s.note = "buttons follow the plan"
 
+        with step("the progress runner: result, steps, errors, a dialog for a slow job") as s:
+            import threading
+            import time as _time
+            from rpg_story_window import progress_dialog
+            main_thread = threading.get_ident()
+            seen = []
+
+            def quick(progress):
+                seen.append(threading.get_ident())
+                progress("Writing Map012.json", 3, 20)
+                return 42
+            assert progress_dialog.run_with_progress(win, "Quick", quick) == 42
+            assert seen[0] != main_thread, "the work ran on the screen thread"
+            assert win.centralWidget().isEnabled() and win.menuBar().isEnabled(), "the window stayed switched off"
+            try:
+                progress_dialog.run_with_progress(win, "Failing", lambda progress: 1 / 0)
+            except ZeroDivisionError:
+                pass
+            else:
+                raise AssertionError("an error in the work was lost")
+            assert win.centralWidget().isEnabled() and win.menuBar().isEnabled()
+            shown = []
+            real_show = progress_dialog.ProgressDialog.show
+            progress_dialog.ProgressDialog.show = lambda self: (shown.append(self), real_show(self))[1]
+            try:
+                def slow(progress):
+                    for n in range(1, 4):
+                        progress(f"Writing Map00{n}.json", n, 3)
+                        _time.sleep(0.3)
+                    return "slow"
+                assert progress_dialog.run_with_progress(win, "Slow", slow) == "slow"
+                assert shown, "a job of about a second showed no dialog"
+                assert shown[0].step.text().startswith("Writing Map00"), shown[0].step.text()
+                shown.clear()
+                progress_dialog.run_with_progress(win, "Quick again", quick)
+                assert not shown, "a quick job flashed a dialog"
+            finally:
+                progress_dialog.ProgressDialog.show = real_show
+            assert "Nothing in your project is changed" in progress_dialog.ProgressDialog("Open", win).note.text()
+            assert "backed up first" in progress_dialog.ProgressDialog("Apply", win, True).note.text()
+            s.note = "worker thread, 1 dialog for the slow job, none for the quick one"
+
         if not args.project:
             with step("change a number through the window, then Undo it") as s:
                 from rpg_story_adjuster.apply import backups_folder

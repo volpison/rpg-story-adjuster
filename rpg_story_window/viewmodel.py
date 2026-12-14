@@ -6,6 +6,7 @@ text of that list with the node's lines marked (`list_view`). It calls the same 
 command, so the window and the command line cannot disagree."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from rpg_story_adjuster.plan import make_plan
 from rpg_story_adjuster.model import Walk
 from rpg_story_adjuster.project import (ProjectError, data_folder, join_parts, read_parts, read_snapshot,
                                         system_names)
+from rpg_story_adjuster.project import report as say
 from rpg_story_adjuster.textjson import dumps
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
 
@@ -66,12 +68,13 @@ def _has_non_finite(value) -> bool:
     return False
 
 
-def load(path, previous: Loaded | None = None) -> Loaded:
+def load(path, previous: Loaded | None = None, progress: Callable | None = None) -> Loaded:
     """Read a project folder (or its data folder). Raises `ProjectError` with a sentence if there is none.
     With `previous` (an earlier `Loaded` of the same folder) only the files whose bytes changed are read again."""
     folder = data_folder(Path(path))
     same = previous is not None and previous.folder == folder
-    parts = read_parts(folder, previous.parts if same else None, keep=True)
+    parts = read_parts(folder, previous.parts if same else None, keep=True, progress=progress)
+    say(progress, "Building the tree")
     finite = {}
     for part in parts.values():
         if part.data is not None:
@@ -260,20 +263,29 @@ def parse_number(text: str):
     return number if number > 0 else None
 
 
+def describe_progress(text: str, done: int | None = None, total: int | None = None) -> str:
+    """One line for the progress dialog: what is happening, and "(3 of 20)" when the files are counted."""
+    if done is not None and total:
+        return f"{text} ({done} of {total})"
+    return text + "…"
+
+
 def apply_enabled(preview: Preview, confirmed: bool) -> bool:
     """Whether the Apply button may be pressed: the plan can be applied and, when it asks for it, was confirmed."""
     return preview.can_apply and (confirmed or not preview.needs_confirmation)
 
 
-def preview_change(path, kind: str, old: int, new: int, previous: Loaded | None = None) -> Preview:
+def preview_change(path, kind: str, old: int, new: int, previous: Loaded | None = None,
+                   progress: Callable | None = None) -> Preview:
     """Read the project afresh and plan giving `kind` `old` the number `new`. Changes nothing. May raise
     ProjectError (the folder is not a project)."""
     try:
         reuse = previous.parts if previous is not None and previous.folder == data_folder(Path(path)) else None
-        snapshot = read_snapshot(Path(path), reuse)       # files unchanged since `previous` are not parsed again
+        snapshot = read_snapshot(Path(path), reuse, progress=progress)       # files unchanged since `previous` are not parsed again
     except OSError as e:                     # e.g. the folder can no longer be listed
         raise ProjectError(f"The project could not be read ({e.strerror or e}). Check that you may read the game "
                            "folder and that no other program is holding it open, then try again.") from None
+    say(progress, "Making the plan")
     plan = make_plan(snapshot.walk, [(kind, old, new)], snapshot.limits, snapshot.signatures)
     return Preview(Path(path), plan, tuple(report.render_plan(plan)),
                    plan.ok and bool(plan.changes or plan.splits), plan.needs_confirmation, snapshot.parts)
@@ -283,11 +295,11 @@ _BACKUP_TROUBLE = ("The backups of this project could not be used: {error}. Chec
                    "folder and that no other program is holding it open, then try again.")
 
 
-def apply_change(preview: Preview, confirm: bool) -> Outcome:
+def apply_change(preview: Preview, confirm: bool, progress: Callable | None = None) -> Outcome:
     """Apply a preview with `apply`'s own checks, backup and verification. Never raises: a refusal is an Outcome
     whose sentences say what happened and what to do."""
     try:
-        result = apply_plan(preview.folder, preview.plan, confirm=confirm, previous=preview.parts)
+        result = apply_plan(preview.folder, preview.plan, confirm=confirm, previous=preview.parts, progress=progress)
     except ProjectError as e:
         return Outcome(False, (str(e),))
     except ApplyError as e:
@@ -344,11 +356,11 @@ def last_change(path) -> Undoable:
     return Undoable(label, operation=str(last.get("operation", "")))
 
 
-def undo_last(path, operation: str = "") -> Outcome:
+def undo_last(path, operation: str = "", progress: Callable | None = None) -> Outcome:
     """Put back the files of a change from its backup (`undo`'s own checks): the one named (what the person was
     asked about), or the latest. Never raises."""
     try:
-        done = undo_operation(Path(path), operation or None)
+        done = undo_operation(Path(path), operation or None, progress=progress)
     except ProjectError as e:
         return Outcome(False, (str(e),))
     except ApplyError as e:
