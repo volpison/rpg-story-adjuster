@@ -51,6 +51,7 @@ from rpg_story_adjuster.patch import IntPatch, PatchError, patch_ints, patch_lis
 from rpg_story_adjuster.plan import Plan
 from rpg_story_adjuster.project import ProjectError, data_folder, event_file_names, read_snapshot, report
 from rpg_story_adjuster.scan import scan
+from rpg_story_adjuster.speed import without_gc
 from rpg_story_adjuster.textplan import TextPlan
 
 BACKUP_DIR = (".story-adjuster", "backups")
@@ -220,6 +221,7 @@ def _text_job(data: Path, plan: TextPlan) -> _Job:
                 result={"lists": len(plan.changes)})
 
 
+@without_gc
 def _run(data: Path, job: _Job, when: datetime, writer: Callable, progress: Callable | None = None) -> dict:
     _say(progress, "Checking that no file changed since the preview")
     originals = _check_signatures(data, job)

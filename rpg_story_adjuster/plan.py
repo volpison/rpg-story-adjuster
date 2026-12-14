@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from rpg_story_adjuster.model import COMMANDS, Path, Walk
 from rpg_story_adjuster.patch import MAX_INT, ListPatch, same_json
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, Coverage, ScanResult, scan
+from rpg_story_adjuster.speed import without_gc
 
 _NAME = {SWITCH: "switch", VARIABLE: "variable"}
 _PLURAL = {SWITCH: "switches", VARIABLE: "variables"}
@@ -120,6 +121,7 @@ class Plan:
                                                          for p in self.patches.get(c.file, ())))
 
 
+@without_gc
 def make_plan(walk: Walk, pairs, limits: dict | None = None, signatures: dict | None = None) -> Plan:
     """`pairs` is a list of (kind, old, new). `limits` is {"switch": highest, "variable": highest} (optional)."""
     pairs = tuple((kind, old, new) for kind, old, new in pairs)
@@ -341,8 +343,12 @@ def _splits(walk: Walk, pairs: tuple, scanned, changes: list):
     by_list: dict = {}
     for (file, path), entry in work.items():
         by_list.setdefault((file, path[:-1]), []).append(entry)
+    changes_in: dict = {}                                       # file -> its changes, in the order given
+    for c in changes:
+        changes_in.setdefault(c.file, []).append(c)
     splits, patches, unsplit = [], {}, []
     for (file, list_path), entries in sorted(by_list.items()):
+        split_here = False
         current = lists.get((file, list_path))
         old_list = _list_of(current)
         if old_list is None:
@@ -350,8 +356,8 @@ def _splits(walk: Walk, pairs: tuple, scanned, changes: list):
                 unsplit.extend((r, kind, old, "its command list cannot be rebuilt") for old in sorted(moves))
             continue
         new_list = copy.deepcopy(old_list)
-        for c in changes:
-            if c.file == file and c.path[:len(list_path)] == list_path:
+        for c in changes_in.get(file, ()):
+            if c.path[:len(list_path)] == list_path:
                 _set_number(new_list, c.path[len(list_path):], c.old, c.new)
         for r, kind, moves in sorted(entries, key=lambda e: e[0].index, reverse=True):
             pieces = _pieces(r.first, r.last, moves)
@@ -371,9 +377,10 @@ def _splits(walk: Walk, pairs: tuple, scanned, changes: list):
             original = old_list[r.index]["parameters"]
             if r.code == 122 and original[3] == 1 and original[4] in moves_of(pairs, kind):
                 copies = ((original[4], len(pieces) - 1),)
+            split_here = True
             splits.append(Split(file, r.path, r.label, f"command {r.index + 1}", r.command, kind, r.first, r.last,
                                 pieces, tuple(sorted(moves.items())), copies))
-        if any(s.file == file and s.path[:-1] == list_path for s in splits):   # a list nothing splits stays as it is
+        if split_here:                                          # a list nothing splits stays as it is
             patches.setdefault(file, []).append(ListPatch(list_path, old_list, new_list))
     return (sorted(splits, key=lambda s: (s.file, s.path)),
             {file: tuple(items) for file, items in patches.items()}, unsplit)
