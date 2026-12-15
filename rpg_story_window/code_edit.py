@@ -54,10 +54,11 @@ class RpgsaHighlighter(QSyntaxHighlighter):
 
     def highlightBlock(self, text: str) -> None:
         wide = any(ord(c) > 0xFFFF for c in text)               # Qt counts UTF-16 units: an emoji is two of them
+        offsets = editorstyle.utf16_map(text) if wide else None
         for span in editorstyle.classify(text):
             start, end = span.start, span.end
             if wide:
-                start, end = editorstyle.to_utf16(text, start), editorstyle.to_utf16(text, end)
+                start, end = offsets[start], offsets[end]
             self.setFormat(start, end - start, self.formats[span.kind])
 
 

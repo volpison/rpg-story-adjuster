@@ -195,6 +195,15 @@ def to_utf16(text: str, index: int) -> int:
     return index + sum(1 for c in text[:index] if ord(c) > 0xFFFF)
 
 
+def utf16_map(text: str) -> list:
+    """`map[i]` is the UTF-16 offset of character index i, for every i up to len(text): one pass for a whole line."""
+    offsets, units = [0], 0
+    for c in text:
+        units += 2 if ord(c) > 0xFFFF else 1
+        offsets.append(units)
+    return offsets
+
+
 def from_utf16(text: str, offset: int) -> int:
     """The character index of a UTF-16 offset."""
     units = 0

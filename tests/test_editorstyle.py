@@ -102,6 +102,15 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(es.from_utf16(text, 1), 1)
         self.assertEqual(es.from_utf16(text, 99), len(text))
         self.assertEqual(es.to_utf16("abc", 2), 2)
+        self.assertEqual(es.utf16_map(text), [es.to_utf16(text, i) for i in range(len(text) + 1)])
+
+    def test_a_long_line_with_one_emoji_converts_in_one_pass(self):
+        import time
+        text = "😀" + " 0" * 20000
+        started = time.perf_counter()
+        offsets = es.utf16_map(text)
+        self.assertLess(time.perf_counter() - started, 1.0)
+        self.assertEqual(offsets[-1], len(text) + 1)
 
     def test_themes_have_every_kind(self):
         for table in es.THEMES.values():

@@ -376,7 +376,7 @@ def main() -> int:
             pump()
             colours = {(f.start, f.length): f.format.foreground().color().name()
                        for f in edit.document().firstBlock().layout().formats()}
-            assert (6, 5) in colours and (3, 3) in colours and colours[(6, 5)] != colours[(3, 3)], colours   # the code, and "Hi "
+            assert (6, 5) in colours and (1, 5) in colours and colours[(6, 5)] != colours[(1, 5)], colours   # the code, and "😀Hi "
             edit.setPlainText("abc")
             cursor = edit.textCursor()
             cursor.setPosition(1)
