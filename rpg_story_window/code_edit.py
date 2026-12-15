@@ -53,8 +53,12 @@ class RpgsaHighlighter(QSyntaxHighlighter):
             self.rehighlight()
 
     def highlightBlock(self, text: str) -> None:
+        wide = any(ord(c) > 0xFFFF for c in text)               # Qt counts UTF-16 units: an emoji is two of them
         for span in editorstyle.classify(text):
-            self.setFormat(span.start, span.end - span.start, self.formats[span.kind])
+            start, end = span.start, span.end
+            if wide:
+                start, end = editorstyle.to_utf16(text, start), editorstyle.to_utf16(text, end)
+            self.setFormat(start, end - start, self.formats[span.kind])
 
 
 def apply_theme(edit: QPlainTextEdit, highlighter: RpgsaHighlighter, choice: str) -> str:
@@ -107,13 +111,13 @@ class CodeEdit(QPlainTextEdit):
 
     def _enter(self) -> None:
         cursor = self.textCursor()
+        cursor.beginEditBlock()                             # one Undo puts back the selection and the line end
         if cursor.hasSelection():
             cursor.removeSelectedText()
         block = cursor.block()
-        column = cursor.position() - block.position()
-        before = block.text()[:column]
+        column = cursor.position() - block.position()                       # UTF-16 units, for the cursor
+        before = block.text()[:editorstyle.from_utf16(block.text(), column)]   # characters, for the rules
         placed, indent = editorstyle.enter(self._lines_above(block), before)
-        cursor.beginEditBlock()
         if placed != before:                                # a closer or divider moves back to its opener
             cursor.setPosition(block.position())
             cursor.setPosition(block.position() + column, QTextCursor.MoveMode.KeepAnchor)

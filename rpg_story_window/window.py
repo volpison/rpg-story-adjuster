@@ -374,7 +374,10 @@ class MainWindow(QMainWindow):
         self.theme_choice = choice
         code_edit.apply_theme(self.text, self.text_colours, choice)
         self.theme_actions[choice].setChecked(True)
-        settings.put("editor_theme", choice)
+        if not settings.put("editor_theme", choice):
+            self._inform("Not remembered", "The colours are changed for now, but the choice could not be saved, so "
+                                           "the next start uses the earlier one. "
+                         + (settings.refusal() or "The settings file could not be written."))
 
     def _external_hooks(self):
         """What the text editor needs to hand the text to the person's own program."""

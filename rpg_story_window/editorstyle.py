@@ -161,12 +161,21 @@ def _text_line(text: str, lead: int) -> list:
 def _tokens(text: str, start: int, end: int, t: dict) -> list:
     """Strings, argument names, numbers, operators, named values and words in text[start:end]."""
     spans, position = [], start
+    patterns = (("string", _STRING), ("argument", _ARGUMENT), ("number", _NUMBER), ("operator", _OPERATOR),
+                ("word", t["words"]), ("identifier", _IDENTIFIER))
+    cache = {}                         # kind -> its next match from some earlier position (None: no more matches)
     while position < end:
         best = None
-        for kind, pattern in (("string", _STRING), ("argument", _ARGUMENT), ("number", _NUMBER),
-                              ("operator", _OPERATOR), ("word", t["words"]), ("identifier", _IDENTIFIER)):
-            found = pattern.search(text, position, end)
-            if found and found.end() > found.start() and (best is None or found.start() < best[0].start()):
+        for kind, pattern in patterns:
+            found = cache.get(kind, False)
+            if found is False or (found is not None and found.start() < position):
+                # a match that starts at or after the position is still the next one: it is searched for only again
+                # when the position has passed it (so a long line is scanned once per pattern, not once per token)
+                found = pattern.search(text, position, end)
+                while found is not None and found.end() == found.start():
+                    found = pattern.search(text, found.end() + 1, end) if found.end() < end else None
+                cache[kind] = found
+            if found is not None and (best is None or found.start() < best[0].start()):
                 best = (found, kind)
         if best is None:
             break
@@ -177,6 +186,23 @@ def _tokens(text: str, start: int, end: int, t: dict) -> list:
             spans.append(Span(found.start(), found.end(), kind))
         position = found.end()
     return spans
+
+
+# -- Qt counts UTF-16 units, Python counts characters ----------------------------------------------------------
+
+def to_utf16(text: str, index: int) -> int:
+    """The UTF-16 offset of a character index (a character outside the basic plane, such as an emoji, is two units)."""
+    return index + sum(1 for c in text[:index] if ord(c) > 0xFFFF)
+
+
+def from_utf16(text: str, offset: int) -> int:
+    """The character index of a UTF-16 offset."""
+    units = 0
+    for index, c in enumerate(text):
+        if units >= offset:
+            return index
+        units += 2 if ord(c) > 0xFFFF else 1
+    return len(text)
 
 
 # -- indentation ----------------------------------------------------------------------------------------------
@@ -197,7 +223,8 @@ def _line_kind(line: str) -> str | None:
         return None
     if phrase in t["conditional"]:
         flags = t["conditional"][phrase]
-        return "open" if any(flag in stripped.split() for flag in flags) else None
+        fields = re.split(r"\s@\{", stripped, maxsplit=1)[0].split()           # not what a note inside @{...} says
+        return "open" if any(flag in fields for flag in flags) else None
     if phrase in t["dividers"]:
         return "divide"
     if phrase in t["closes"]:

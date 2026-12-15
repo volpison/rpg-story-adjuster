@@ -62,6 +62,47 @@ class ClassifyTests(unittest.TestCase):
                 self.assertEqual(first.start, es.indent_of(line), (path.name, number, line))
                 self.assertIn(first.kind, ("heading", "block", "flow", "command", "raw", "number"), (path.name, number, line))
 
+    def test_the_cached_tokenizer_gives_what_a_fresh_search_at_every_step_gives(self):
+        def naive(text, start, end, t):
+            spans, position = [], start
+            patterns = (("string", es._STRING), ("argument", es._ARGUMENT), ("number", es._NUMBER),
+                        ("operator", es._OPERATOR), ("word", t["words"]), ("identifier", es._IDENTIFIER))
+            while position < end:
+                best = None
+                for kind, pattern in patterns:
+                    found = pattern.search(text, position, end)
+                    if found and found.end() > found.start() and (best is None or found.start() < best[0].start()):
+                        best = (found, kind)
+                if best is None:
+                    break
+                found, kind = best
+                if kind == "identifier":
+                    kind = "value" if found.group() in t["values"] else None
+                if kind is not None:
+                    spans.append(es.Span(found.start(), found.end(), kind))
+                position = found.end()
+            return spans
+        t = es._tables()
+        lines = [line for path in FILES for line in path.read_text(encoding="utf-8").splitlines()]
+        lines += ['x "a b" -12 >= 3.5 variable is ON item=4 "unterminated', "é 😀 5 == x", "a" * 300 + " 1 2 3"]
+        for line in lines:
+            self.assertEqual(es._tokens(line, 0, len(line), t), naive(line, 0, len(line), t), line)
+
+    def test_a_very_long_line_is_not_quadratic(self):
+        import time
+        line = "    raw 9001 [" + ", ".join(["0"] * 20000) + "]"
+        started = time.perf_counter()
+        es.classify(line)
+        self.assertLess(time.perf_counter() - started, 2.0)
+
+    def test_utf16_offsets(self):
+        text = "|😀Hi \\C[2]x|"
+        self.assertEqual(es.to_utf16(text, 5), 6)
+        self.assertEqual(es.from_utf16(text, 6), 5)
+        self.assertEqual(es.from_utf16(text, 1), 1)
+        self.assertEqual(es.from_utf16(text, 99), len(text))
+        self.assertEqual(es.to_utf16("abc", 2), 2)
+
     def test_themes_have_every_kind(self):
         for table in es.THEMES.values():
             self.assertEqual(sorted(table), sorted(es.KINDS))
@@ -123,6 +164,17 @@ class IndentTests(unittest.TestCase):
         self.assertEqual([es.tab_stop(c) for c in (0, 1, 2, 3)], [2, 1, 2, 1])
         self.assertEqual((es.dedent_amount("    x"), es.dedent_amount("  x"), es.dedent_amount(" x"),
                           es.dedent_amount("   x"), es.dedent_amount("x")), (2, 2, 1, 1, 0))
+
+    def test_a_flag_inside_the_note_is_not_a_flag(self):
+        line = '    battle troop=21 can_escape=false can_lose=false @{"note":"prefix can_lose=true suffix"}'
+        self.assertEqual(es.next_indent([line]), 4)
+        self.assertEqual(es.next_indent([line.replace("can_lose=false", "can_lose=true")]), 6)
+
+    def test_enter_with_an_emoji_before_the_cursor_cuts_at_the_right_character(self):
+        above = ["  if switch 1 is ON"]
+        before = '    else @{"note":"😀'                                      # the text up to the cursor
+        placed, indent = es.enter(above, before)
+        self.assertEqual((placed, indent), ('  else @{"note":"😀', 4))
 
     def test_blank_line_keeps_its_indent(self):
         self.assertEqual(es.enter(["  page 1"], "    "), ("    ", 4))

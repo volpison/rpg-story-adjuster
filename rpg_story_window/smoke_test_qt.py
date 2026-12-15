@@ -372,6 +372,20 @@ def main() -> int:
             light_background = edit.styleSheet()
             edit.set_theme_choice("dark")
             assert edit.theme == "dark" and edit.styleSheet() != light_background
+            edit.setPlainText("|😀Hi \\C[2]x|")                        # Qt counts an emoji as two units
+            pump()
+            colours = {(f.start, f.length): f.format.foreground().color().name()
+                       for f in edit.document().firstBlock().layout().formats()}
+            assert (6, 5) in colours and (3, 3) in colours and colours[(6, 5)] != colours[(3, 3)], colours   # the code, and "Hi "
+            edit.setPlainText("abc")
+            cursor = edit.textCursor()
+            cursor.setPosition(1)
+            cursor.setPosition(2, cursor.MoveMode.KeepAnchor)
+            edit.setTextCursor(cursor)
+            QTest.keyClick(edit, Qt.Key.Key_Return)
+            assert edit.toPlainText() == "a\nc", repr(edit.toPlainText())
+            edit.undo()
+            assert edit.toPlainText() == "abc", "one Undo did not restore the text: " + repr(edit.toPlainText())
             desktop = CodeEdit(choice="auto").theme                  # what "like the desktop" means on this computer
             for before in ("dark", "light", "dark"):
                 edit.set_theme_choice(before)
