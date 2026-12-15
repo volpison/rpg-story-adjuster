@@ -291,6 +291,53 @@ def main() -> int:
                 assert win.tree.topLevelItemCount() > 0, "the tree was not filled again"
 
         if not args.project:
+            with step("edit the text of a page: the editor, preview, Apply, Undo") as s:
+                from rpg_story_window.text_dialog import TextEditDialog
+                page_item = next(item for item in walk_items(win.tree.invisibleRootItem())
+                                 if (win._node_of(item) is not None and win._node_of(item).kind == "page"
+                                     and viewmodel.page_text(win.loaded, win._node_of(item)) is not None))
+                assert not win.edit_text_button.isEnabled(), "enabled before a page is chosen"
+                win.tree.setCurrentItem(page_item)
+                pump()
+                assert win.edit_text_button.isEnabled() and win.edit_text_action.isEnabled()
+                page = win._page
+                dialog = TextEditDialog(page.title, page.text, win)
+                assert not dialog.changed and dialog.edited == page.text
+                asked = []
+                dialog.confirm_discard = lambda: (asked.append(1), True)[1]
+                dialog.reject()
+                assert not asked and dialog.result() == 0, "closing an unchanged editor asked a question"
+                dialog = TextEditDialog(page.title, page.text, win)
+                dialog.editor.setPlainText(page.text.replace("if variable 4 >= 10", "if variable 4 >= 11"))
+                assert dialog.changed
+                asked = []
+                dialog.confirm_discard = lambda: (asked.append(1), False)[1]
+                dialog.reject()
+                assert asked and dialog.result() == 0, "closing with changes did not ask, or closed anyway"
+                dialog.confirm_discard = lambda: True
+                dialog.reject()
+                draft = page.text.replace("if variable 4 >= 10", "if variable 4 >= 11")
+                back = TextEditDialog(page.title, draft, win, original=page.text)       # the editor coming back
+                assert back.changed, "a draft that comes back counts as unchanged"
+                before = snapshot()
+                shown = []
+                win._run_dialog = lambda dialog: (shown.append(dialog), True)[1]
+                win._inform = lambda title, text: shown.append((title, text))
+                win._confirm = lambda title, text: True
+                offered = []
+                win._run_text_editor = lambda p, text: (offered.append(text),
+                                                        text.replace("if variable 4 >= 10", "if variable 4 >= 11"))[1]
+                win.edit_text()
+                pump()
+                assert shown[-1][0] == "Changed", shown[-1]
+                assert offered and offered[0] == page.text
+                assert snapshot() != before, "the edit did not reach the files"
+                win.undo_change()
+                pump()
+                assert shown[-1][0] == "Undone", shown[-1]
+                assert snapshot() == before, "Undo did not put every file back"
+
+        if not args.project:
             with step("a project without events shows the help text") as s:
                 empty = Path(tmp.name) / "empty"
                 empty.mkdir()

@@ -191,6 +191,163 @@ class ViewModelTests(unittest.TestCase):
         self.assertEqual([n.title for n in viewmodel.load(self.folder, progress=broken).tree],
                          [n.title for n in self.loaded.tree])
 
+    # -- editing the text of a page --------------------------------------------------------------
+
+    def files_bytes(self):
+        return {p.name: p.read_bytes() for p in sorted(self.folder.glob("*.json"))}
+
+    def edited_page(self, old="if variable 4 >= 10", new="if variable 4 >= 11"):
+        page = viewmodel.page_text(self.loaded, self.page())
+        self.assertIn(old, page.text)
+        return page, page.text.replace(old, new)
+
+    def test_the_text_of_a_page_is_what_print_writes_with_its_base_line(self):
+        page = viewmodel.page_text(self.loaded, self.page())
+        self.assertEqual(page.title, "Map001.json \u00b7 event 1 (Innkeeper) \u00b7 page 1")
+        self.assertEqual(page.file, "Map001.json")
+        self.assertIn("#! base sha256:", page.text)
+        self.assertIn("  page 1\n", page.text)
+        self.assertTrue(page.text.endswith("end file\n"))
+        self.assertIsNone(viewmodel.page_text(self.loaded, self.loaded.tree[1]))          # a file: no page
+
+    def test_unchanged_text_has_nothing_to_apply(self):
+        page = viewmodel.page_text(self.loaded, self.page())
+        preview = viewmodel.preview_text_change(self.folder, page.file, page.text)
+        self.assertFalse(preview.can_apply)
+        self.assertIn("so there is nothing to change", " ".join(preview.lines))
+
+    def test_an_edit_previews_as_a_diff_and_changes_nothing(self):
+        page, edited = self.edited_page()
+        before = self.files_bytes()
+        steps = []
+        preview = viewmodel.preview_text_change(self.folder, page.file, edited,
+                                                lambda text, done=None, total=None: steps.append(text))
+        self.assertTrue(preview.can_apply)
+        self.assertFalse(preview.needs_confirmation)
+        text = "\n".join(preview.lines)
+        self.assertIn("1 command list would change", text)
+        self.assertIn("if variable 4 >= 11", text)
+        self.assertEqual(steps, ["Checking your text against the project"])
+        self.assertEqual(self.files_bytes(), before)
+        self.assertTrue(viewmodel.apply_enabled(preview, False))
+
+    def test_a_mistake_in_the_text_is_refused_in_plain_words_without_a_temporary_path(self):
+        import tempfile as tempfile_module
+        page, edited = self.edited_page(old="  end page", new="  end pagee")
+        preview = viewmodel.preview_text_change(self.folder, page.file, edited)
+        self.assertFalse(preview.can_apply)
+        text = "\n".join(preview.lines)
+        self.assertIn("your text", text)
+        self.assertNotIn(tempfile_module.gettempdir(), text)
+        self.assertNotIn(".rpgsa", text.replace("your text", ""))
+
+    def test_text_that_is_no_text_at_all_is_a_message_not_a_crash(self):
+        preview = viewmodel.preview_text_change(self.folder, "Map001.json", "hello\n")
+        self.assertFalse(preview.can_apply)
+        self.assertNotIn("Traceback", "\n".join(preview.lines))
+
+    def test_text_printed_before_the_project_changed_is_refused(self):
+        page, edited = self.edited_page()
+        path = self.folder / "Map001.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["events"][1]["pages"][0]["list"][0]["parameters"][1] = 12            # the editor saved meanwhile
+        path.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+        preview = viewmodel.preview_text_change(self.folder, page.file, edited)
+        self.assertFalse(preview.can_apply)
+        self.assertIn("changed since", "\n".join(preview.lines))
+
+    def test_a_temporary_folder_inside_the_project_is_refused_and_nothing_is_written_there(self):
+        page, edited = self.edited_page()
+        inside = self.folder / "tmp"
+        inside.mkdir()
+        before = self.files_bytes()
+        old = tempfile.tempdir
+        tempfile.tempdir = str(inside)
+        try:
+            with self.assertRaises(ProjectError) as raised:
+                viewmodel.preview_text_change(self.folder, page.file, edited)
+        finally:
+            tempfile.tempdir = old
+        self.assertIn("temporary folder is inside the game folder", str(raised.exception))
+        self.assertEqual(list(inside.iterdir()), [])
+        self.assertEqual(self.files_bytes(), before)
+
+    def test_a_temporary_folder_inside_the_game_folder_beside_the_data_folder_is_refused_too(self):
+        page, edited = self.edited_page()
+        game = self.folder.parent                                  # the folder that holds `data`
+        old = tempfile.tempdir
+        tempfile.tempdir = str(game)
+        try:
+            with self.assertRaises(ProjectError):
+                viewmodel.preview_text_change(game, page.file, edited)
+        finally:
+            tempfile.tempdir = old
+
+    def test_a_data_only_project_directly_under_the_temporary_folder_can_be_previewed(self):
+        scratch = Path(self.tmp.name) / "scratch"
+        scratch.mkdir()
+        folder = write_project(scratch / "GameData", project_data())
+        loaded = viewmodel.load(folder)
+        node = next(n for n in loaded.tree if n.title == "Map001.json")
+        page = viewmodel.page_text(loaded, next(p for p in node.children[0].children if p.title == "page 1"))
+        old = tempfile.tempdir
+        tempfile.tempdir = str(scratch)
+        try:
+            preview = viewmodel.preview_text_change(folder, page.file, page.text.replace("if variable 4 >= 10",
+                                                                                      "if variable 4 >= 11"))
+        finally:
+            tempfile.tempdir = old
+        self.assertTrue(preview.can_apply)
+
+    def test_a_temporary_folder_that_fails_is_a_message_so_the_editor_can_come_back(self):
+        from unittest import mock
+        page, edited = self.edited_page()
+        with mock.patch.object(Path, "write_text", side_effect=OSError(28, "No space left on device")):
+            with self.assertRaises(ProjectError) as raised:
+                viewmodel.preview_text_change(self.folder, page.file, edited)
+        self.assertIn("No space left on device", str(raised.exception))
+        self.assertIn("still in the editor", str(raised.exception))
+
+    def test_an_edit_is_applied_checked_and_undone(self):
+        page, edited = self.edited_page()
+        before = self.files_bytes()
+        preview = viewmodel.preview_text_change(self.folder, page.file, edited)
+        steps = []
+        outcome = viewmodel.apply_text_change(preview, lambda text, done=None, total=None: steps.append((text, done, total)))
+        self.assertTrue(outcome.ok, outcome.lines)
+        self.assertIn("Done: 1 command list changed in 1 file (Map001.json).", outcome.lines[0])
+        self.assertIn(("Writing Map001.json", 1, 1), steps)
+        after = self.files_bytes()
+        self.assertEqual({k for k in after if after[k] != before[k]}, {"Map001.json"})
+        self.assertIn(b'"parameters":[1,4,0,11,1]', after["Map001.json"])
+        found = viewmodel.last_change(self.folder)
+        self.assertEqual(found.label, "your text edit in Map001.json")
+        self.assertTrue(viewmodel.undo_last(self.folder, found.operation).ok)
+        self.assertEqual(self.files_bytes(), before)
+
+    def test_an_apply_after_the_file_changed_behind_the_preview_writes_nothing(self):
+        page, edited = self.edited_page()
+        preview = viewmodel.preview_text_change(self.folder, page.file, edited)
+        path = self.folder / "Map001.json"
+        path.write_bytes(path.read_bytes() + b" ")
+        before = self.files_bytes()
+        outcome = viewmodel.apply_text_change(preview)
+        self.assertFalse(outcome.ok)
+        self.assertEqual(self.files_bytes(), before)
+
+    def test_a_refused_preview_cannot_be_applied_even_when_asked(self):
+        preview = viewmodel.preview_text_change(self.folder, "Map001.json", "hello\n")
+        before = self.files_bytes()
+        self.assertFalse(viewmodel.apply_text_change(preview).ok)
+        self.assertEqual(self.files_bytes(), before)
+
+    def test_a_progress_callback_that_fails_changes_nothing_in_a_text_apply(self):
+        page, edited = self.edited_page()
+        def broken(*args):
+            raise RuntimeError("the screen is gone")
+        preview = viewmodel.preview_text_change(self.folder, page.file, edited, broken)
+        self.assertTrue(viewmodel.apply_text_change(preview, broken).ok)
+
     def test_progress_changes_no_result(self):
         steps = []
         said = lambda text, done=None, total=None: steps.append((text, done, total))   # noqa: E731

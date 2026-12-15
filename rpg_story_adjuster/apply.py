@@ -177,9 +177,10 @@ class NothingToApply(ApplyError):
 
 
 def apply_text_plan(project: Path, plan: TextPlan, *, now: datetime | None = None,
-                    writer: Callable = write_atomic) -> dict:
+                    writer: Callable = write_atomic, progress: Callable | None = None) -> dict:
     """Carry a text plan (`textplan.make_text_plan`) into the project. Returns {"operation", "folder", "files",
-    "lists"} or raises ApplyError (`NothingToApply` when the text changes nothing)."""
+    "lists"} or raises ApplyError (`NothingToApply` when the text changes nothing). `progress(text, done, total)`
+    is called as the steps go by (see `_say`)."""
     if not plan.ok:
         raise ApplyError("This text cannot be applied: " + " ".join(plan.refusals[:3]) +
                          (f" (and {len(plan.refusals) - 3} more)" if len(plan.refusals) > 3 else ""))
@@ -187,10 +188,11 @@ def apply_text_plan(project: Path, plan: TextPlan, *, now: datetime | None = Non
         raise NothingToApply("The text says what the project already has, so there is nothing to write.")
     data = data_folder(Path(project))
     with _locked(data):
-        return _run(data, _text_job(data, plan), now or datetime.now(), writer)
+        return _run(data, _text_job(data, plan, progress), now or datetime.now(), writer, progress)
 
 
-def _text_job(data: Path, plan: TextPlan) -> _Job:
+def _text_job(data: Path, plan: TextPlan, progress: Callable | None = None) -> _Job:
+    _say(progress, "Reading the project before anything is written")
     try:
         before = textverify.capture(data)           # under the lock, before the first write
     except textverify.CheckFailed as e:
@@ -209,6 +211,7 @@ def _text_job(data: Path, plan: TextPlan) -> _Job:
         return changed
 
     def verify(data: Path, originals: dict, changed: dict) -> None:
+        _say(progress, "Checking the result: reading the project again")
         try:
             textverify.verify_text_result(data, plan, before, changed)
         except textverify.CheckFailed as e:

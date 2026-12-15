@@ -6,14 +6,18 @@ text of that list with the node's lines marked (`list_view`). It calls the same 
 command, so the window and the command line cannot disagree."""
 from __future__ import annotations
 
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from rpg_story_adjuster import explore, report
-from rpg_story_adjuster.apply import (UNDOABLE, ROLLBACK_FAILED, ApplyError, apply_plan, list_operations,
-                                      undo_operation)
-from rpg_story_adjuster.printer import print_list
+from rpg_story_adjuster.apply import (UNDOABLE, ROLLBACK_FAILED, ApplyError, NothingToApply, apply_plan,
+                                      apply_text_plan, list_operations, undo_operation)
+from rpg_story_adjuster.checktext import TextCheckError
+from rpg_story_adjuster.model import COMMANDS
+from rpg_story_adjuster.printer import list_owner, print_file, print_list
+from rpg_story_adjuster.printout import text_name
 from rpg_story_adjuster.plan import make_plan
 from rpg_story_adjuster.model import Walk
 from rpg_story_adjuster.project import (ProjectError, data_folder, join_parts, read_parts, read_snapshot,
@@ -22,6 +26,7 @@ from rpg_story_adjuster.project import report as say
 from rpg_story_adjuster.textjson import dumps
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
 from rpg_story_adjuster.speed import without_gc
+from rpg_story_adjuster.textplan import make_text_plan
 
 KINDS = (SWITCH, VARIABLE)
 
@@ -326,6 +331,98 @@ def apply_change(preview: Preview, confirm: bool, progress: Callable | None = No
     return Outcome(True, tuple(lines))
 
 
+# --------------------------------------------------------------------------------------------
+# editing the text of one page: preview, apply (the text machinery of `apply-text`; Undo is the same Undo)
+# --------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class PageText:
+    """The text of one page (or common event) to edit: what `print` writes for it, with its base line."""
+    title: str                               # "Map014.json · event 3 (Innkeeper) · page 1"
+    file: str                                # "Map014.json"
+    text: str
+
+
+def page_text(loaded: Loaded, node: explore.Node) -> PageText | None:
+    """The editable text of the page a node belongs to, or None (a file, an event with several pages, a file
+    the tool could not read). It is made from what the window has read, like the text pane."""
+    cl = explore.list_of(loaded.walk, node)
+    if cl is None or cl.kind != COMMANDS or cl.file not in loaded.files:
+        return None
+    event, _name, page = list_owner(cl.file, loaded.files[cl.file], cl)
+    return PageText(cl.label, cl.file, print_file(cl.file, loaded.files[cl.file], event, page))
+
+
+@dataclass(frozen=True)
+class TextPreview:
+    """What applying the edited text would do. It has the same fields as `Preview` where the dialog asks."""
+    folder: Path
+    plan: object                             # textplan.TextPlan
+    lines: tuple
+    can_apply: bool
+    needs_confirmation: bool = False         # a warning never blocks (see the preview), so nothing to tick
+
+
+def _refuse_temp_inside(path: Path) -> None:
+    """A preview writes nothing inside a game project, not even its temporary file: refuse when the system's
+    temporary folder is inside it."""
+    try:
+        project = data_folder(path).resolve()
+        scratch = Path(tempfile.gettempdir()).resolve()
+    except (OSError, ProjectError):
+        return
+    root = project.parent if project.name.lower() == "data" else project      # the game folder; a data-only folder is its own
+    if root == scratch or root in scratch.parents:
+        raise ProjectError("The computer's temporary folder is inside the game folder, and a preview does not write "
+                           "there. Set the TEMP (or TMPDIR) folder to a place outside the game, or work on a copy "
+                           "of the game, then try again. Your text is still in the editor.")
+
+
+def preview_text_change(path, file: str, edited: str, progress: Callable | None = None) -> TextPreview:
+    """Plan carrying the edited text of one file's page into the project. Changes nothing. The text is checked
+    exactly as `plan-text` checks a file (it is written to a temporary file outside the project for that). May
+    raise ProjectError (the folder is not a project)."""
+    say(progress, "Checking your text against the project")
+    _refuse_temp_inside(Path(path))
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / text_name(file)
+            target.write_text(edited, encoding="utf-8", newline="")
+            try:
+                plan = make_text_plan(Path(path), [target])
+            except TextCheckError as e:
+                raise ProjectError(str(e).replace(str(target), "your text")) from None
+            lines = tuple(line.replace(str(target), "your text") for line in report.render_text_plan(plan))
+    except OSError as e:
+        raise ProjectError(f"Your text could not be checked ({e.strerror or e}). Check that you may read the game "
+                           "folder, that the temporary folder has room, and that no other program is holding the "
+                           "files open, then try again. Your text is still in the editor.") from None
+    return TextPreview(Path(path), plan, lines, plan.ok and bool(plan.changes))
+
+
+def apply_text_change(preview: TextPreview, progress: Callable | None = None) -> Outcome:
+    """Apply a text preview with `apply-text`'s own checks, backup and verification. Never raises."""
+    try:
+        result = apply_text_plan(preview.folder, preview.plan, progress=progress)
+    except NothingToApply as e:
+        return Outcome(False, (str(e),))
+    except ProjectError as e:
+        return Outcome(False, (str(e),))
+    except ApplyError as e:
+        return Outcome(False, tuple(str(e).splitlines()))
+    except OSError as e:
+        return Outcome(False, (_BACKUP_TROUBLE.format(error=e),))
+    files = result["files"]
+    lists = result["lists"]
+    return Outcome(True, (
+        f"Done: {lists} command {'list' if lists == 1 else 'lists'} changed in {len(files)} "
+        f"{'file' if len(files) == 1 else 'files'} ({', '.join(files)}).",
+        "Checked after writing: no other file changed, every changed list says what your text said, and the "
+        "changed files print and read back.",
+        "Backup of the originals: " + str(result["folder"]),
+        "To put everything back: Edit > Undo last change."))
+
+
 @dataclass(frozen=True)
 class Undoable:
     """What Undo would put back: `label` in a few words, empty when there is nothing; `problem` when the backups
@@ -351,6 +448,10 @@ def last_change(path) -> Undoable:
     last = operations[-1]
     pairs = last.get("pairs")
     label = "the last change"
+    if last.get("kind") == "text":
+        per_file = last.get("lists_per_file")
+        if isinstance(per_file, dict) and per_file:
+            label = "your text edit in " + ", ".join(sorted(str(name) for name in per_file))
     if last.get("kind") == "renumber" and isinstance(pairs, list):
         label = ", ".join(f"{p[0]} {p[1]} -> {p[2]}" for p in pairs if isinstance(p, list) and len(p) == 3) or label
     if last.get("status") == ROLLBACK_FAILED:
