@@ -363,7 +363,7 @@ class TextPreview:
     needs_confirmation: bool = False         # a warning never blocks (see the preview), so nothing to tick
 
 
-def _refuse_temp_inside(path: Path) -> None:
+def refuse_temp_inside(path: Path) -> None:
     """A preview writes nothing inside a game project, not even its temporary file: refuse when the system's
     temporary folder is inside it."""
     try:
@@ -383,7 +383,7 @@ def preview_text_change(path, file: str, edited: str, progress: Callable | None 
     exactly as `plan-text` checks a file (it is written to a temporary file outside the project for that). May
     raise ProjectError (the folder is not a project)."""
     say(progress, "Checking your text against the project")
-    _refuse_temp_inside(Path(path))
+    refuse_temp_inside(Path(path))
     try:
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / text_name(file)

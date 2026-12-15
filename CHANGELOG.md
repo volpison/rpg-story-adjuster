@@ -14,6 +14,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 - A search of a project with plugin commands no longer calls itself incomplete because of the editor's copy of the plugin command's arguments (command 657), which the game ignores.
 
 ### Added
+- In the window, **Edit in your own editor…** in the page-text editor opens the text in the program you choose (VS Code, Notepad, …). Save there and the text comes back into the window, where Preview, Apply and Undo work as before. See [Explore a project in a window](docs/user-guide/window.md).
 - In the window, **Edit text of this page…**: edit the text of a page, preview what it would change (a mistake is shown with its line), apply it with a backup and a check afterwards, and undo it with Edit → Undo last change. See [Explore a project in a window](docs/user-guide/window.md).
 - In the window, opening a project, previewing, applying and undoing now show a small progress window that names the step and the file being read or written ("Writing Map012.json (3 of 20)"), with a bar and the seconds so far, and the window no longer looks frozen. See [Explore a project in a window](docs/user-guide/window.md).
 - In the window you can give a switch or variable a new number: **Preview change…** shows the plan, **Apply** writes it with a backup and the check after writing, and **Edit → Undo last change…** puts it back. The window reads the project again afterwards. Close RPG Maker MZ first, and work on a copy. See [Explore a project in a window](docs/user-guide/window.md).

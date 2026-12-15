@@ -1,0 +1,104 @@
+"""Editing a page's text in the person's own editor (pure: no Qt).
+
+The text is written to a scratch file outside the game folder; the person's editor opens it; the window notices
+when it is saved and takes the text back into its own editor, where Preview and Apply work as always. Nothing
+here touches the game: the scratch file is not in it, and what comes back is only text, checked by the preview
+like any other text. The scratch folder is removed when the session ends."""
+from __future__ import annotations
+
+import re
+import shutil
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from rpg_story_adjuster.project import ProjectError
+from rpg_story_adjuster.printout import EXTENSION
+
+
+def scratch_name(title: str) -> str:
+    """A file name for a page title: "Map020.json · event 3 (EV003) · page 1" -> "Map020-event-3-EV003-page-1.rpgsa"."""
+    stem = re.sub(r"\.json\b", "", title, flags=re.IGNORECASE)
+    stem = re.sub(r"[^A-Za-z0-9]+", "-", stem).strip("-")[:80] or "page"
+    return stem + EXTENSION
+
+
+def editor_problem(editor: str) -> str:
+    """Why a chosen program cannot be used (a sentence), or an empty string."""
+    if not editor or not editor.strip():
+        return "No editor is chosen."
+    path = Path(editor)
+    if path.suffix.lower() in (".cmd", ".bat"):
+        return (f"{path.name} is a script, and a script cannot be started from here. Choose the program itself "
+                "(for example Code.exe, not code.cmd).")
+    if not path.is_file():
+        return f"{editor} is not a program that can be started (the file does not exist)."
+    return ""
+
+
+def command(editor: str, scratch: Path) -> list:
+    """The program and its one argument, as a list: nothing goes through a shell."""
+    return [str(editor), str(scratch)]
+
+
+def read_text(path: Path) -> str:
+    """The text an editor saved: UTF-8 (with or without a byte-order mark), line ends turned into \\n."""
+    raw = path.read_bytes()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise ProjectError("The file you saved is not UTF-8 text. Save it as UTF-8 in your editor (the text is "
+                           "read back as UTF-8) and save again.") from None
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+@dataclass
+class Session:
+    """One page's text in one scratch file. `poll()` gives the text each time the file was saved with new text."""
+    folder: Path
+    path: Path
+    last: str                                           # the text last written or read: a save of the same is no news
+    _stamp: tuple = field(default=(0, 0), repr=False)
+
+    @classmethod
+    def start(cls, title: str, text: str, refuse_temp_inside=None) -> "Session":
+        """Write `text` to a new scratch file. `refuse_temp_inside` (called first, may raise ProjectError) is the
+        check that the temporary folder is not inside the game. Raises ProjectError for anything that goes wrong."""
+        if refuse_temp_inside is not None:
+            refuse_temp_inside()
+        try:
+            folder = Path(tempfile.mkdtemp(prefix="rpgsa-"))
+            path = folder / scratch_name(title)
+            path.write_text(text, encoding="utf-8", newline="")
+        except OSError as e:
+            raise ProjectError(f"The text could not be written for your editor ({e.strerror or e}). Check that the "
+                               "temporary folder has room, then try again. Your text is still in the editor.") from None
+        session = cls(folder, path, text)
+        session._stamp = session._stat()
+        return session
+
+    def _stat(self) -> tuple:
+        try:
+            status = self.path.stat()
+        except OSError:
+            return (0, 0)
+        return (status.st_mtime_ns, status.st_size)
+
+    def poll(self) -> str | None:
+        """The new text when the file was saved with text different from the last, else None. Raises ProjectError
+        for a file that cannot be read as text (the person is told; the next save is looked at again)."""
+        stamp = self._stat()
+        if stamp == self._stamp or stamp == (0, 0):
+            return None
+        self._stamp = stamp
+        try:
+            text = read_text(self.path)
+        except OSError:
+            return None                                  # an editor in the middle of saving: look again next time
+        if text == self.last:
+            return None
+        self.last = text
+        return text
+
+    def close(self) -> None:
+        shutil.rmtree(self.folder, ignore_errors=True)
