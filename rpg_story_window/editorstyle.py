@@ -1,0 +1,259 @@
+"""Colours and indentation for the text of a page (pure: no Qt). The window's highlighter and the editor's
+Enter, Tab and Shift+Tab keys only ask this module what to do, so the rules can be tested without a screen.
+
+The words come from `rpg_story_adjuster.editorwords.vocabulary()`, the same table the VS Code and Vim files are
+generated from, so the built-in editor and the person's own editor colour the same words.
+
+`classify(line)` gives the coloured parts of one line, as `Span(start, end, kind)`. It never fails: a line it does not
+understand has no spans. A line is only coloured here; whether it is *right* is decided by the preview.
+
+The canonical indentation (two spaces) is what the printer writes: `file` and `end file` are not indented, `event`,
+`common event`, `troop` and `page` open a part, blocks (`if`, `loop`, `show choices`, ...) open one, `else` and
+`when` divide one, `end ...` closes one, and the text lines `|...|` sit under the command that owns them."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from functools import lru_cache
+
+from rpg_story_adjuster import editorwords
+
+WIDTH = 2
+
+# the commands whose lines of text (`|...|`) follow them, one level deeper (the printer's `TEXT_HEADS` and the
+# commands with a text body); a test reads the printed corpus to keep this list honest
+TEXT_COMMANDS = ("comment", "script", "show text", "show scrolling text", "plugin command")
+
+_MESSAGE_CODE = re.compile(r"\\(?:[A-Za-z]+\[[0-9]*\]|[{}$.|!<>^\\])")
+_STRING = re.compile(r'"(?:\\.|[^"\\])*"?')
+_ARGUMENT = re.compile(r"(?<![\w-])[a-z][a-z0-9_]*(?==)")
+_NUMBER = re.compile(r"(?<![\w.])-?[0-9]+(?!\w)")
+_OPERATOR = re.compile(r"\.\.|==|>=|<=|!=|\+=|-=|\*=|/=|%=|=|<|>")
+_IDENTIFIER = re.compile(r"(?<![\w-])[A-Za-z_][A-Za-z0-9_]*")
+_EXTRAS = re.compile(r"\s(@\{.*\})\s*$")
+
+KINDS = ("header", "comment", "textbar", "text", "code", "heading", "block", "flow", "command", "raw", "argument",
+         "value", "word", "number", "string", "operator", "extras")
+
+
+@dataclass(frozen=True)
+class Span:
+    start: int
+    end: int
+    kind: str
+
+
+@dataclass(frozen=True)
+class Style:
+    colour: str
+    bold: bool = False
+    italic: bool = False
+
+
+# one table per theme: kind -> Style. Chosen to be readable on a white or a near-black background.
+LIGHT = {
+    "header": Style("#7a7a7a", italic=True), "comment": Style("#6a8a3a", italic=True),
+    "textbar": Style("#a0a0a0"), "text": Style("#1f1f1f"), "code": Style("#b5651d", bold=True),
+    "heading": Style("#7b2d8e", bold=True), "block": Style("#0b5cad", bold=True), "flow": Style("#0b5cad"),
+    "command": Style("#1a6b4f", bold=True), "raw": Style("#b00020", bold=True), "argument": Style("#6b4e16"),
+    "value": Style("#9a3b00"), "word": Style("#005f87"), "number": Style("#1750eb"), "string": Style("#a31515"),
+    "operator": Style("#555555"), "extras": Style("#7a7a7a", italic=True),
+}
+DARK = {
+    "header": Style("#8c8c8c", italic=True), "comment": Style("#7fb35a", italic=True),
+    "textbar": Style("#707070"), "text": Style("#e6e6e6"), "code": Style("#e6a15c", bold=True),
+    "heading": Style("#d28df0", bold=True), "block": Style("#6cb6ff", bold=True), "flow": Style("#6cb6ff"),
+    "command": Style("#6fd3a8", bold=True), "raw": Style("#ff7b8a", bold=True), "argument": Style("#d9b36c"),
+    "value": Style("#ffa066"), "word": Style("#7fd0f5"), "number": Style("#8fb4ff"), "string": Style("#f08a8a"),
+    "operator": Style("#b0b0b0"), "extras": Style("#8c8c8c", italic=True),
+}
+THEMES = {"light": LIGHT, "dark": DARK}
+BACKGROUND = {"light": "#ffffff", "dark": "#1e1e1e"}
+FOREGROUND = {"light": "#1f1f1f", "dark": "#e6e6e6"}
+
+
+CHOICES = ("auto", "light", "dark")
+
+
+def resolve_theme(choice: str, window_is_dark: bool) -> str:
+    """"light" or "dark" for a remembered choice ("auto" follows the desktop; anything unknown counts as auto)."""
+    if choice in ("light", "dark"):
+        return choice
+    return "dark" if window_is_dark else "light"
+
+
+@lru_cache(maxsize=1)
+def _tables() -> dict:
+    vocab = editorwords.vocabulary()
+    starts = {}
+    for group, kind in (("headings", "heading"), ("blocks", "block"), ("flow", "flow"), ("commands", "command"),
+                        ("raw", "raw")):
+        for phrase in vocab[group]:
+            starts.setdefault(phrase, kind)
+    values = set(vocab["values"])
+    phrases = sorted(vocab["words"], key=len, reverse=True)
+    words = re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(p) for p in phrases) + r")(?![\w-])")
+    dividers = set(vocab["dividers"])
+    opens = (set(vocab["openers"]) - dividers - {"file"}) | {"raw list"}
+    closes = (set(vocab["closers"]) - {"end file"})
+    return {"starts": starts, "ordered": sorted(starts, key=len, reverse=True), "values": values, "words": words,
+            "dividers": dividers, "opens": opens, "closes": closes,
+            "conditional": {w: tuple(f) for w, f in vocab["conditional_openers"].items()}}
+
+
+def _first_phrase(text: str, candidates) -> str | None:
+    for phrase in candidates:                                # longest first
+        if text == phrase or text.startswith(phrase + " "):
+            return phrase
+    return None
+
+
+def classify(line: str) -> list:
+    """The coloured parts of one line (`Span`s, in order, not overlapping)."""
+    text = line.rstrip("\r\n")
+    stripped = text.lstrip()
+    if not stripped:
+        return []
+    lead = len(text) - len(stripped)
+    if stripped.startswith("#!"):
+        return [Span(lead, len(text), "header")]
+    if stripped.startswith("#"):
+        return [Span(lead, len(text), "comment")]
+    if stripped.startswith("|"):
+        return _text_line(text, lead)
+    t = _tables()
+    phrase = _first_phrase(stripped, t["ordered"])
+    spans = []
+    rest = lead
+    if phrase is not None:
+        rest = lead + len(phrase)
+        spans.append(Span(lead, rest, t["starts"][phrase]))
+    end = len(text)
+    found = _EXTRAS.search(text, rest)
+    if found:
+        spans_extras = Span(found.start(1), found.end(1), "extras")
+        end = found.start(1)
+    else:
+        spans_extras = None
+    spans.extend(_tokens(text, rest, end, t))
+    if spans_extras:
+        spans.append(spans_extras)
+    return sorted(spans, key=lambda s: s.start)
+
+
+def _text_line(text: str, lead: int) -> list:
+    last = text.rstrip().rfind("|")
+    if last <= lead:                                         # `|` alone, or an unfinished text line: only the bar
+        return [Span(lead, lead + 1, "textbar")]
+    spans = [Span(lead, lead + 1, "textbar")]
+    position = lead + 1
+    for code in _MESSAGE_CODE.finditer(text, lead + 1, last):
+        if code.start() > position:
+            spans.append(Span(position, code.start(), "text"))
+        spans.append(Span(code.start(), code.end(), "code"))
+        position = code.end()
+    if position < last:
+        spans.append(Span(position, last, "text"))
+    spans.append(Span(last, last + 1, "textbar"))
+    return spans
+
+
+def _tokens(text: str, start: int, end: int, t: dict) -> list:
+    """Strings, argument names, numbers, operators, named values and words in text[start:end]."""
+    spans, position = [], start
+    while position < end:
+        best = None
+        for kind, pattern in (("string", _STRING), ("argument", _ARGUMENT), ("number", _NUMBER),
+                              ("operator", _OPERATOR), ("word", t["words"]), ("identifier", _IDENTIFIER)):
+            found = pattern.search(text, position, end)
+            if found and found.end() > found.start() and (best is None or found.start() < best[0].start()):
+                best = (found, kind)
+        if best is None:
+            break
+        found, kind = best
+        if kind == "identifier":
+            kind = "value" if found.group() in t["values"] else None
+        if kind is not None:
+            spans.append(Span(found.start(), found.end(), kind))
+        position = found.end()
+    return spans
+
+
+# -- indentation ----------------------------------------------------------------------------------------------
+
+def indent_of(line: str) -> int:
+    return len(line) - len(line.lstrip(" "))
+
+
+def _line_kind(line: str) -> str | None:
+    """"open", "divide", "close" or None for a line, by its first words (text lines, comments and `file` are None)."""
+    stripped = line.strip()
+    if not stripped or stripped[0] in "#|":
+        return None
+    t = _tables()
+    phrase = _first_phrase(stripped, sorted(t["opens"] | t["dividers"] | t["closes"] | set(t["conditional"]),
+                                            key=len, reverse=True))
+    if phrase is None:
+        return None
+    if phrase in t["conditional"]:
+        flags = t["conditional"][phrase]
+        return "open" if any(flag in stripped.split() for flag in flags) else None
+    if phrase in t["dividers"]:
+        return "divide"
+    if phrase in t["closes"]:
+        return "close"
+    return "open"
+
+
+def _is_text_command(line: str) -> bool:
+    stripped = line.strip()
+    return bool(stripped) and _first_phrase(stripped, TEXT_COMMANDS) is not None
+
+
+def closer_indent(above: list, line: str) -> int | None:
+    """Where a closing or dividing line belongs: the indent of the line that opened its part. None when the line is
+    not a closer or divider, or no opener is found above it."""
+    kind = _line_kind(line)
+    if kind not in ("close", "divide"):
+        return None
+    depth = 0
+    for earlier in reversed(above):
+        k = _line_kind(earlier)
+        if k == "close":
+            depth += 1
+        elif k == "open":
+            if depth == 0:
+                return indent_of(earlier)
+            depth -= 1
+    return None
+
+
+def next_indent(lines: list) -> int:
+    """The indent for a new line after `lines[-1]` (already placed where it belongs)."""
+    last = lines[-1]
+    kind = _line_kind(last)
+    base = indent_of(last)
+    if kind in ("open", "divide") or _is_text_command(last):
+        return base + WIDTH
+    return base
+
+
+def enter(lines_before: list, current: str) -> tuple:
+    """What Enter does at the end of `current` (the line being left): (the text that line becomes, the indent of the
+    new line). A closing or dividing line moves back to where its part began; a blank line is left as it is."""
+    placed = current
+    if current.strip():
+        target = closer_indent(lines_before, current)
+        if target is not None and target != indent_of(current):
+            placed = " " * target + current.lstrip(" ")
+    return placed, next_indent([*lines_before, placed]) if placed.strip() else indent_of(current)
+
+
+def tab_stop(column: int) -> int:
+    """How many spaces a Tab inserts at a column: up to the next multiple of the width."""
+    return WIDTH - (column % WIDTH)
+
+
+def dedent_amount(line: str) -> int:
+    """How many leading spaces Shift+Tab removes from a line (up to one width, never into the text)."""
+    return min(WIDTH, indent_of(line)) if indent_of(line) % WIDTH == 0 else indent_of(line) % WIDTH

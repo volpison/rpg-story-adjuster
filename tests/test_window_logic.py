@@ -205,7 +205,7 @@ def _fake_pyside():
                           types.ModuleType("PySide6.QtWidgets"))
     core.Qt = _Any()
     gui.QAction = Switch
-    for name in ("QColor", "QFontDatabase", "QKeySequence", "QTextCursor", "QTextFormat"):
+    for name in ("QActionGroup", "QColor", "QFontDatabase", "QKeySequence", "QTextCursor", "QTextFormat"):
         setattr(gui, name, _Any())                     # used as namespaces or called: an instance does both
     widgets.QMainWindow = Main
     widgets.QPushButton = Switch
@@ -224,8 +224,12 @@ def _fake_pyside():
     widgets.QTextEdit = types.SimpleNamespace(ExtraSelection=Selection)
     widgets.QTreeWidget = Tree
     widgets.QTreeWidgetItem = Item
+    colours = types.ModuleType("rpg_story_window.code_edit")          # the colours need real Qt: the smoke test has them
+    colours.RpgsaHighlighter = _Any
+    colours.apply_theme = lambda edit, highlighter, choice: "light"
+    colours.CodeEdit = _Any
     return {"PySide6": types.ModuleType("PySide6"), "PySide6.QtCore": core, "PySide6.QtGui": gui,
-            "PySide6.QtWidgets": widgets}
+            "PySide6.QtWidgets": widgets, "rpg_story_window.code_edit": colours}
 
 
 class WindowLogic(unittest.TestCase):
@@ -233,7 +237,12 @@ class WindowLogic(unittest.TestCase):
         import tempfile
         self.saved = {k: sys.modules.get(k) for k in ("PySide6", "PySide6.QtCore", "PySide6.QtGui",
                                                       "PySide6.QtWidgets", "rpg_story_window.window",
-                                                      "rpg_story_window.change_dialog")}
+                                                      "rpg_story_window.change_dialog",
+                                                      "rpg_story_window.code_edit")}
+        import os
+        self.config = tempfile.TemporaryDirectory()                    # the window remembers settings: not the real ones
+        self._config_before = os.environ.get("RPGSA_CONFIG")
+        os.environ["RPGSA_CONFIG"] = self.config.name
         sys.modules.update(_fake_pyside())
         sys.modules.pop("rpg_story_window.window", None)
         sys.modules.pop("rpg_story_window.change_dialog", None)
@@ -251,7 +260,13 @@ class WindowLogic(unittest.TestCase):
         self.folder = write_project(Path(self.tmp.name) / "data", project_data())
 
     def tearDown(self):
+        import os
         self.tmp.cleanup()
+        self.config.cleanup()
+        if self._config_before is None:
+            os.environ.pop("RPGSA_CONFIG", None)
+        else:
+            os.environ["RPGSA_CONFIG"] = self._config_before
         for key, value in self.saved.items():
             if value is None:
                 sys.modules.pop(key, None)
@@ -562,6 +577,16 @@ class WindowLogic(unittest.TestCase):
         finally:
             self.window.viewmodel.last_change = real_last
         self.assertEqual(self.messages[-1], ("Cannot read the backups", "newer tool"))
+
+    def test_the_colour_choice_is_remembered_and_nonsense_is_ignored(self):
+        from rpg_story_window import settings
+        win = self.make()
+        self.assertEqual(win.theme_choice, "auto")
+        win.set_theme("dark")
+        self.assertEqual((win.theme_choice, settings.get("editor_theme")), ("dark", "dark"))
+        win.set_theme("purple")
+        self.assertEqual((win.theme_choice, settings.get("editor_theme")), ("dark", "dark"))
+        self.assertEqual(self.make().theme_choice, "dark")                # the next window starts with it
 
 
 if __name__ == "__main__":
