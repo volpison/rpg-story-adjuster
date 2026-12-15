@@ -272,6 +272,33 @@ class ViewModelTests(unittest.TestCase):
         self.assertEqual(list(inside.iterdir()), [])
         self.assertEqual(self.files_bytes(), before)
 
+    def test_a_temporary_folder_inside_the_game_folder_beside_the_data_folder_is_refused_too(self):
+        page, edited = self.edited_page()
+        game = self.folder.parent                                  # the folder that holds `data`
+        old = tempfile.tempdir
+        tempfile.tempdir = str(game)
+        try:
+            with self.assertRaises(ProjectError):
+                viewmodel.preview_text_change(game, page.file, edited)
+        finally:
+            tempfile.tempdir = old
+
+    def test_a_data_only_project_directly_under_the_temporary_folder_can_be_previewed(self):
+        scratch = Path(self.tmp.name) / "scratch"
+        scratch.mkdir()
+        folder = write_project(scratch / "GameData", project_data())
+        loaded = viewmodel.load(folder)
+        node = next(n for n in loaded.tree if n.title == "Map001.json")
+        page = viewmodel.page_text(loaded, next(p for p in node.children[0].children if p.title == "page 1"))
+        old = tempfile.tempdir
+        tempfile.tempdir = str(scratch)
+        try:
+            preview = viewmodel.preview_text_change(folder, page.file, page.text.replace("if variable 4 >= 10",
+                                                                                      "if variable 4 >= 11"))
+        finally:
+            tempfile.tempdir = old
+        self.assertTrue(preview.can_apply)
+
     def test_a_temporary_folder_that_fails_is_a_message_so_the_editor_can_come_back(self):
         from unittest import mock
         page, edited = self.edited_page()
