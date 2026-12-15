@@ -6,13 +6,13 @@ command's records and lines marked, together."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QColor, QFontDatabase, QKeySequence, QTextCursor, QTextFormat
+from PySide6.QtGui import QAction, QActionGroup, QColor, QFontDatabase, QKeySequence, QTextCursor, QTextFormat
 from PySide6.QtWidgets import (QComboBox, QCompleter, QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
                                QSplitter, QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from rpg_story_adjuster.project import ProjectError
-from rpg_story_window import external_editor, settings, viewmodel
+from rpg_story_window import code_edit, editorstyle, external_editor, settings, viewmodel
 from rpg_story_window.change_dialog import ChangeDialog
 
 EMPTY_HELP = ("Open a project folder with File → Open project… (the folder with the game, or its data folder).\n"
@@ -40,6 +40,10 @@ class MainWindow(QMainWindow):
         self.properties.setReadOnly(True)
         self.records = QPlainTextEdit()
         self.text = QPlainTextEdit()
+        self.text_colours = code_edit.RpgsaHighlighter(self.text.document())
+        self.theme_choice = str(settings.get("editor_theme", "auto") or "auto")
+        if self.theme_choice not in editorstyle.CHOICES:
+            self.theme_choice = "auto"
         for edit in (self.records, self.text):
             edit.setReadOnly(True)
             edit.setFont(mono)
@@ -141,6 +145,18 @@ class MainWindow(QMainWindow):
         self.edit_text_action.setEnabled(False)
         self.edit_text_action.triggered.connect(self.edit_text)
         edit_menu.addAction(self.edit_text_action)
+        view_menu = self.menuBar().addMenu("View")
+        colours = view_menu.addMenu("Colours of the text")
+        self.theme_actions = {}
+        group = QActionGroup(self)
+        for choice, label in (("auto", "Like the desktop"), ("light", "Light"), ("dark", "Dark")):
+            action = QAction(label, self, checkable=True)
+            action.setChecked(choice == self.theme_choice)
+            action.triggered.connect(lambda _checked=False, c=choice: self.set_theme(c))
+            group.addAction(action)
+            colours.addAction(action)
+            self.theme_actions[choice] = action
+        code_edit.apply_theme(self.text, self.text_colours, self.theme_choice)
         choose_editor_action = QAction("Choose your own editor…", self)
         choose_editor_action.triggered.connect(self.choose_editor)
         edit_menu.addAction(choose_editor_action)
@@ -347,8 +363,21 @@ class MainWindow(QMainWindow):
     def _run_text_editor(self, page, text: str):
         """Show the editor; the text to preview, or None when it was closed. One place to replace in tests."""
         from rpg_story_window.text_dialog import TextEditDialog
-        dialog = TextEditDialog(page.title, text, self, original=page.text, external=self._external_hooks())
+        dialog = TextEditDialog(page.title, text, self, original=page.text, external=self._external_hooks(),
+                                theme=self.theme_choice, on_theme=self.set_theme)
         return dialog.edited if dialog.exec() == QDialog.DialogCode.Accepted else None
+
+    def set_theme(self, choice: str) -> None:
+        """Colours of the text: "auto", "light" or "dark". Remembered for the next run."""
+        if choice not in editorstyle.CHOICES:
+            return
+        self.theme_choice = choice
+        code_edit.apply_theme(self.text, self.text_colours, choice)
+        self.theme_actions[choice].setChecked(True)
+        if not settings.put("editor_theme", choice):
+            self._inform("Not remembered", "The colours are changed for now, but the choice could not be saved, so "
+                                           "the next start uses the earlier one. "
+                         + (settings.refusal() or "The settings file could not be written."))
 
     def _external_hooks(self):
         """What the text editor needs to hand the text to the person's own program."""

@@ -804,3 +804,18 @@ Decided:
 Left out: watching the game's own files, several pages at once, an automatic choice of editor, a program-specific hand-over (jump to a line).
 
 Checked here: the pure parts by unit tests (names, problems, BOM/CRLF, invalid text, session start/poll/close, the temp-folder refusal, settings). Not checked here: the dialog and the window wiring with real PySide6 and a real editor; the smoke test has a step with a fake launcher.
+
+## 2026-12-15: colours, indentation and themes in the built-in editor
+
+What: `editorstyle.py` (rules, no Qt), `code_edit.py` (highlighter and `CodeEdit`), a colour choice in the text dialog and in View.
+
+Decided:
+* *One vocabulary.* The colours come from `editorwords.vocabulary()`, like the generated VS Code and Vim files; a new form in a table is coloured after the next release without a second list to keep. The only list written here is `TEXT_COMMANDS` (the commands with `|...|` lines under them), and a test reads the printed corpus to keep it honest.
+* *The rules are pure and tested on the corpus.* Pressing Enter after each canonical line and typing the next line gives the canonical indentation (363 pairs in the golden files); the Qt class only calls them. The smoke test types a small block with real key events.
+* *Indentation is help, never a rule.* The parser ignores indentation, so a wrong guess costs nothing; Tab is two spaces (never a tab character, which is the printer's width), and `raw` commands and their continuation lines are left to the person.
+* *Three choices, no custom palette:* like the desktop (the window's own lightness), light, dark. The choice is remembered in the settings file and shared by the dialog, the View menu and the window's text pane. Colours are explicit (background and text) so the two themes look the same on any desktop; the tables were picked for contrast on white and on near-black but are not checked against a colour-blindness simulation.
+* *One line at a time.* The highlighter has no state across lines, so a page of thousands of lines stays quick; the price is that nothing is coloured by what is above it (an unterminated string colours to the end of its line only).
+
+Left out: a find box, line numbers, bracket matching, a colour picker, auto-closing quotes.
+
+Checked here: the pure rules (colour spans on the corpus, indentation on every canonical pair, themes complete) and the window logic against the stand-in. Not checked here: the real highlighter and keys; the smoke test has a step for them.

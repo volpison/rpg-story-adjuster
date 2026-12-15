@@ -337,6 +337,68 @@ def main() -> int:
                 assert shown[-1][0] == "Undone", shown[-1]
                 assert snapshot() == before, "Undo did not put every file back"
 
+        with step("the editor: colours, Enter keeps the indentation, Tab and Shift+Tab, light and dark") as s:
+            from PySide6.QtCore import Qt
+            from PySide6.QtTest import QTest
+            from rpg_story_window.code_edit import CodeEdit
+            edit = CodeEdit(choice="light")
+            edit.show()
+
+            def type_lines(*lines):
+                for number, line in enumerate(lines):
+                    if number:
+                        QTest.keyClick(edit, Qt.Key.Key_Return)
+                    for char in line:
+                        QTest.keyClicks(edit, char)
+            type_lines("  page 1", "if variable 4 >= 10", "wait 3", "else", "wait 1", "end if", "end page", "")
+            pump()
+            got = edit.toPlainText().split("\n")[:-1]               # the last line is the empty one after Enter
+            assert got == ["  page 1", "    if variable 4 >= 10", "      wait 3", "    else", "      wait 1",
+                           "    end if", "  end page"], got
+            edit.setPlainText("x")
+            edit.moveCursor(edit.textCursor().MoveOperation.End)
+            QTest.keyClick(edit, Qt.Key.Key_Tab)
+            assert edit.toPlainText() == "x ", repr(edit.toPlainText())
+            edit.setPlainText("    a\n    b")
+            edit.selectAll()
+            QTest.keyClick(edit, Qt.Key.Key_Backtab)
+            assert edit.toPlainText() == "  a\n  b", repr(edit.toPlainText())
+            QTest.keyClick(edit, Qt.Key.Key_Tab)
+            assert edit.toPlainText() == "    a\n    b", repr(edit.toPlainText())
+            edit.setPlainText("set switch 5 = OFF")
+            pump()
+            formats = {f.format.foreground().color().name() for f in edit.document().firstBlock().layout().formats()}
+            assert len(formats) >= 3, "the line has no colours"
+            light_background = edit.styleSheet()
+            edit.set_theme_choice("dark")
+            assert edit.theme == "dark" and edit.styleSheet() != light_background
+            edit.setPlainText("|😀Hi \\C[2]x|")                        # Qt counts an emoji as two units
+            pump()
+            colours = {(f.start, f.length): f.format.foreground().color().name()
+                       for f in edit.document().firstBlock().layout().formats()}
+            assert (6, 5) in colours and (1, 5) in colours and colours[(6, 5)] != colours[(1, 5)], colours   # the code, and "😀Hi "
+            edit.setPlainText("abc")
+            cursor = edit.textCursor()
+            cursor.setPosition(1)
+            cursor.setPosition(2, cursor.MoveMode.KeepAnchor)
+            edit.setTextCursor(cursor)
+            QTest.keyClick(edit, Qt.Key.Key_Return)
+            assert edit.toPlainText() == "a\nc", repr(edit.toPlainText())
+            edit.undo()
+            assert edit.toPlainText() == "abc", "one Undo did not restore the text: " + repr(edit.toPlainText())
+            desktop = CodeEdit(choice="auto").theme                  # what "like the desktop" means on this computer
+            for before in ("dark", "light", "dark"):
+                edit.set_theme_choice(before)
+                edit.set_theme_choice("auto")
+                assert edit.theme == desktop, f"auto after {before} gave {edit.theme}, the desktop is {desktop}"
+            edit.setReadOnly(True)
+            edit.setPlainText("a")
+            edit.moveCursor(edit.textCursor().MoveOperation.End)
+            QTest.keyClick(edit, Qt.Key.Key_Tab)
+            assert edit.toPlainText() == "a", "a read-only editor changed"
+            edit.close()
+            s.note = "Enter, Tab, Shift+Tab, colours, dark"
+
         if not args.project:
             with step("edit a page in your own editor: scratch file, read-only, text comes back, folder removed") as s:
                 from rpg_story_window.text_dialog import ExternalHooks, TextEditDialog
