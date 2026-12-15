@@ -60,7 +60,7 @@ class SessionTests(unittest.TestCase):
         self.assertIsNone(session.poll())                        # nothing saved yet
         session.path.write_text("one\n", encoding="utf-8")       # saved, but the same text
         self.assertIsNone(session.poll())
-        session.path.write_text("two two\r\n", encoding="utf-8")
+        session.path.write_text("two two\r\n", encoding="utf-8", newline="")
         self.assertEqual(session.poll(), "two two\n")
         self.assertIsNone(session.poll())                        # reported once
         folder = session.folder
