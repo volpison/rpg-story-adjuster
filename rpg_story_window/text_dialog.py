@@ -12,11 +12,11 @@ HELP = ("Change the commands between the \"page\" line and \"end page\" (see the
 
 
 class TextEditDialog(QDialog):
-    def __init__(self, title: str, text: str, parent=None):
+    def __init__(self, title: str, text: str, parent=None, original: str | None = None):
         super().__init__(parent)
         self.setWindowTitle("Edit the text of " + title)
         self.resize(900, 640)
-        self.original = text
+        self.original = text if original is None else original      # what the page said: `changed` compares with it
         self.editor = QPlainTextEdit()
         self.editor.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         self.editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)

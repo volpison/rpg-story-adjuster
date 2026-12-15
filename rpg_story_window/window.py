@@ -344,7 +344,7 @@ class MainWindow(QMainWindow):
     def _run_text_editor(self, page, text: str):
         """Show the editor; the text to preview, or None when it was closed. One place to replace in tests."""
         from rpg_story_window.text_dialog import TextEditDialog
-        dialog = TextEditDialog(page.title, text, self)
+        dialog = TextEditDialog(page.title, text, self, original=page.text)
         return dialog.edited if dialog.exec() == QDialog.DialogCode.Accepted else None
 
     def undo_change(self) -> None:

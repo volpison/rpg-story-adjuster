@@ -256,6 +256,31 @@ class ViewModelTests(unittest.TestCase):
         self.assertFalse(preview.can_apply)
         self.assertIn("changed since", "\n".join(preview.lines))
 
+    def test_a_temporary_folder_inside_the_project_is_refused_and_nothing_is_written_there(self):
+        page, edited = self.edited_page()
+        inside = self.folder / "tmp"
+        inside.mkdir()
+        before = self.files_bytes()
+        old = tempfile.tempdir
+        tempfile.tempdir = str(inside)
+        try:
+            with self.assertRaises(ProjectError) as raised:
+                viewmodel.preview_text_change(self.folder, page.file, edited)
+        finally:
+            tempfile.tempdir = old
+        self.assertIn("temporary folder is inside the game folder", str(raised.exception))
+        self.assertEqual(list(inside.iterdir()), [])
+        self.assertEqual(self.files_bytes(), before)
+
+    def test_a_temporary_folder_that_fails_is_a_message_so_the_editor_can_come_back(self):
+        from unittest import mock
+        page, edited = self.edited_page()
+        with mock.patch.object(Path, "write_text", side_effect=OSError(28, "No space left on device")):
+            with self.assertRaises(ProjectError) as raised:
+                viewmodel.preview_text_change(self.folder, page.file, edited)
+        self.assertIn("No space left on device", str(raised.exception))
+        self.assertIn("still in the editor", str(raised.exception))
+
     def test_an_edit_is_applied_checked_and_undone(self):
         page, edited = self.edited_page()
         before = self.files_bytes()

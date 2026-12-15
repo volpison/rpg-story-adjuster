@@ -303,6 +303,11 @@ def main() -> int:
                 page = win._page
                 dialog = TextEditDialog(page.title, page.text, win)
                 assert not dialog.changed and dialog.edited == page.text
+                asked = []
+                dialog.confirm_discard = lambda: (asked.append(1), True)[1]
+                dialog.reject()
+                assert not asked and dialog.result() == 0, "closing an unchanged editor asked a question"
+                dialog = TextEditDialog(page.title, page.text, win)
                 dialog.editor.setPlainText(page.text.replace("if variable 4 >= 10", "if variable 4 >= 11"))
                 assert dialog.changed
                 asked = []
@@ -311,6 +316,9 @@ def main() -> int:
                 assert asked and dialog.result() == 0, "closing with changes did not ask, or closed anyway"
                 dialog.confirm_discard = lambda: True
                 dialog.reject()
+                draft = page.text.replace("if variable 4 >= 10", "if variable 4 >= 11")
+                back = TextEditDialog(page.title, draft, win, original=page.text)       # the editor coming back
+                assert back.changed, "a draft that comes back counts as unchanged"
                 before = snapshot()
                 shown = []
                 win._run_dialog = lambda dialog: (shown.append(dialog), True)[1]

@@ -363,22 +363,40 @@ class TextPreview:
     needs_confirmation: bool = False         # a warning never blocks (see the preview), so nothing to tick
 
 
+def _refuse_temp_inside(path: Path) -> None:
+    """A preview writes nothing inside a game project, not even its temporary file: refuse when the system's
+    temporary folder is inside it."""
+    try:
+        project = data_folder(path).resolve()
+        scratch = Path(tempfile.gettempdir()).resolve()
+    except (OSError, ProjectError):
+        return
+    roots = {project, project.parent}
+    if any(root == scratch or root in scratch.parents for root in roots):
+        raise ProjectError("The computer's temporary folder is inside the game folder, and a preview does not write "
+                           "there. Set the TEMP (or TMPDIR) folder to a place outside the game, or work on a copy "
+                           "of the game, then try again. Your text is still in the editor.")
+
+
 def preview_text_change(path, file: str, edited: str, progress: Callable | None = None) -> TextPreview:
     """Plan carrying the edited text of one file's page into the project. Changes nothing. The text is checked
     exactly as `plan-text` checks a file (it is written to a temporary file outside the project for that). May
     raise ProjectError (the folder is not a project)."""
     say(progress, "Checking your text against the project")
-    with tempfile.TemporaryDirectory() as folder:
-        target = Path(folder) / text_name(file)
-        target.write_text(edited, encoding="utf-8", newline="")
-        try:
-            plan = make_text_plan(Path(path), [target])
-        except TextCheckError as e:
-            raise ProjectError(str(e).replace(str(target), "your text")) from None
-        except OSError as e:
-            raise ProjectError(f"The project could not be read ({e.strerror or e}). Check that you may read the game "
-                               "folder and that no other program is holding it open, then try again.") from None
-        lines = tuple(line.replace(str(target), "your text") for line in report.render_text_plan(plan))
+    _refuse_temp_inside(Path(path))
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / text_name(file)
+            target.write_text(edited, encoding="utf-8", newline="")
+            try:
+                plan = make_text_plan(Path(path), [target])
+            except TextCheckError as e:
+                raise ProjectError(str(e).replace(str(target), "your text")) from None
+            lines = tuple(line.replace(str(target), "your text") for line in report.render_text_plan(plan))
+    except OSError as e:
+        raise ProjectError(f"Your text could not be checked ({e.strerror or e}). Check that you may read the game "
+                           "folder, that the temporary folder has room, and that no other program is holding the "
+                           "files open, then try again. Your text is still in the editor.") from None
     return TextPreview(Path(path), plan, lines, plan.ok and bool(plan.changes))
 
 
