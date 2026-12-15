@@ -116,38 +116,55 @@ class TextEditDialog(QDialog):
         self.banner.setVisible(True)
         self._clock.start(POLL_MS)
 
-    def _load_saved(self) -> None:
-        """Take the text the editor saved, when it saved something new."""
+    def _load_saved(self) -> bool:
+        """Take the text the editor saved, when it saved something new. False when the saved file cannot be read
+        (the sentence is in the banner)."""
         if self.session is None:
-            return
+            return True
         try:
             text = self.session.poll()
         except ProjectError as e:
             self.waiting.setText(str(e))
-            return
+            return False
         if text is not None:
             self.editor.setPlainText(text)
             self.waiting.setText("Loaded the text saved in your editor at " + time.strftime("%H:%M:%S")
                                  + ". Save again to load again, or use Preview changes….")
+        return True
 
-    def stop_external(self) -> None:
-        """Take what was saved last, end the session and give the text back to this editor."""
+    def confirm_drop_saved(self) -> bool:
+        """The last save could not be read; may the session end without it? One place to replace in tests."""
+        answer = QMessageBox.question(self, "The last save cannot be read",
+                                      self.waiting.text() + "\n\nStop anyway? The text stays as it is in this window, "
+                                      "without what you saved last.")
+        return answer == QMessageBox.StandardButton.Yes
+
+    def stop_external(self) -> bool:
+        """Take what was saved last, end the session and give the text back to this editor. False (and the session
+        stays) when the last save cannot be read and the person does not want to go on without it."""
         if self.session is None:
-            return
-        self._load_saved()
+            return True
+        if not self._load_saved() and not self.confirm_drop_saved():
+            return False
+        self._end_session()
+        return True
+
+    def _end_session(self) -> None:
         self._clock.stop()
-        self.session.close()
+        if self.session is not None:
+            self.session.close()
         self.session = None
         self.editor.setReadOnly(False)
         self.external_button.setEnabled(True)
         self.banner.setVisible(False)
 
     def accept(self) -> None:
-        self.stop_external()                                  # a save just before the click is not lost
-        super().accept()
+        if self.stop_external():                              # a save just before the click is not lost
+            super().accept()
 
     def reject(self) -> None:
-        self._load_saved()                                    # a save just before closing counts as a change
+        if self.session is not None and not self._load_saved() and not self.confirm_drop_saved():
+            return                                            # a save just before closing counts as a change
         if not self.changed or self.confirm_discard():
-            self.stop_external()
+            self._end_session()
             super().reject()

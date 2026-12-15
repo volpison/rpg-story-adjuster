@@ -66,11 +66,14 @@ class Session:
         check that the temporary folder is not inside the game. Raises ProjectError for anything that goes wrong."""
         if refuse_temp_inside is not None:
             refuse_temp_inside()
+        folder = None
         try:
             folder = Path(tempfile.mkdtemp(prefix="rpgsa-"))
             path = folder / scratch_name(title)
             path.write_text(text, encoding="utf-8", newline="")
         except OSError as e:
+            if folder is not None:
+                shutil.rmtree(folder, ignore_errors=True)         # no Session exists to close it later
             raise ProjectError(f"The text could not be written for your editor ({e.strerror or e}). Check that the "
                                "temporary folder has room, then try again. Your text is still in the editor.") from None
         session = cls(folder, path, text)
@@ -90,11 +93,12 @@ class Session:
         stamp = self._stat()
         if stamp == self._stamp or stamp == (0, 0):
             return None
-        self._stamp = stamp
         try:
             text = read_text(self.path)
         except OSError:
             return None                                  # an editor in the middle of saving: look again next time
+        # the stamp is kept only after a good read, so an unreadable save is looked at again (and reported again)
+        self._stamp = stamp
         if text == self.last:
             return None
         self.last = text

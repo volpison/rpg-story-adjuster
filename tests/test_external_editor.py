@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import tempfile
@@ -85,6 +86,34 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(session.poll(), "fixed!")
 
 
+class StampTests(unittest.TestCase):
+    def test_unreadable_save_is_looked_at_again(self):
+        session = ee.Session.start("x", "a")
+        self.addCleanup(session.close)
+        session.path.write_text("b", encoding="utf-8")
+        real = ee.read_text
+        ee.read_text = lambda path: (_ for _ in ()).throw(PermissionError("busy"))
+        try:
+            self.assertIsNone(session.poll())
+        finally:
+            ee.read_text = real
+        self.assertEqual(session.poll(), "b")                    # same stat, but the save was not taken yet
+
+    def test_failed_write_leaves_no_folder(self):
+        before = set(Path(tempfile.gettempdir()).glob("rpgsa-*"))
+        real = Path.write_text
+
+        def broken(self, *a, **k):
+            raise OSError("disk full")
+        Path.write_text = broken
+        try:
+            with self.assertRaises(ProjectError):
+                ee.Session.start("x", "a")
+        finally:
+            Path.write_text = real
+        self.assertEqual(set(Path(tempfile.gettempdir()).glob("rpgsa-*")), before)
+
+
 class SettingsTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -108,6 +137,25 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(settings.load(), {})
         self.assertTrue(settings.put("a", 1))
         self.assertEqual(settings.get("a"), 1)
+
+    def test_file_is_versioned_and_keeps_unknown_keys(self):
+        self.folder.mkdir(parents=True)
+        self.file.write_text('{"file_type": "rpg-story-adjuster-window-settings", "schema_version": 1, '
+                             '"min_reader_version": 1, "later_key": [1]}', encoding="utf-8")
+        self.assertTrue(settings.put("a", "x"))
+        written = json.loads(self.file.read_text(encoding="utf-8"))
+        self.assertEqual((written["schema_version"], written["min_reader_version"], written["later_key"], written["a"]),
+                         (1, 1, [1], "x"))
+        self.assertEqual(sorted(settings.load()), ["a", "later_key"])
+        self.assertEqual([p.name for p in self.folder.iterdir()], ["window.json"])     # no temporary file left
+
+    def test_newer_file_is_refused_and_left_alone(self):
+        self.folder.mkdir(parents=True)
+        newer = '{"file_type": "rpg-story-adjuster-window-settings", "schema_version": 9, "min_reader_version": 9, "a": 1}'
+        self.file.write_text(newer, encoding="utf-8")
+        self.assertEqual(settings.load(), {})
+        self.assertFalse(settings.put("a", 2))
+        self.assertEqual(self.file.read_text(encoding="utf-8"), newer)
 
     def test_unwritable_place_is_false_not_a_crash(self):
         blocker = Path(self.tmp.name) / "blocker"

@@ -341,7 +341,13 @@ def main() -> int:
             with step("edit a page in your own editor: scratch file, read-only, text comes back, folder removed") as s:
                 from rpg_story_window.text_dialog import ExternalHooks, TextEditDialog
                 from rpg_story_window import external_editor
+                page_item = next(item for item in walk_items(win.tree.invisibleRootItem())
+                                 if (win._node_of(item) is not None and win._node_of(item).kind == "page"
+                                     and viewmodel.page_text(win.loaded, win._node_of(item)) is not None))
+                win.tree.setCurrentItem(page_item)               # Undo reopened the project: choose a page again
+                pump()
                 page = win._page
+                assert page is not None, "no page is selected"
                 inform = []
                 launched = []
                 sessions = []
@@ -376,6 +382,14 @@ def main() -> int:
                 scratch2.write_text(page.text, encoding="utf-8", newline="")
                 dialog.accept()                                       # a save just before the click is not lost
                 assert dialog.edited == page.text and not scratch2.parent.exists()
+                dialog.start_external()                               # an unreadable save keeps the session
+                unreadable = launched[-1][1]
+                unreadable.write_bytes(b"\xff\xfe bad")
+                assert dialog._load_saved() is False and "UTF-8" in dialog.waiting.text()
+                dialog.confirm_drop_saved = lambda: False
+                assert dialog.stop_external() is False and dialog.session is not None and unreadable.exists()
+                dialog.confirm_drop_saved = lambda: True
+                assert dialog.stop_external() is True and dialog.session is None and not unreadable.parent.exists()
                 failing = TextEditDialog(page.title, page.text, win, original=page.text,
                                          external=ExternalHooks(lambda: "x.exe", start, lambda e, p: "could not start", hooks.inform))
                 failing.start_external()

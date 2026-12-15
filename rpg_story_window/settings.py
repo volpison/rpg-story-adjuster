@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from pathlib import Path
 
 FOLDER_NAME = "rpg-story-adjuster"
@@ -19,23 +20,55 @@ def settings_path() -> Path:
     return Path(base) / FOLDER_NAME / FILE_NAME
 
 
-def load() -> dict:
+FILE_TYPE = "rpg-story-adjuster-window-settings"
+SCHEMA_VERSION = 1                 # the version this program writes
+_META = ("file_type", "schema_version", "min_reader_version")
+
+
+def _read() -> tuple[dict, bool]:
+    """(the settings, whether the file is from a newer program and must be left alone)."""
     try:
         value = json.loads(settings_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {}
-    return value if isinstance(value, dict) else {}
+        return {}, False
+    if not isinstance(value, dict):
+        return {}, False
+    if value.get("file_type", FILE_TYPE) != FILE_TYPE:
+        return {}, True                                      # someone else's file: do not overwrite it
+    needed = value.get("min_reader_version", 1)
+    if isinstance(needed, int) and needed > SCHEMA_VERSION:
+        return {}, True                                      # written by a newer program: ask again, never overwrite
+    return value, False
+
+
+def load() -> dict:
+    """The settings (unknown keys included). A missing, damaged, foreign or newer file is the same as none."""
+    values, refused = _read()
+    return {} if refused else {k: v for k, v in values.items() if k not in _META}
 
 
 def save(values: dict) -> bool:
-    """Write the settings; False when that was not possible (the window then simply asks again next time)."""
+    """Write the settings; False when that was not possible (the window then simply asks again next time), also
+    when the file on disk is from a newer program, which is left as it is."""
+    _, refused = _read()
+    if refused:
+        return False
     path = settings_path()
+    document = {**values, "file_type": FILE_TYPE, "schema_version": SCHEMA_VERSION, "min_reader_version": 1}
+    temporary = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_name(path.name + ".tmp")
-        temporary.write_text(json.dumps(values, indent=2, sort_keys=True), encoding="utf-8")
+        handle, name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
+        temporary = Path(name)
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            out.write(json.dumps(document, indent=2, sort_keys=True))
         os.replace(temporary, path)
     except OSError:
+        if temporary is not None:
+            try:
+                temporary.unlink()
+            except OSError:
+                pass
         return False
     return True
 

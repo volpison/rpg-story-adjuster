@@ -370,7 +370,9 @@ def refuse_temp_inside(path: Path) -> None:
         project = data_folder(path).resolve()
         scratch = Path(tempfile.gettempdir()).resolve()
     except (OSError, ProjectError):
-        return
+        raise ProjectError("The game folder cannot be found any more, so it cannot be checked that the temporary "
+                           "folder is outside it. Open the project again (File, Open project…). Your text is still "
+                           "in the editor.") from None
     root = project.parent if project.name.lower() == "data" else project      # the game folder; a data-only folder is its own
     if root == scratch or root in scratch.parents:
         raise ProjectError("The computer's temporary folder is inside the game folder, and a preview does not write "

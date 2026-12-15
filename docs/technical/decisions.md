@@ -798,6 +798,9 @@ Decided:
 * *The program is chosen once and remembered* (Windows has no program for `.rpgsa`). `.cmd` and `.bat` files are refused, because they need a shell; it is started with an argument list, never through a shell.
 * *UTF-8 only*, with or without BOM, any line ends; anything else is a message and the text stays.
 
+* *The settings file is versioned* (`file_type`, `schema_version`, `min_reader_version`, unknown keys kept); a file from a newer program or of another type is not read and not overwritten, and the window asks again. Saves use a unique temporary file, so two windows cannot overwrite each other half-way.
+* *Fail closed.* The scratch file is not made when the game folder cannot be found to compare with the temporary folder (this also tightens the preview). An unreadable last save keeps the session until the person agrees to go on without it, and an unreadable save is looked at again, not skipped.
+
 Left out: watching the game's own files, several pages at once, an automatic choice of editor, a program-specific hand-over (jump to a line).
 
 Checked here: the pure parts by unit tests (names, problems, BOM/CRLF, invalid text, session start/poll/close, the temp-folder refusal, settings). Not checked here: the dialog and the window wiring with real PySide6 and a real editor; the smoke test has a step with a fake launcher.
