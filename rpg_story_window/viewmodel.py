@@ -363,14 +363,16 @@ class TextPreview:
     needs_confirmation: bool = False         # a warning never blocks (see the preview), so nothing to tick
 
 
-def _refuse_temp_inside(path: Path) -> None:
+def refuse_temp_inside(path: Path) -> None:
     """A preview writes nothing inside a game project, not even its temporary file: refuse when the system's
     temporary folder is inside it."""
     try:
         project = data_folder(path).resolve()
         scratch = Path(tempfile.gettempdir()).resolve()
     except (OSError, ProjectError):
-        return
+        raise ProjectError("The game folder cannot be found any more, so it cannot be checked that the temporary "
+                           "folder is outside it. Open the project again (File, Open project…). Your text is still "
+                           "in the editor.") from None
     root = project.parent if project.name.lower() == "data" else project      # the game folder; a data-only folder is its own
     if root == scratch or root in scratch.parents:
         raise ProjectError("The computer's temporary folder is inside the game folder, and a preview does not write "
@@ -383,7 +385,7 @@ def preview_text_change(path, file: str, edited: str, progress: Callable | None 
     exactly as `plan-text` checks a file (it is written to a temporary file outside the project for that). May
     raise ProjectError (the folder is not a project)."""
     say(progress, "Checking your text against the project")
-    _refuse_temp_inside(Path(path))
+    refuse_temp_inside(Path(path))
     try:
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / text_name(file)

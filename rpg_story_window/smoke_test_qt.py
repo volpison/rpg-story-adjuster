@@ -338,6 +338,70 @@ def main() -> int:
                 assert snapshot() == before, "Undo did not put every file back"
 
         if not args.project:
+            with step("edit a page in your own editor: scratch file, read-only, text comes back, folder removed") as s:
+                from rpg_story_window.text_dialog import ExternalHooks, TextEditDialog
+                from rpg_story_window import external_editor
+                page_item = next(item for item in walk_items(win.tree.invisibleRootItem())
+                                 if (win._node_of(item) is not None and win._node_of(item).kind == "page"
+                                     and viewmodel.page_text(win.loaded, win._node_of(item)) is not None))
+                win.tree.setCurrentItem(page_item)               # Undo reopened the project: choose a page again
+                pump()
+                page = win._page
+                assert page is not None, "no page is selected"
+                inform = []
+                launched = []
+                sessions = []
+
+                def start(text):
+                    session = external_editor.Session.start(page.title, text)
+                    sessions.append(session)
+                    return session
+
+                def launch(editor, path):
+                    launched.append((editor, Path(path)))
+                    return ""
+                hooks = ExternalHooks(lambda: "fake-editor.exe", start, launch, lambda t, m: inform.append((t, m)))
+                dialog = TextEditDialog(page.title, page.text, win, original=page.text, external=hooks)
+                dialog.start_external()
+                pump()
+                assert launched and launched[0][0] == "fake-editor.exe", "the editor was not started"
+                scratch = launched[0][1]
+                assert scratch.suffix == ".rpgsa" and scratch.read_text(encoding="utf-8") == page.text
+                assert str(scratch.parent) != str(folder) and Path(folder) not in scratch.parents
+                assert dialog.editor.isReadOnly() and not dialog.external_button.isEnabled()
+                saved = page.text.replace("if variable 4 >= 10", "if variable 4 >= 11")
+                scratch.write_text(saved.replace("\n", "\r\n"), encoding="utf-8", newline="")
+                dialog._load_saved()
+                pump()
+                assert dialog.edited == saved and dialog.changed, "the saved text did not come back"
+                dialog.stop_external()
+                assert not dialog.editor.isReadOnly() and dialog.external_button.isEnabled()
+                assert not scratch.parent.exists(), "the scratch folder was left behind"
+                dialog.start_external()                               # again: a second session
+                scratch2 = launched[1][1]
+                scratch2.write_text(page.text, encoding="utf-8", newline="")
+                dialog.accept()                                       # a save just before the click is not lost
+                assert dialog.edited == page.text and not scratch2.parent.exists()
+                dialog.start_external()                               # an unreadable save keeps the session
+                unreadable = launched[-1][1]
+                unreadable.write_bytes(b"\xff\xfe bad")
+                assert dialog._load_saved() is False and "UTF-8" in dialog.waiting.text()
+                dialog.confirm_drop_saved = lambda: False
+                assert dialog.stop_external() is False and dialog.session is not None and unreadable.exists()
+                unreadable.write_text(page.text, encoding="utf-8", newline="")   # readable again, same text
+                assert dialog._load_saved() is True and "UTF-8" not in dialog.waiting.text(), "the error stayed"
+                unreadable.write_bytes(b"\xff\xfe bad")
+                assert dialog._load_saved() is False
+                dialog.confirm_drop_saved = lambda: True
+                assert dialog.stop_external() is True and dialog.session is None and not unreadable.parent.exists()
+                failing = TextEditDialog(page.title, page.text, win, original=page.text,
+                                         external=ExternalHooks(lambda: "x.exe", start, lambda e, p: "could not start", hooks.inform))
+                failing.start_external()
+                assert inform[-1][0] == "Cannot start your editor" and not failing.editor.isReadOnly()
+                assert not sessions[-1].folder.exists(), "a failed start left its folder"
+                s.note = "scratch file outside the game, CRLF read back, folder removed"
+
+        if not args.project:
             with step("a project without events shows the help text") as s:
                 empty = Path(tmp.name) / "empty"
                 empty.mkdir()

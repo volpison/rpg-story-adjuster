@@ -12,6 +12,14 @@ from rpg_story_window import viewmodel  # noqa: E402
 from tests.fixtures import command, project_data, write_project  # noqa: E402
 
 
+class TempFolderCheckTests(unittest.TestCase):
+    def test_a_game_folder_that_cannot_be_found_refuses_instead_of_passing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ProjectError) as caught:
+                viewmodel.refuse_temp_inside(Path(tmp) / "gone")
+        self.assertIn("Open the project again", str(caught.exception))
+
+
 class ViewModelTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

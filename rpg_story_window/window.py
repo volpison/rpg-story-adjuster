@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QComboBox, QCompleter, QDialog, QFileDialog, QHBo
                                QSplitter, QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from rpg_story_adjuster.project import ProjectError
-from rpg_story_window import viewmodel
+from rpg_story_window import external_editor, settings, viewmodel
 from rpg_story_window.change_dialog import ChangeDialog
 
 EMPTY_HELP = ("Open a project folder with File → Open project… (the folder with the game, or its data folder).\n"
@@ -141,6 +141,9 @@ class MainWindow(QMainWindow):
         self.edit_text_action.setEnabled(False)
         self.edit_text_action.triggered.connect(self.edit_text)
         edit_menu.addAction(self.edit_text_action)
+        choose_editor_action = QAction("Choose your own editor…", self)
+        choose_editor_action.triggered.connect(self.choose_editor)
+        edit_menu.addAction(choose_editor_action)
         edit_menu.addAction(undo_action)                      # no shortcut: it writes to the project
         self.statusBar().showMessage("No project open.")
 
@@ -344,8 +347,61 @@ class MainWindow(QMainWindow):
     def _run_text_editor(self, page, text: str):
         """Show the editor; the text to preview, or None when it was closed. One place to replace in tests."""
         from rpg_story_window.text_dialog import TextEditDialog
-        dialog = TextEditDialog(page.title, text, self, original=page.text)
+        dialog = TextEditDialog(page.title, text, self, original=page.text, external=self._external_hooks())
         return dialog.edited if dialog.exec() == QDialog.DialogCode.Accepted else None
+
+    def _external_hooks(self):
+        """What the text editor needs to hand the text to the person's own program."""
+        from rpg_story_window.text_dialog import ExternalHooks
+        folder = self.loaded.folder if self.loaded is not None else None
+        return ExternalHooks(
+            choose_editor=lambda: self.choose_editor(only_if_missing=True),
+            start=lambda text: external_editor.Session.start(
+                self._page.title, text, refuse_temp_inside=lambda: viewmodel.refuse_temp_inside(folder)),
+            launch=self._launch_editor, inform=self._inform)
+
+    def choose_editor(self, only_if_missing: bool = False):
+        """The program to open page text in. Asks once and remembers it; the person can change it in the Edit menu."""
+        current = str(settings.get("external_editor", "") or "")
+        if only_if_missing and current and not external_editor.editor_problem(current):
+            return current
+        chosen = self._ask_editor(current)
+        if not chosen:
+            return current if only_if_missing and current and not external_editor.editor_problem(current) else None
+        problem = external_editor.editor_problem(chosen)
+        if problem:
+            self._inform("Cannot use this program", problem)
+            return None
+        if not settings.put("external_editor", chosen):
+            why = settings.refusal() or "The settings file could not be written."
+            self._inform("Not remembered", "The program works now, but its choice could not be saved, so you will "
+                                           "be asked again next time. " + why)
+        return chosen
+
+    def _ask_editor(self, current: str) -> str:
+        """Pick the program (a file dialog); one place to replace in tests."""
+        from PySide6.QtWidgets import QInputDialog
+        found = external_editor.known_editors()
+        other = "Another program…"
+        names = [f"{name}  ({path})" for name, path in found] + [other]
+        if found:
+            picked, ok = QInputDialog.getItem(self, "Edit in your own editor", "Open the text in:", names, 0, False)
+            if not ok:
+                return ""
+            if picked != other:
+                return found[names.index(picked)][1]
+        path, _ = QFileDialog.getOpenFileName(self, "Choose the program to edit text in", current,
+                                              "Programs (*.exe);;All files (*)")
+        return path
+
+    def _launch_editor(self, editor: str, path) -> str:
+        """Start the program on the scratch file; "" when it started, else a sentence. Replaced in tests."""
+        from PySide6.QtCore import QProcess
+        command = external_editor.command(editor, str(path))
+        started = QProcess.startDetached(command[0], command[1:])
+        if started is True or (isinstance(started, tuple) and started[0]):
+            return ""
+        return f"{editor} could not be started. Choose it again in Edit, Choose your own editor…."
 
     def undo_change(self) -> None:
         if self.loaded is None:

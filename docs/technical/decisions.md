@@ -786,3 +786,21 @@ Decided:
 Left out: several pages or files in one editor, a diff view inside the editor, adding or removing events and pages, syntax colours in the editor (the VS Code and Vim files exist for the command-line way).
 
 Checked here: the view model against real projects (an edit previewed, applied, checked, undone; a refused text; stale text; a file changed behind the preview; no temporary path in any message; a failing progress callback), the window against the PySide6 stand-in (which jobs run, the editor comes back with the typed text). Not checked here: the real editor dialog; the smoke test has a step for it.
+
+## 2026-12-15: edit a page in the person's own editor
+
+What: `Edit in your own editor…` in the text dialog, `external_editor.py`, `settings.py`, the Edit menu item `Choose your own editor…`.
+
+Decided:
+* *A scratch file, not a watched project file.* The page text goes to a `.rpgsa` file in its own temporary folder outside the game; the program is started on it and the window takes saved text back into its own editor, so the preview, Apply, Undo and the stale-text check are untouched. Nothing new writes to a game project.
+* *Polling, not a file watcher.* Many editors save by writing a new file and renaming it, which a watcher on the old file can miss; looking at modification time and size twice a second is simple and the same everywhere. A save with the same text is no news.
+* *The window's editor is read-only meanwhile*, so two copies cannot differ; **Stop editing in your own editor** hands the typing back. The last saved text is read once more before Preview and before closing, so a save just before the click is not lost.
+* *The program is chosen once and remembered* (Windows has no program for `.rpgsa`). The choice is a list of editors found in their usual install places (`known_editors`: VS Code, Notepad++, Notepad, gVim; no search of the disk) with "Another program…" as the last entry. A console Vim is not offered: it cannot be started without a terminal. `.cmd` and `.bat` files are refused, because they need a shell; it is started with an argument list, never through a shell.
+* *UTF-8 only*, with or without BOM, any line ends; anything else is a message and the text stays.
+
+* *The settings file is versioned* (`file_type`, `schema_version`, `min_reader_version`, unknown keys kept); a file from a newer program or of another type is not read and not overwritten, and the window asks again. Saves use a unique temporary file, so two windows cannot overwrite each other half-way.
+* *Fail closed.* The scratch file is not made when the game folder cannot be found to compare with the temporary folder (this also tightens the preview). An unreadable last save keeps the session until the person agrees to go on without it, and an unreadable save is looked at again, not skipped.
+
+Left out: watching the game's own files, several pages at once, an automatic choice of editor, a program-specific hand-over (jump to a line).
+
+Checked here: the pure parts by unit tests (names, problems, BOM/CRLF, invalid text, session start/poll/close, the temp-folder refusal, settings). Not checked here: the dialog and the window wiring with real PySide6 and a real editor; the smoke test has a step with a fake launcher.
