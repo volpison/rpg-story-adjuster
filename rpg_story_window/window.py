@@ -379,6 +379,16 @@ class MainWindow(QMainWindow):
 
     def _ask_editor(self, current: str) -> str:
         """Pick the program (a file dialog); one place to replace in tests."""
+        from PySide6.QtWidgets import QInputDialog
+        found = external_editor.known_editors()
+        other = "Another program…"
+        names = [f"{name}  ({path})" for name, path in found] + [other]
+        if found:
+            picked, ok = QInputDialog.getItem(self, "Edit in your own editor", "Open the text in:", names, 0, False)
+            if not ok:
+                return ""
+            if picked != other:
+                return found[names.index(picked)][1]
         path, _ = QFileDialog.getOpenFileName(self, "Choose the program to edit text in", current,
                                               "Programs (*.exe);;All files (*)")
         return path

@@ -6,6 +6,7 @@ here touches the game: the scratch file is not in it, and what comes back is onl
 like any other text. The scratch folder is removed when the session ends."""
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import tempfile
@@ -34,6 +35,47 @@ def editor_problem(editor: str) -> str:
     if not path.is_file():
         return f"{editor} is not a program that can be started (the file does not exist)."
     return ""
+
+
+def known_editors(environ=None, which=shutil.which, is_file=lambda p: Path(p).is_file()) -> list:
+    """Editors found on this computer, as (name, path) pairs, the most likely first. Only places where these programs
+    are normally installed are looked at, and only programs that can be started directly (not .cmd scripts)."""
+    env = os.environ if environ is None else environ
+    found, seen = [], set()
+
+    def add(name, path):
+        key = os.path.normcase(str(path))
+        if path and key not in seen and not str(path).lower().endswith((".cmd", ".bat")) and is_file(path):
+            seen.add(key)
+            found.append((name, str(path)))
+
+    local, files, files86, root = (env.get(k, "") for k in ("LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)", "SystemRoot"))
+
+    def under(base, *parts):
+        return str(Path(base, *parts)) if base else ""
+
+    # Visual Studio Code: the installer's own folders; "code" on the path is a .cmd script, whose program is one level up
+    for base in (under(local, "Programs", "Microsoft VS Code"), under(files, "Microsoft VS Code"),
+                 under(files86, "Microsoft VS Code")):
+        add("Visual Studio Code", under(base, "Code.exe") if base else "")
+    script = which("code")
+    if script:
+        add("Visual Studio Code", str(Path(script).parent.parent / "Code.exe"))
+    add("Notepad++", under(files, "Notepad++", "notepad++.exe"))
+    add("Notepad++", under(files86, "Notepad++", "notepad++.exe"))
+    add("Notepad", under(root, "System32", "notepad.exe"))
+    for base in (files, files86):                              # Vim with its own window (a console Vim cannot be started here)
+        vim = Path(base, "Vim") if base else None
+        if vim is not None:
+            try:
+                for version in sorted(vim.glob("vim*"), reverse=True):
+                    add("Vim (gVim)", str(version / "gvim.exe"))
+            except OSError:
+                pass
+    for name, program in (("gVim", "gvim"), ("Sublime Text", "subl"), ("Kate", "kate"), ("gedit", "gedit"),
+                          ("Notepad", "notepad")):
+        add(name, which(program) or "")
+    return found
 
 
 def command(editor: str, scratch: Path) -> list:

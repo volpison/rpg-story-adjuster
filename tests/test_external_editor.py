@@ -36,6 +36,30 @@ class EditorProblemTests(unittest.TestCase):
         self.assertEqual(ee.command("a b.exe", Path("x y.rpgsa")), ["a b.exe", "x y.rpgsa"])
 
 
+class KnownEditorsTests(unittest.TestCase):
+    def test_finds_installed_programs_in_their_usual_places(self):
+        present = {r"C:\Users\a\AppData\Local\Programs\Microsoft VS Code\Code.exe",
+                   r"C:\Windows\System32\notepad.exe"}
+        env = {"LOCALAPPDATA": r"C:\Users\a\AppData\Local", "SystemRoot": r"C:\Windows"}
+        from pathlib import PureWindowsPath
+        wanted = {PureWindowsPath(p) for p in present}
+        found = ee.known_editors(env, which=lambda name: None, is_file=lambda p: PureWindowsPath(str(p)) in wanted)
+        self.assertEqual([name for name, _ in found], ["Visual Studio Code", "Notepad"])
+
+    def test_the_code_script_leads_to_the_program_one_folder_up(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            program = Path(tmp) / "Code.exe"
+            program.write_text("x", encoding="utf-8")
+            (Path(tmp) / "bin").mkdir()
+            script = Path(tmp) / "bin" / "code.cmd"
+            script.write_text("x", encoding="utf-8")
+            found = ee.known_editors({}, which=lambda name: str(script) if name == "code" else None)
+        self.assertEqual(found, [("Visual Studio Code", str(program))])
+
+    def test_nothing_found_is_an_empty_list(self):
+        self.assertEqual(ee.known_editors({}, which=lambda name: None, is_file=lambda p: False), [])
+
+
 class ReadTextTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
