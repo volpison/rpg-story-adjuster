@@ -129,11 +129,13 @@ class Session:
             return (0, 0)
         return (status.st_mtime_ns, status.st_size)
 
-    def poll(self) -> str | None:
+    def poll(self, final: bool = False) -> str | None:
         """The new text when the file was saved with text different from the last, else None. Raises ProjectError
-        for a file that cannot be read as text (the person is told; the next save is looked at again)."""
+        for a file that cannot be read as text (the person is told; the next save is looked at again). `final`
+        reads the file even when its time and size look unchanged (coarse file clocks): used before the session
+        ends, when nothing may be lost."""
         stamp = self._stat()
-        if stamp == self._stamp or stamp == (0, 0):
+        if stamp == (0, 0) or (stamp == self._stamp and not final):
             return None
         try:
             text = read_text(self.path)

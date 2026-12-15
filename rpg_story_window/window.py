@@ -373,8 +373,9 @@ class MainWindow(QMainWindow):
             self._inform("Cannot use this program", problem)
             return None
         if not settings.put("external_editor", chosen):
-            self._inform("Not remembered", "The program works now, but its choice could not be saved. "
-                                           "You will be asked again next time.")
+            why = settings.refusal() or "The settings file could not be written."
+            self._inform("Not remembered", "The program works now, but its choice could not be saved, so you will "
+                                           "be asked again next time. " + why)
         return chosen
 
     def _ask_editor(self, current: str) -> str:

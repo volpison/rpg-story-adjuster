@@ -123,6 +123,14 @@ class StampTests(unittest.TestCase):
             ee.read_text = real
         self.assertEqual(session.poll(), "bbb")                  # same stat, but the save was not taken yet
 
+    def test_final_poll_reads_even_when_time_and_size_look_unchanged(self):
+        session = ee.Session.start("x", "10")
+        self.addCleanup(session.close)
+        session.path.write_text("11", encoding="utf-8")
+        session._stamp = session._stat()                          # as on a clock too coarse to see the save
+        self.assertIsNone(session.poll())
+        self.assertEqual(session.poll(final=True), "11")
+
     def test_failed_write_leaves_no_folder(self):
         before = set(Path(tempfile.gettempdir()).glob("rpgsa-*"))
         real = Path.write_text
@@ -180,6 +188,12 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(settings.load(), {})
         self.assertFalse(settings.put("a", 2))
         self.assertEqual(self.file.read_text(encoding="utf-8"), newer)
+
+    def test_refusal_says_what_to_do(self):
+        self.assertEqual(settings.refusal(), "")
+        self.folder.mkdir(parents=True)
+        self.file.write_text('{"min_reader_version": 5}', encoding="utf-8")
+        self.assertIn("newer version", settings.refusal())
 
     def test_unwritable_place_is_false_not_a_crash(self):
         blocker = Path(self.tmp.name) / "blocker"

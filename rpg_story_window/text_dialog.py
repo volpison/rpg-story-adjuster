@@ -38,6 +38,7 @@ class TextEditDialog(QDialog):
                  external: ExternalHooks | None = None):
         super().__init__(parent)
         self.external, self.session = external, None
+        self._error, self._waiting_text = False, ""
         self.setWindowTitle("Edit the text of " + title)
         self.resize(900, 640)
         self.original = text if original is None else original      # what the page said: `changed` compares with it
@@ -111,21 +112,27 @@ class TextEditDialog(QDialog):
         self.session = session
         self.editor.setReadOnly(True)
         self.external_button.setEnabled(False)
-        self.waiting.setText(f"Your editor has {session.path.name}. Save it there and the text appears here; then "
-                             "use Preview changes…. The text below is read-only until you stop.")
+        self._waiting_text = (f"Your editor has {session.path.name}. Save it there and the text appears here; then "
+                              "use Preview changes…. The text below is read-only until you stop.")
+        self._error = False
+        self.waiting.setText(self._waiting_text)
         self.banner.setVisible(True)
         self._clock.start(POLL_MS)
 
-    def _load_saved(self) -> bool:
+    def _load_saved(self, final: bool = False) -> bool:
         """Take the text the editor saved, when it saved something new. False when the saved file cannot be read
         (the sentence is in the banner)."""
         if self.session is None:
             return True
         try:
-            text = self.session.poll()
+            text = self.session.poll(final)
         except ProjectError as e:
             self.waiting.setText(str(e))
+            self._error = True
             return False
+        if self._error and text is None:                         # readable again, and the same text as before
+            self.waiting.setText(self._waiting_text)
+        self._error = False
         if text is not None:
             self.editor.setPlainText(text)
             self.waiting.setText("Loaded the text saved in your editor at " + time.strftime("%H:%M:%S")
@@ -144,7 +151,7 @@ class TextEditDialog(QDialog):
         stays) when the last save cannot be read and the person does not want to go on without it."""
         if self.session is None:
             return True
-        if not self._load_saved() and not self.confirm_drop_saved():
+        if not self._load_saved(final=True) and not self.confirm_drop_saved():
             return False
         self._end_session()
         return True
@@ -163,7 +170,7 @@ class TextEditDialog(QDialog):
             super().accept()
 
     def reject(self) -> None:
-        if self.session is not None and not self._load_saved() and not self.confirm_drop_saved():
+        if self.session is not None and not self._load_saved(final=True) and not self.confirm_drop_saved():
             return                                            # a save just before closing counts as a change
         if not self.changed or self.confirm_discard():
             self._end_session()

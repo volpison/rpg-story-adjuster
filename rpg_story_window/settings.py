@@ -41,6 +41,17 @@ def _read() -> tuple[dict, bool]:
     return value, False
 
 
+def refusal() -> str:
+    """A sentence when the settings file on disk is from a newer program or of another kind (it is then left as it
+    is), else an empty string."""
+    _, refused = _read()
+    if not refused:
+        return ""
+    return (f"The settings file {settings_path()} was written by a newer version of this program or is not a "
+            "settings file of this program, so it is left as it is. Update the program, or move that file away "
+            "to start afresh.")
+
+
 def load() -> dict:
     """The settings (unknown keys included). A missing, damaged, foreign or newer file is the same as none."""
     values, refused = _read()

@@ -388,6 +388,10 @@ def main() -> int:
                 assert dialog._load_saved() is False and "UTF-8" in dialog.waiting.text()
                 dialog.confirm_drop_saved = lambda: False
                 assert dialog.stop_external() is False and dialog.session is not None and unreadable.exists()
+                unreadable.write_text(page.text, encoding="utf-8", newline="")   # readable again, same text
+                assert dialog._load_saved() is True and "UTF-8" not in dialog.waiting.text(), "the error stayed"
+                unreadable.write_bytes(b"\xff\xfe bad")
+                assert dialog._load_saved() is False
                 dialog.confirm_drop_saved = lambda: True
                 assert dialog.stop_external() is True and dialog.session is None and not unreadable.parent.exists()
                 failing = TextEditDialog(page.title, page.text, win, original=page.text,
