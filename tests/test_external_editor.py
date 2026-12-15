@@ -90,14 +90,14 @@ class StampTests(unittest.TestCase):
     def test_unreadable_save_is_looked_at_again(self):
         session = ee.Session.start("x", "a")
         self.addCleanup(session.close)
-        session.path.write_text("b", encoding="utf-8")
+        session.path.write_text("bbb", encoding="utf-8")        # another size: Windows clocks can be coarse
         real = ee.read_text
         ee.read_text = lambda path: (_ for _ in ()).throw(PermissionError("busy"))
         try:
             self.assertIsNone(session.poll())
         finally:
             ee.read_text = real
-        self.assertEqual(session.poll(), "b")                    # same stat, but the save was not taken yet
+        self.assertEqual(session.poll(), "bbb")                  # same stat, but the save was not taken yet
 
     def test_failed_write_leaves_no_folder(self):
         before = set(Path(tempfile.gettempdir()).glob("rpgsa-*"))
