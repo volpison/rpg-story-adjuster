@@ -4,7 +4,7 @@ them to Qt."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QSyntaxHighlighter, QTextCharFormat, QTextCursor
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QSyntaxHighlighter, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QPlainTextEdit
 
 from rpg_story_window import editorstyle
@@ -12,8 +12,21 @@ from rpg_story_window import editorstyle
 LOOK_BACK = 3000                                   # lines above the cursor that the indentation rules look at
 
 
-def window_is_dark(widget) -> bool:
-    return widget.palette().window().color().lightness() < 128
+def desktop_is_dark() -> bool:
+    """Whether the desktop is in dark mode. Asked of the application, never of a widget: a widget that was given
+    colours (a style sheet) reports those, and "like the desktop" would then stay as it was."""
+    app = QGuiApplication.instance()
+    if app is None:
+        return False
+    try:
+        scheme = app.styleHints().colorScheme()
+        if scheme == Qt.ColorScheme.Dark:
+            return True
+        if scheme == Qt.ColorScheme.Light:
+            return False
+    except AttributeError:                           # an older Qt has no colour scheme: the palette says it
+        pass
+    return app.palette().window().color().lightness() < 128
 
 
 def _format(style: editorstyle.Style) -> QTextCharFormat:
@@ -47,7 +60,7 @@ class RpgsaHighlighter(QSyntaxHighlighter):
 def apply_theme(edit: QPlainTextEdit, highlighter: RpgsaHighlighter, choice: str) -> str:
     """Colour an editor (its background, its text and the highlighter) for "auto", "light" or "dark"; returns the
     theme that was used."""
-    theme = editorstyle.resolve_theme(choice, window_is_dark(edit))
+    theme = editorstyle.resolve_theme(choice, desktop_is_dark())
     edit.setStyleSheet(f"QPlainTextEdit {{ background-color: {editorstyle.BACKGROUND[theme]}; "
                        f"color: {editorstyle.FOREGROUND[theme]}; }}")
     highlighter.set_theme(theme)

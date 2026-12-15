@@ -372,6 +372,11 @@ def main() -> int:
             light_background = edit.styleSheet()
             edit.set_theme_choice("dark")
             assert edit.theme == "dark" and edit.styleSheet() != light_background
+            desktop = CodeEdit(choice="auto").theme                  # what "like the desktop" means on this computer
+            for before in ("dark", "light", "dark"):
+                edit.set_theme_choice(before)
+                edit.set_theme_choice("auto")
+                assert edit.theme == desktop, f"auto after {before} gave {edit.theme}, the desktop is {desktop}"
             edit.setReadOnly(True)
             edit.setPlainText("a")
             edit.moveCursor(edit.textCursor().MoveOperation.End)
