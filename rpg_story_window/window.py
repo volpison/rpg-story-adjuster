@@ -65,12 +65,24 @@ class MainWindow(QMainWindow):
         self.uses_notes = QLabel("")
         self.uses_notes.setWordWrap(True)
         self._found: tuple = ()
+        self._page = None                                    # viewmodel.PageText of the selected page, or None
+        self.edit_text_button = QPushButton("Edit text of this page…")
+        self.edit_text_button.setEnabled(False)
         self.help = QLabel(EMPTY_HELP)
         self.help.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         panes = QSplitter(Qt.Orientation.Horizontal)
         panes.addWidget(self._titled("Records, as the file has them", self.records))
-        panes.addWidget(self._titled("Text, as print writes it", self.text))
+        text_box = QWidget()
+        text_layout = QVBoxLayout(text_box)
+        text_layout.setContentsMargins(0, 0, 0, 0)
+        text_head = QHBoxLayout()
+        text_head.addWidget(QLabel("Text, as print writes it"))
+        text_head.addStretch(1)
+        text_head.addWidget(self.edit_text_button)
+        text_layout.addLayout(text_head)
+        text_layout.addWidget(self.text)
+        panes.addWidget(text_box)
         right = QSplitter(Qt.Orientation.Vertical)
         right.addWidget(self._titled("Properties", self.properties))
         right.addWidget(panes)
@@ -125,6 +137,10 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         menu.addAction(quit_action)
         edit_menu = self.menuBar().addMenu("Edit")
+        self.edit_text_action = QAction("Edit text of this page…", self)
+        self.edit_text_action.setEnabled(False)
+        self.edit_text_action.triggered.connect(self.edit_text)
+        edit_menu.addAction(self.edit_text_action)
         edit_menu.addAction(undo_action)                      # no shortcut: it writes to the project
         self.statusBar().showMessage("No project open.")
 
@@ -132,6 +148,7 @@ class MainWindow(QMainWindow):
         self.tree.currentItemChanged.connect(self._selected)
         self.find_button.clicked.connect(self.find_uses)
         self.change_button.clicked.connect(self.change_number)
+        self.edit_text_button.clicked.connect(self.edit_text)
         self.new_number.returnPressed.connect(self.change_number)
         self.pick.lineEdit().returnPressed.connect(self.find_uses)
         self.kind.currentIndexChanged.connect(self._fill_choices)
@@ -215,6 +232,13 @@ class MainWindow(QMainWindow):
         for edit in (self.properties, self.records, self.text):
             edit.clear()
             edit.setExtraSelections([])
+        self._set_page(None)
+
+    def _set_page(self, page) -> None:
+        """The page whose text can be edited now (None: nothing selected that can be)."""
+        self._page = page
+        self.edit_text_button.setEnabled(page is not None)
+        self.edit_text_action.setEnabled(page is not None)
 
     def _selected(self, current, previous) -> None:
         self._clear_inspector()
@@ -223,6 +247,7 @@ class MainWindow(QMainWindow):
             return
         info = viewmodel.details(self.loaded, node)
         self.properties.setPlainText("\n".join(f"{name}: {value}" for name, value in info.properties))
+        self._set_page(viewmodel.page_text(self.loaded, node))
         view = viewmodel.list_view(self.loaded, node)
         if view is None:
             return
@@ -286,6 +311,41 @@ class MainWindow(QMainWindow):
         self._inform("Changed" if outcome.ok else "The change failed", "\n".join(outcome.lines))
         self.open_project(str(self.loaded.folder))            # what is on disk now
         self.statusBar().showMessage(outcome.lines[0] if outcome.lines else "")
+
+    def edit_text(self) -> None:
+        """Edit the text of the selected page; preview what it would change; apply it if the person says so. The
+        text stays in the editor until it is applied or closed, also when a preview is refused."""
+        if self.loaded is None or self._page is None:
+            return
+        page, text = self._page, self._page.text
+        folder = self.loaded.folder
+        while True:
+            text = self._run_text_editor(page, text)
+            if text is None:
+                self.statusBar().showMessage("Nothing was changed.")
+                return
+            try:
+                preview = self._run_long("Checking your text", lambda progress, edited=text: viewmodel.preview_text_change(
+                    folder, page.file, edited, progress))
+            except ProjectError as e:
+                self._inform("Cannot read the project", str(e))
+                continue
+            dialog = ChangeDialog(preview, self)
+            if not self._run_dialog(dialog) or not preview.can_apply:
+                continue                                          # back to the editor, with the text as it was
+            outcome = self._run_long("Changing the project",
+                                     lambda progress: viewmodel.apply_text_change(preview, progress), writes=True)
+            self._inform("Changed" if outcome.ok else "The change failed", "\n".join(outcome.lines))
+            self.open_project(str(folder))                        # what is on disk now
+            if outcome.ok:
+                self.statusBar().showMessage(outcome.lines[0] if outcome.lines else "")
+                return
+
+    def _run_text_editor(self, page, text: str):
+        """Show the editor; the text to preview, or None when it was closed. One place to replace in tests."""
+        from rpg_story_window.text_dialog import TextEditDialog
+        dialog = TextEditDialog(page.title, text, self)
+        return dialog.edited if dialog.exec() == QDialog.DialogCode.Accepted else None
 
     def undo_change(self) -> None:
         if self.loaded is None:

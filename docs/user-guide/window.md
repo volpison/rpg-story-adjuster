@@ -51,6 +51,17 @@ When it is applied, the window says how many numbers changed in which files, whe
 
 Editing text and the other changes are still done with the command line (`plan-text`, `apply-text`); see [Read your events as text](read-your-events-as-text.md).
 
+## Edit the text of a page
+
+Select a page (or a common event, or a command inside one) in the tree. **Edit text of this page…** (above the text pane, and in the Edit menu) opens an editor with the page's text, the same text `print` writes: a header, a `#! base` line, the event and page headings, and the commands. Change the commands between `page` and `end page`; leave the `#!` lines and the headings as they are. How the text reads is in [Read your events as text](read-your-events-as-text.md).
+
+* **Preview changes…** checks your text and shows what would change, as `plan-text` does, and writes nothing. A mistake is shown with its line and column, and you go back to the editor with your text as you typed it. If the project changed after the window read it (RPG Maker saved, or another change was applied), the preview says so: close the editor, select the page again so the window reads the project afresh, and redo your edit.
+* **Apply and change the project** in that preview writes only the changed command lists, after a backup, then checks that no other file changed and that every changed list says what your text said. If anything is wrong, everything is put back.
+* **Edit → Undo last change…** puts the files back from the backup, as for a changed number (it says "your text edit in Map014.json").
+* **Close** leaves the editor; if you changed the text it asks first.
+
+Close RPG Maker MZ before applying, as for any change. This version edits one page at a time and cannot add, remove or reorder events or pages.
+
 ## While the window is working
 
 Opening a big project, previewing, applying and undoing can take a while. A small window then says what is happening and names the file: *Reading Map012.json (40 of 362)*, *Making the plan…*, *Writing Map012.json (3 of 20)*, *Checking the result: searching for switch 44…*, with a bar and the seconds so far. It appears only when the work takes more than a moment. The window stays alive (you can move it), but the panes and menus are switched off until the work is done, so nothing else can be started in between. There is no Cancel button: stopping half-way through writing files is not something to offer; if anything goes wrong, the backup and the automatic put-back take care of it.
@@ -63,4 +74,4 @@ Opening a big project, previewing, applying and undoing can take a while. A smal
 
 ## Not in the window yet
 
-Editing the text of a page is still the command line's job (see [the roadmap](../../ROADMAP.md)).
+Editing the text of several pages or files at once, adding or removing events and pages, and keeping a list of every past backup are still the command line's job or not built yet (see [the roadmap](../../ROADMAP.md)). The text editing of one page is below.

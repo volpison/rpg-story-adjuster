@@ -29,6 +29,31 @@ class _Any:
         return _Any()
 
 
+class Switch(_Any):
+    """A button or an action: it keeps whether it is enabled."""
+    def __init__(self, *args, **kwargs):
+        self.enabled = True
+
+    def setEnabled(self, enabled):
+        self.enabled = bool(enabled)
+
+
+class StatusBar:
+    def __init__(self):
+        self.last = ""
+
+    def showMessage(self, text, *args):
+        self.last = text
+
+
+class Main(_Any):
+    """The main window: it keeps one status bar and what was last said in it."""
+    def statusBar(self):
+        if "_status_bar" not in self.__dict__:          # (`hasattr` is always true on an `_Any`)
+            self.__dict__["_status_bar"] = StatusBar()
+        return self.__dict__["_status_bar"]
+
+
 class Item:
     """A tree row: its texts, its children, and the data stored in it."""
     def __init__(self, texts=()):
@@ -179,11 +204,12 @@ def _fake_pyside():
     core, gui, widgets = (types.ModuleType("PySide6.QtCore"), types.ModuleType("PySide6.QtGui"),
                           types.ModuleType("PySide6.QtWidgets"))
     core.Qt = _Any()
-    for name in ("QAction", ):
-        setattr(gui, name, _Any)
+    gui.QAction = Switch
     for name in ("QColor", "QFontDatabase", "QKeySequence", "QTextCursor", "QTextFormat"):
         setattr(gui, name, _Any())                     # used as namespaces or called: an instance does both
-    for name in ("QMainWindow", "QSplitter", "QVBoxLayout", "QHBoxLayout", "QWidget", "QPushButton", "QDialog",
+    widgets.QMainWindow = Main
+    widgets.QPushButton = Switch
+    for name in ("QSplitter", "QVBoxLayout", "QHBoxLayout", "QWidget", "QDialog",
                  "QCheckBox", "QDialogButtonBox"):
         setattr(widgets, name, _Any)                   # subclassed or built
     for name in ("QApplication", "QFileDialog", "QMessageBox"):
@@ -267,6 +293,80 @@ class WindowLogic(unittest.TestCase):
         self.assertEqual(len(win.text.selections), 4)                  # text lines 3 to 6
         self.assertIn("   3  ", win.records.text)
         self.assertIn("end route", win.text.text)
+
+    def test_the_edit_text_button_follows_the_selection(self):
+        win = self.make()
+        self.assertFalse(win.edit_text_button.enabled)
+        win._selected(self.find(win.tree.root, "Map001"), None)
+        self.assertFalse(win.edit_text_button.enabled)                  # a file has no page text
+        page = self.path(win, "Map001", "event 1", "page 1")
+        win._selected(page, None)
+        self.assertTrue(win.edit_text_button.enabled)
+        self.assertTrue(win.edit_text_action.enabled)
+        self.assertEqual(win._page.file, "Map001.json")
+        win._selected(None, None)
+        self.assertFalse(win.edit_text_button.enabled)
+
+    def edit_window(self, texts):
+        """A window with a page selected, an editor that answers from `texts` (None closes it) and a preview
+        dialog that always says Apply."""
+        win = self.change_window()
+        win._selected(self.path(win, "Map001", "event 1", "page 1"), None)
+        self.editor_saw = []
+        answers = iter(texts)
+
+        def editor(page, text):
+            self.editor_saw.append(text)
+            answer = next(answers)
+            return answer(text) if callable(answer) else answer
+        win._run_text_editor = editor
+        return win
+
+    def test_an_edited_page_is_previewed_applied_and_shown_again(self):
+        win = self.edit_window([lambda text: text.replace("if variable 4 >= 10", "if variable 4 >= 11")])
+        self.long_jobs.clear()
+        before = (Path(self.tmp.name) / "data" / "Map001.json").read_bytes()
+        win.edit_text()
+        self.assertEqual(self.long_jobs, ["Checking your text", "Changing the project", "Opening the project"])
+        self.assertEqual(self.writing_jobs, ["Changing the project"])
+        self.assertNotEqual((Path(self.tmp.name) / "data" / "Map001.json").read_bytes(), before)
+        self.assertEqual(self.messages[0][0], "Changed")
+        self.assertIn("Done: 1 command list changed", self.messages[0][1])
+        self.assertIn(("Writing Map001.json", 1, 1), self.steps)
+        self.assertIn("Done: 1 command list", win.statusBar().last)
+
+    def test_closing_the_editor_changes_nothing(self):
+        win = self.edit_window([None])
+        before = (Path(self.tmp.name) / "data" / "Map001.json").read_bytes()
+        win.edit_text()
+        self.assertEqual((Path(self.tmp.name) / "data" / "Map001.json").read_bytes(), before)
+        self.assertEqual(win.statusBar().last, "Nothing was changed.")
+
+    def test_a_refused_text_comes_back_to_the_editor_with_the_text_as_typed(self):
+        broken = lambda text: text.replace("  end page", "  end pagee")          # noqa: E731
+        win = self.edit_window([broken, lambda text: None])
+        win.edit_text()
+        self.assertEqual(len(self.editor_saw), 2)
+        self.assertIn("end pagee", self.editor_saw[1])                           # the person's text, not the original
+        self.assertEqual(self.writing_jobs, [])
+
+    def test_a_preview_the_person_closes_goes_back_to_the_editor_and_writes_nothing(self):
+        edit = lambda text: text.replace("if variable 4 >= 10", "if variable 4 >= 11")      # noqa: E731
+        win = self.edit_window([edit, lambda text: None])
+        self.FakeDialog.answer = False
+        before = (Path(self.tmp.name) / "data" / "Map001.json").read_bytes()
+        win.edit_text()
+        self.assertEqual((Path(self.tmp.name) / "data" / "Map001.json").read_bytes(), before)
+        self.assertEqual(self.writing_jobs, [])
+        self.assertIn("if variable 4 >= 11", self.editor_saw[1])
+
+    def test_a_project_that_cannot_be_read_is_a_message_and_the_editor_stays(self):
+        win = self.edit_window([lambda text: text, lambda text: None])
+        import shutil
+        shutil.rmtree(Path(self.tmp.name) / "data")
+        win.edit_text()
+        self.assertEqual(self.messages[0][0], "Cannot read the project")
+        self.assertEqual(len(self.editor_saw), 2)
 
     def test_selecting_a_file_shows_only_properties(self):
         win = self.make()

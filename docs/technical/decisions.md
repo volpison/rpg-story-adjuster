@@ -768,3 +768,19 @@ Decided:
 Left out: a project-wide index (a per-list one is enough and keeps reuse simple), faster `deepcopy` in the splitter, running reads in parallel.
 
 Measured here (synthetic, 34 MB, 300 maps): read 2.7 s to 1.7 s, plan 4.8 s to 1.6 s, Apply's check 1.4 s to 0.13 s, window reload 6.3 s to 1.7 s. Not measured: the real game.
+
+## 2026-12-14: editing the text of a page in the window
+
+What: `Edit text of this page…` (`text_dialog.py`), `viewmodel.page_text`, `preview_text_change`, `apply_text_change`, a `progress` callback in `apply_text_plan`, and a clearer Undo label for text edits.
+
+Decided:
+* *One page at a time.* The window edits the page (or common event) that the selected node belongs to. The text is the one `print` writes for it, header and `#! base` line included, so it is a valid partial text (plan, "Partial text is allowed") and the stale-text protection works unchanged.
+* *No new writer.* The edited text goes through the same `make_text_plan` and `apply_text_plan` as `plan-text` / `apply-text`, so the window and the command line cannot disagree about what is accepted, and the backup, check after writing, rollback and Undo are the existing ones. To use the function that reads files, the text is written to a temporary file outside the project and deleted at once; its path is replaced by "your text" in every message.
+* *The editor is a dialog, not the text pane.* The text pane keeps showing the page with the selected command marked; editing a copy in a dialog cannot desynchronise the panes. After a refused preview, a closed preview or a failed apply the editor opens again with the text as typed, so a mistake never costs the person their edit. Closing with changes asks first.
+* *The text comes from what the window has read.* If the project changed since, the base check refuses it in the preview, with the usual sentence ("changed since you printed this text"); the person reselects the page and redoes the edit. No three-way merge (as in the command-line plan).
+* *Preview and apply reuse the existing dialog* (`ChangeDialog`): `TextPreview` has the fields it reads, and warnings never block, so there is nothing to tick.
+* *Same long-job runner:* the check, the apply and the reload go through `_run_long`, and `apply_text_plan` reports its steps ("Reading the project before anything is written", "Writing Map014.json", "Checking the result: reading the project again").
+
+Left out: several pages or files in one editor, a diff view inside the editor, adding or removing events and pages, syntax colours in the editor (the VS Code and Vim files exist for the command-line way).
+
+Checked here: the view model against real projects (an edit previewed, applied, checked, undone; a refused text; stale text; a file changed behind the preview; no temporary path in any message; a failing progress callback), the window against the PySide6 stand-in (which jobs run, the editor comes back with the typed text). Not checked here: the real editor dialog; the smoke test has a step for it.
