@@ -453,7 +453,8 @@ def backup_rows(path) -> BackupList:
     back now. Reads only; never raises."""
     try:
         operations = list_operations(Path(path))
-        rows = [_row(Path(path), o) for o in reversed(operations)]
+        seen: dict = {}                                     # each file is read once for the whole list
+        rows = [_row(Path(path), o, seen) for o in reversed(operations)]
     except ProjectError as e:
         return BackupList(problem=str(e))
     except ApplyError as e:
@@ -463,16 +464,16 @@ def backup_rows(path) -> BackupList:
     return BackupList(tuple(rows))
 
 
-def _row(path: Path, o: dict) -> BackupRow:
+def _row(path: Path, o: dict, seen: dict) -> BackupRow:
     created = str(o.get("created", ""))
     when = created.replace("T", " ")[:16] or str(o.get("operation", ""))
     files = tuple(sorted(o.get("files", {})))
-    blocker = undo_blocker(path, o)
+    blocker = undo_blocker(path, o, seen)
     sentences = [f"Changed {len(files)} {'file' if len(files) == 1 else 'files'}: {', '.join(files)}."]
     if o.get("reason") and o.get("status") in ("rolled-back", "rollback-failed"):
         sentences.append("What went wrong: " + " ".join(str(o["reason"]).splitlines()[:2]))
-    sentences.append(blocker or ("Putting it back restores the files of this change from the backup "
-                                 "(Close RPG Maker MZ first)."))
+    sentences.append(blocker or ("Putting it back restores the files of this change from the backup that was "
+                                 "made when it was applied (no new backup is made). Close RPG Maker MZ first."))
     return BackupRow(str(o.get("operation", "")), when, _what(o, "a change"),
                      _STATE_WORDS.get(o.get("status"), str(o.get("status"))), files, " ".join(sentences),
                      blocker is None)
