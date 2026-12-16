@@ -466,6 +466,91 @@ class ViewModelTests(unittest.TestCase):
         self.assertEqual(self.snapshot(), after)
         self.assertTrue(viewmodel.undo_last(self.folder, newer.operation).ok)
 
+    def test_the_backup_list_names_each_change_newest_first_and_says_which_can_be_put_back(self):
+        self.assertEqual(viewmodel.backup_rows(self.folder), viewmodel.BackupList())
+        self.assertTrue(viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 24, 900), False).ok)
+        self.assertTrue(viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 900, 901), False).ok)
+        listing = viewmodel.backup_rows(self.folder)
+        self.assertEqual([r.what for r in listing.rows], ["switch 900 -> 901", "switch 24 -> 900"])
+        self.assertEqual([r.state for r in listing.rows], ["Applied", "Applied"])
+        newer, older = listing.rows
+        self.assertRegex(newer.when, r"^\d{4}-\d\d-\d\d \d\d:\d\d$")
+        self.assertTrue(newer.can_put_back)
+        self.assertFalse(older.can_put_back)                       # its files were changed again since
+        self.assertIn("Put back the later changes first", older.detail)
+        self.assertIn("Map001.json", newer.detail)
+        before = self.snapshot()
+        self.assertTrue(viewmodel.undo_last(self.folder, newer.operation).ok)
+        listing = viewmodel.backup_rows(self.folder)
+        self.assertEqual([(r.state, r.can_put_back) for r in listing.rows], [("Put back", False), ("Applied", True)])
+        self.assertIn("already put back", listing.rows[0].detail)
+        self.assertNotEqual(self.snapshot(), before)
+        self.assertTrue(viewmodel.undo_last(self.folder, listing.rows[1].operation).ok)   # now the older one can go
+
+    def test_listing_the_backups_changes_nothing_and_a_broken_backup_is_a_sentence(self):
+        viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 24, 900), False)
+        before = self.snapshot()
+        viewmodel.backup_rows(self.folder)
+        self.assertEqual(self.snapshot(), before)
+        manifest = next(self.folder.rglob("manifest.json"))
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        data["min_reader_version"] = 999
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+        listing = viewmodel.backup_rows(self.folder)
+        self.assertEqual(listing.rows, ())
+        self.assertIn("newer version of this tool", listing.problem)
+
+    def test_a_failed_rollback_is_listed_with_its_reason(self):
+        viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 24, 900), False)
+        manifest = next(self.folder.rglob("manifest.json"))
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        data.update(status="rollback-failed", reason="disk full", failed_files=["Map001.json"])
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+        (row,) = viewmodel.backup_rows(self.folder).rows
+        self.assertEqual(row.state, "Failed, some files not put back")
+        self.assertIn("What went wrong: disk full", row.detail)
+        self.assertTrue(row.can_put_back)
+
+    def test_a_missing_or_damaged_backup_copy_is_said_before_the_click(self):
+        viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 24, 900), False)
+        copy = next(p for p in self.folder.rglob("Map001.json") if ".story-adjuster" in str(p))
+        original = copy.read_bytes()
+        copy.write_bytes(original + b" ")
+        (row,) = viewmodel.backup_rows(self.folder).rows
+        self.assertFalse(row.can_put_back)
+        self.assertIn("backup copy of Map001.json is damaged", row.detail)
+        copy.unlink()
+        (row,) = viewmodel.backup_rows(self.folder).rows
+        self.assertFalse(row.can_put_back)
+        self.assertIn("backup copy of Map001.json is missing", row.detail)
+        copy.write_bytes(original)
+        self.assertTrue(viewmodel.backup_rows(self.folder).rows[0].can_put_back)
+        self.assertTrue(viewmodel.undo_last(self.folder, row.operation).ok)
+
+    def test_after_a_failed_rollback_a_file_edited_since_is_not_offered(self):
+        viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 24, 900), False)
+        manifest = next(self.folder.rglob("manifest.json"))
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        data.update(status="rollback-failed", reason="x", failed_files=["Map001.json"], residual={"Map001.json": None})
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+        target = self.folder / "Map001.json"
+        target.write_bytes(target.read_bytes() + b"\n")              # the person saved it since: not after, not residual
+        (row,) = viewmodel.backup_rows(self.folder).rows
+        self.assertFalse(row.can_put_back)
+        self.assertIn("changed after this change", row.detail)
+
+    def test_the_list_reads_each_file_once_however_long_the_history(self):
+        from unittest import mock
+        from rpg_story_adjuster import apply
+        viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 24, 900), False)
+        viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 900, 901), False)
+        viewmodel.apply_change(viewmodel.preview_change(self.folder, "switch", 901, 902), False)
+        real = apply._sha
+        with mock.patch("rpg_story_adjuster.apply._sha", side_effect=real) as sha:
+            viewmodel.backup_rows(self.folder)
+        current = [c for c in sha.call_args_list]                     # the files now, once each; the backup copies once per row
+        self.assertLessEqual(len(current), 1 + 3, current)
+
     def test_the_gaps_line_is_for_an_incomplete_search_and_the_left_line_for_known_leftovers(self):
         (self.folder / "Map002.json").write_text("{ not json", encoding="utf-8")
         preview = viewmodel.preview_change(self.folder, "switch", 24, 900)

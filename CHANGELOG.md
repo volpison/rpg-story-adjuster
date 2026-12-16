@@ -5,6 +5,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Added
+- **Edit → Backups of this project…** in the window lists every change the program made (when, what, and its state) and puts back any one of them, not only the last. A change that later changes or your own work built on is shown as not possible yet, with the reason.
 - In the preview of a change, the words that differ inside a changed line are marked in a stronger red and green, like a Git diff, so a changed number or word stands out.
 
 ### Changed

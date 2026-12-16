@@ -1,6 +1,6 @@
 # Explore a project in a window
 
-The window shows your project as a tree, and for the thing you select it shows what the file really holds next to the readable text. Looking is read-only: opening, selecting, searching and finding never change your project. The only things that write are **Apply** in the change preview and **Edit → Undo last change**, and both ask first, make a backup and check their own work ([Give a switch or variable a new number, and undo it](apply-and-undo.md)). **Work on a copy of your game first.** The tree is the same view as the `explore` command ([Explore a project as a tree](explore-your-project.md)), with a mouse.
+The window shows your project as a tree, and for the thing you select it shows what the file really holds next to the readable text. Looking is read-only: opening, selecting, searching and finding never change your project. The only things that write are **Apply** in the change preview and putting a change back (**Edit → Undo last change** or **Edit → Backups of this project…**), and all ask first, make a backup and check their own work ([Give a switch or variable a new number, and undo it](apply-and-undo.md)). **Work on a copy of your game first.** The tree is the same view as the `explore` command ([Explore a project as a tree](explore-your-project.md)), with a mouse.
 
 ## Install and start
 
@@ -47,6 +47,8 @@ Choose the switch or variable as for Find where used, type the number you want i
 
 When it is applied, the window says how many numbers changed in which files, where the backup is, and that the check after writing passed; then it reads the project again, so the tree and the lists show what is on disk now. If the check fails, the files are put back automatically and the window says so.
 
+**Edit → Backups of this project…** lists every change this program made to the project, newest first: when, what (for example `switch 24 -> 900`, or `your text edit in Map001.json`) and its state (*Applied*, *Put back*, or a failed one). Select a change to read which files it changed and whether it can be put back now. **Put back this change…** asks first, then restores the files of that change from the backup that was made when it was applied (putting back makes no new backup). A change cannot be put back while a later change or your own work has changed the same files again: the list says so in a sentence, and the later changes have to be put back first (nothing is ever overwritten silently). The list only reads; the same checks as for Undo protect your files.
+
 **Edit → Undo last change…** asks first, then puts the files of the last change back from its backup. It refuses, with a sentence saying why, when a file was changed after that change (it will not erase your work).
 
 Editing the text of a page is described [below](#edit-the-text-of-a-page). Editing several pages or files at once is still done with the command line (`plan-text`, `apply-text`); see [Read your events as text](read-your-events-as-text.md).
@@ -85,4 +87,4 @@ Opening a big project, previewing, applying and undoing can take a while. A smal
 
 ## Not in the window yet
 
-Editing the text of several pages or files at once, adding or removing events and pages, and keeping a list of every past backup are still the command line's job or not built yet (see [the roadmap](../../ROADMAP.md)). The text editing of one page is below.
+Editing the text of several pages or files at once, adding or removing events and pages are still the command line's job or not built yet (see [the roadmap](../../ROADMAP.md)). The text editing of one page is below.

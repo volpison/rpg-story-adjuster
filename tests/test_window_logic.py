@@ -241,7 +241,7 @@ class WindowLogic(unittest.TestCase):
         import tempfile
         self.saved = {k: sys.modules.get(k) for k in ("PySide6", "PySide6.QtCore", "PySide6.QtGui",
                                                       "PySide6.QtWidgets", "rpg_story_window.window",
-                                                      "rpg_story_window.change_dialog",
+                                                      "rpg_story_window.change_dialog", "rpg_story_window.backups_dialog",
                                                       "rpg_story_window.code_edit", "rpg_story_window.view_bar")}
         import os
         self.config = tempfile.TemporaryDirectory()                    # the window remembers settings: not the real ones
@@ -250,6 +250,7 @@ class WindowLogic(unittest.TestCase):
         sys.modules.update(_fake_pyside())
         sys.modules.pop("rpg_story_window.window", None)
         sys.modules.pop("rpg_story_window.change_dialog", None)
+        sys.modules.pop("rpg_story_window.backups_dialog", None)
         from rpg_story_window import window
         self.window = window
         self.long_jobs, self.steps, self.writing_jobs = [], [], []
@@ -561,6 +562,52 @@ class WindowLogic(unittest.TestCase):
         self.assertEqual(self.messages[-1][0], "Undone")
         win.undo_change()                                           # nothing left to undo
         self.assertEqual(self.messages[-1][0], "Nothing to undo")
+
+    class FakeBackups:
+        """Stands in for the list of backups: `pick` is the index of the row the person puts back (None: Close)."""
+        pick, shown = None, []
+
+        def __init__(self, rows, parent=None):
+            type(self).shown.append(list(rows))
+            self.chosen = rows[self.pick] if self.pick is not None else None
+            self.answer = self.pick is not None
+
+    def test_the_list_of_backups_puts_back_the_change_that_was_chosen(self):
+        self._typed = "900"
+        win = self.change_window()
+        before = (self.folder / "Map001.json").read_bytes()
+        self.window.BackupsDialog = self.FakeBackups
+        self.FakeBackups.shown = []
+        win.change_number()
+        self.messages.clear()
+        self.FakeBackups.shown, self.FakeBackups.pick = [], None
+        win.show_backups()                                            # Close: nothing happens
+        self.assertEqual([r.what for r in self.FakeBackups.shown[0]], ["switch 24 -> 900"])
+        self.assertNotEqual((self.folder / "Map001.json").read_bytes(), before)
+        self.assertEqual(self.messages, [])
+        self.FakeBackups.pick = 0
+        asked = []
+        win._confirm = lambda title, text: asked.append(text) or False
+        win.show_backups()                                            # chosen, but "No" when asked
+        self.assertIn("switch 24 -> 900", asked[0])
+        self.assertNotEqual((self.folder / "Map001.json").read_bytes(), before)
+        win._confirm = lambda title, text: True
+        win.show_backups()
+        self.assertEqual((self.folder / "Map001.json").read_bytes(), before)
+        self.assertEqual(self.messages[-1][0], "Undone")
+
+    def test_the_list_of_backups_says_so_when_there_is_nothing_or_it_cannot_be_read(self):
+        win = self.change_window()
+        self.window.BackupsDialog = self.FakeBackups
+        win.show_backups()
+        self.assertEqual(self.messages[-1][0], "No backups yet")
+        real = self.window.viewmodel.backup_rows
+        self.window.viewmodel.backup_rows = lambda path: self.window.viewmodel.BackupList(problem="newer tool")
+        try:
+            win.show_backups()
+        finally:
+            self.window.viewmodel.backup_rows = real
+        self.assertEqual(self.messages[-1], ("Cannot read the backups", "newer tool"))
 
     def test_titles_do_not_claim_nothing_changed_when_a_change_fails_and_unreadable_backups_are_shown(self):
         self._typed = "900"

@@ -13,10 +13,11 @@ from PySide6.QtWidgets import (QComboBox, QCompleter, QDialog, QFileDialog, QHBo
 
 from rpg_story_adjuster.project import ProjectError
 from rpg_story_window import code_edit, external_editor, settings, viewmodel, viewsettings
+from rpg_story_window.backups_dialog import BackupsDialog
 from rpg_story_window.change_dialog import ChangeDialog
 
 EMPTY_HELP = ("Open a project folder with File → Open project… (the folder with the game, or its data folder).\n"
-              "Browsing, searching and previews only read. Only Apply and Edit → Undo last change write to the project, "
+              "Browsing, searching and previews only read. Only Apply, Edit → Undo last change and putting back a change from Edit → Backups write to the project, "
               "after asking.")
 
 
@@ -175,6 +176,9 @@ class MainWindow(QMainWindow):
         choose_editor_action = QAction("Choose your own editor…", self)
         choose_editor_action.triggered.connect(self.choose_editor)
         edit_menu.addAction(choose_editor_action)
+        backups_action = QAction("Backups of this project…", self)
+        backups_action.triggered.connect(self.show_backups)
+        edit_menu.addAction(backups_action)
         edit_menu.addAction(undo_action)                      # no shortcut: it writes to the project
         self.statusBar().showMessage("No project open.")
 
@@ -486,13 +490,34 @@ class MainWindow(QMainWindow):
         if not what:
             self._inform("Nothing to undo", "There is no applied change in the backups of this project.")
             return
-        if not self._confirm("Undo last change",
-                             f"Put back the files of the last change ({what}) from its backup?\n\n"
+        self._put_back("Undo last change", f"the last change ({what})", found.operation, "Undoing the last change")
+
+    def show_backups(self) -> None:
+        """The list of every change in the backups; a change chosen there is put back after asking."""
+        if self.loaded is None:
+            return
+        folder = self.loaded.folder                          # read here: the worker touches no widget
+        listing = self._run_long("Reading the backups", lambda progress: viewmodel.backup_rows(folder))
+        if listing.problem:
+            self._inform("Cannot read the backups", listing.problem)
+            return
+        if not listing.rows:
+            self._inform("No backups yet", "This program has not changed this project yet, so there is nothing to put back.")
+            return
+        dialog = BackupsDialog(listing.rows, self)
+        if not self._run_dialog(dialog) or dialog.chosen is None:
+            return
+        row = dialog.chosen
+        self._put_back("Put back a change", f"the change from {row.when} ({row.what})", row.operation,
+                       "Putting the change back")
+
+    def _put_back(self, title: str, what: str, operation: str, busy: str) -> None:
+        if not self._confirm(title,
+                             f"Put back the files of {what} from its backup?\n\n"
                              "Close RPG Maker MZ first. Files that the change did not touch stay as they are."):
             return
         folder = self.loaded.folder
-        outcome = self._run_long("Undoing the last change",
-                                 lambda progress: viewmodel.undo_last(folder, found.operation, progress), writes=True)
+        outcome = self._run_long(busy, lambda progress: viewmodel.undo_last(folder, operation, progress), writes=True)
         self._inform("Undone" if outcome.ok else "Undo did not finish", "\n".join(outcome.lines))
         self.open_project(str(self.loaded.folder))
 
