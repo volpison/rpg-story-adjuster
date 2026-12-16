@@ -227,9 +227,13 @@ def _fake_pyside():
     colours = types.ModuleType("rpg_story_window.code_edit")          # the colours need real Qt: the smoke test has them
     colours.RpgsaHighlighter = _Any
     colours.apply_theme = lambda edit, highlighter, choice: "light"
-    colours.CodeEdit = _Any
+    colours.CodeEdit = Edit
+    colours.system_point_size = lambda: 10
+    bar = types.ModuleType("rpg_story_window.view_bar")
+    bar.ViewController = _Any
+    bar.FontDialog = _Any
     return {"PySide6": types.ModuleType("PySide6"), "PySide6.QtCore": core, "PySide6.QtGui": gui,
-            "PySide6.QtWidgets": widgets, "rpg_story_window.code_edit": colours}
+            "PySide6.QtWidgets": widgets, "rpg_story_window.code_edit": colours, "rpg_story_window.view_bar": bar}
 
 
 class WindowLogic(unittest.TestCase):
@@ -238,7 +242,7 @@ class WindowLogic(unittest.TestCase):
         self.saved = {k: sys.modules.get(k) for k in ("PySide6", "PySide6.QtCore", "PySide6.QtGui",
                                                       "PySide6.QtWidgets", "rpg_story_window.window",
                                                       "rpg_story_window.change_dialog",
-                                                      "rpg_story_window.code_edit")}
+                                                      "rpg_story_window.code_edit", "rpg_story_window.view_bar")}
         import os
         self.config = tempfile.TemporaryDirectory()                    # the window remembers settings: not the real ones
         self._config_before = os.environ.get("RPGSA_CONFIG")
@@ -464,7 +468,7 @@ class WindowLogic(unittest.TestCase):
         """Stands in for the real dialog: `answer` is what the person pressed, `confirmed` the box."""
         answer, confirmed, shown = True, False, []
 
-        def __init__(self, preview, parent=None):
+        def __init__(self, preview, parent=None, view=None, on_view=None):
             self.preview = preview
             type(self).shown.append(preview)
 
@@ -587,6 +591,46 @@ class WindowLogic(unittest.TestCase):
         win.set_theme("purple")
         self.assertEqual((win.theme_choice, settings.get("editor_theme")), ("dark", "dark"))
         self.assertEqual(self.make().theme_choice, "dark")                # the next window starts with it
+
+    def test_the_view_is_changed_remembered_and_checked(self):
+        from rpg_story_window import settings, viewsettings
+        win = self.make()
+        self.assertEqual(win.view, viewsettings.View())
+        seen = []
+        win._inform = lambda title, text: seen.append(title)
+        shown = win.set_view(wrap=True, numbers=True, font_family="Consolas", font_size=14, theme="dark")
+        self.assertEqual(shown, viewsettings.View("dark", "Consolas", 14, True, True))
+        self.assertEqual(self.make().view, shown)                          # the next window starts with it
+        self.assertEqual(win.set_view(font_size="big", theme="purple"), shown)      # bad values change nothing
+        self.assertEqual(seen, [])
+
+    def test_zoom_steps_reset_and_the_end_stops(self):
+        from rpg_story_window import viewsettings
+        win = self.make()
+        win.zoom_text(1)
+        self.assertEqual(win.view.font_size, 11)                           # the stand-in's system size is 10
+        win.zoom_text(1)
+        win.zoom_text(-1)
+        self.assertEqual(win.view.font_size, 11)
+        win.zoom_text(0)
+        self.assertEqual(win.view.font_size, 0)
+        win.set_view(font_size=viewsettings.MAX_SIZE)
+        win.zoom_text(1)
+        self.assertEqual(win.view.font_size, viewsettings.MAX_SIZE)
+
+    def test_a_view_that_cannot_be_saved_is_told_once(self):
+        import os
+        win = self.make()
+        seen = []
+        win._inform = lambda title, text: seen.append((title, text))
+        blocker = Path(self.config.name) / "blocker"
+        blocker.write_text("x", encoding="utf-8")
+        os.environ["RPGSA_CONFIG"] = str(blocker / "inner")
+        win.set_view(wrap=True)
+        win.set_view(numbers=True)
+        win.zoom_text(1)
+        self.assertEqual([title for title, _ in seen], ["Not remembered"])
+        self.assertTrue(win.view.wrap and win.view.numbers)                 # kept for this run
 
 
 if __name__ == "__main__":

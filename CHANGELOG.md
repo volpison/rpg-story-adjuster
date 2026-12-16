@@ -14,6 +14,8 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 - A search of a project with plugin commands no longer calls itself incomplete because of the editor's copy of the plugin command's arguments (command 657), which the game ignores.
 
 ### Added
+- The preview of a text change shows added lines in green and removed lines in red, like a Git diff.
+- Choose the font and its size (View → Font of the text…), wrap long lines, show line numbers, and zoom with Ctrl + mouse wheel or Ctrl + plus/minus/0. The choices are remembered and apply to the editor, the text pane and the preview.
 - The window's text editor now colours the text (commands, blocks, numbers, dialogue and its message codes), keeps and adjusts the indentation with Enter, Tab and Shift+Tab, and has light and dark colours (View → Colours of the text, or the box above the editor). The text pane of the window is coloured the same way. See [Explore a project in a window](docs/user-guide/window.md).
 - In the window, **Edit in your own editor…** in the page-text editor opens the text in the program you choose (VS Code, Notepad, …). Save there and the text comes back into the window, where Preview, Apply and Undo work as before. See [Explore a project in a window](docs/user-guide/window.md).
 - In the window, **Edit text of this page…**: edit the text of a page, preview what it would change (a mistake is shown with its line), apply it with a backup and a check afterwards, and undo it with Edit → Undo last change. See [Explore a project in a window](docs/user-guide/window.md).

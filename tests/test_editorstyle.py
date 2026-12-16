@@ -1,4 +1,5 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -8,6 +9,10 @@ from rpg_story_window import editorstyle as es  # noqa: E402
 
 GOLDEN = Path(__file__).resolve().parent / "golden"
 FILES = sorted(GOLDEN.glob("corpus/*.rpgsa")) + [GOLDEN / "families.rpgsa"]
+
+
+def pparts(line):
+    return [(line[s.start:s.end], s.kind) for s in es.classify_preview(line)]
 
 
 def parts(line):
@@ -121,6 +126,62 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(es.resolve_theme("light", True), "light")
         self.assertEqual(es.resolve_theme("auto", True), "dark")
         self.assertEqual(es.resolve_theme("nonsense", False), "light")
+
+
+class PreviewTests(unittest.TestCase):
+    def test_added_and_removed_lines_and_their_commands(self):
+        self.assertEqual(pparts("    + set switch 150 = OFF")[:2], [("+", "diff_added"), ("set switch", "command")])
+        self.assertEqual(pparts("    - set switch 1 = ON")[0], ("-", "diff_removed"))
+        self.assertEqual((es.diff_line_kind("    + x"), es.diff_line_kind("    - x"), es.diff_line_kind("      x"),
+                          es.diff_line_kind("  + x"), es.diff_line_kind("+ x")), ("added", "removed", None, None, None))
+
+    def test_a_changed_text_line_keeps_its_message_codes_coloured(self):
+        self.assertEqual(pparts("    + |Hi \\C[2]x|")[:2], [("+", "diff_added"), ("|", "textbar")])
+        self.assertIn(("\\C[2]", "code"), pparts("    + |Hi \\C[2]x|"))
+
+    def test_headings_warnings_and_context(self):
+        self.assertEqual(pparts("Map046.json · event 8 (Kelly) · page 5: 1 added, 0 removed")[0][1], "diff_heading")
+        self.assertEqual(pparts("  Warning: this list is odd")[0][1], "warning")
+        self.assertEqual(pparts("These texts cannot be applied:")[0][1], "warning")
+        self.assertEqual(pparts("      call common event 8")[0], ("call common event", "flow"))
+        self.assertEqual(es.classify_preview("This is a preview. Nothing in your project was changed."), [])
+        self.assertEqual(es.classify_preview("    ... and 5 more lines"), [])
+
+    def test_the_real_preview_of_a_text_change_is_coloured_as_expected(self):
+        from rpg_story_window import viewmodel
+        from tests.fixtures import project_data, write_project
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = write_project(Path(tmp) / "data", project_data())
+            loaded = viewmodel.load(folder)
+            map_node = next(n for n in loaded.tree if n.title == "Map001.json")
+            page = next(p for p in map_node.children[0].children if p.title == "page 1")
+            text = viewmodel.page_text(loaded, page)
+            edited = text.text.replace("variable 4 >= 10", "variable 4 >= 11")
+            self.assertNotEqual(edited, text.text)
+            preview = viewmodel.preview_text_change(folder, text.file, edited)
+            kinds = [es.diff_line_kind(line) for line in preview.lines]
+            self.assertIn("added", kinds)
+            self.assertIn("removed", kinds)
+            headings = [line for line in preview.lines if es.classify_preview(line)
+                        and es.classify_preview(line)[0].kind == "diff_heading"]
+            self.assertEqual(len(headings), 1, preview.lines)
+            for line in preview.lines:                             # every span lies inside its line
+                for span in es.classify_preview(line):
+                    self.assertTrue(0 <= span.start < span.end <= len(line), line)
+
+    def test_scrollbars_are_styled_in_both_themes_and_the_handle_differs_from_the_track(self):
+        for theme in es.THEMES:
+            track, handle, hover = es.SCROLLBAR[theme]
+            self.assertEqual(len({track, handle, hover}), 3)
+            css = es.scrollbar_css(theme)
+            for part in ("QScrollBar:vertical", "QScrollBar:horizontal", "QScrollBar::handle:vertical", handle, track):
+                self.assertIn(part, css)
+            self.assertNotIn("None", css)
+
+    def test_the_tints_and_gutter_exist_for_both_themes(self):
+        for theme in es.THEMES:
+            self.assertEqual(sorted(es.DIFF_TINT[theme]), ["added", "removed"])
+            self.assertEqual(len(es.GUTTER[theme]), 2)
 
 
 class IndentTests(unittest.TestCase):

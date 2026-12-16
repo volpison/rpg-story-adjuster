@@ -9,12 +9,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QMessageBox, QPushButton,
                                QVBoxLayout, QWidget)
 
 from rpg_story_adjuster.project import ProjectError
-from rpg_story_window import editorstyle
 from rpg_story_window.code_edit import CodeEdit
+from rpg_story_window.view_bar import ViewController
 
 HELP = ("Change the commands between the \"page\" line and \"end page\" (see the user guide, \"Edit the text of a "
         "page\"). Leave the lines that start with #! and the headings as they are. \"Preview changes…\" shows what "
@@ -36,22 +36,16 @@ class ExternalHooks:
 
 class TextEditDialog(QDialog):
     def __init__(self, title: str, text: str, parent=None, original: str | None = None,
-                 external: ExternalHooks | None = None, theme: str = "auto", on_theme: Callable | None = None):
+                 external: ExternalHooks | None = None, view=None, on_view: Callable | None = None):
         super().__init__(parent)
-        self.on_theme = on_theme
         self.external, self.session = external, None
         self._error, self._waiting_text = False, ""
         self.setWindowTitle("Edit the text of " + title)
         self.resize(900, 640)
         self.original = text if original is None else original      # what the page said: `changed` compares with it
-        self.editor = CodeEdit(choice=theme)
+        self.editor = CodeEdit(view=view)
         self.editor.setPlainText(text)
-        self.theme_box = QComboBox()                                  # colours: follow the desktop, or light, or dark
-        for choice, label in (("auto", "Colours: like the desktop"), ("light", "Colours: light"),
-                              ("dark", "Colours: dark")):
-            self.theme_box.addItem(label, choice)
-        self.theme_box.setCurrentIndex(max(0, editorstyle.CHOICES.index(theme)) if theme in editorstyle.CHOICES else 0)
-        self.theme_box.currentIndexChanged.connect(self._theme_picked)
+        self.look = ViewController(view, on_view, self.editor)      # colours, wrapping, numbers, font
         self.help = QLabel(HELP)
         self.help.setWordWrap(True)
         self.buttons = QDialogButtonBox()
@@ -77,7 +71,7 @@ class TextEditDialog(QDialog):
         self.stop_button.clicked.connect(self.stop_external)
         layout = QVBoxLayout(self)
         layout.addWidget(self.help)
-        layout.addWidget(self.theme_box)
+        layout.addWidget(self.look.bar)
         layout.addWidget(self.banner)
         layout.addWidget(self.editor)
         layout.addWidget(self.buttons)
@@ -96,12 +90,6 @@ class TextEditDialog(QDialog):
         answer = QMessageBox.question(self, "Close without previewing?",
                                       "You changed the text. Close and lose your changes?")
         return answer == QMessageBox.StandardButton.Yes
-
-    def _theme_picked(self) -> None:
-        choice = self.theme_box.currentData()
-        self.editor.set_theme_choice(choice)
-        if self.on_theme is not None:
-            self.on_theme(choice)                                     # the window remembers it
 
     # -- the person's own editor ---------------------------------------------------------------------
 
