@@ -19,7 +19,7 @@ class ChangeDialog(QDialog):
         self.resize(900, 600)
         self.text = CodeEdit(highlight="preview", view=view)       # + and - lines in green and red
         self.text.setReadOnly(True)
-        self.look = ViewController(view, on_view, self.text)
+        self.look = ViewController(view, on_view, self.text, numbers=False)
         self.text.setPlainText("\n".join(preview.lines))
         self.note = QLabel("Close RPG Maker MZ before applying: it could overwrite the changed files when it saves. "
                            "A backup is made first, and Edit > Undo last change puts everything back.")

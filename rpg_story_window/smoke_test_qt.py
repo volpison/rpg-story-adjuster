@@ -427,6 +427,13 @@ def main() -> int:
             dark = preview.extraSelections()               # keep the list: its formats belong to it (PySide6)
             assert len(dark) == 2 and dark[0].format.background().color().name() == editorstyle.DIFF_TINT["dark"]["removed"]
             preview.close()
+            shown = CodeEdit(highlight="preview", view=viewsettings.View(numbers=True))
+            controller = ViewController(viewsettings.View(numbers=True), None, shown, numbers=False)
+            assert not controller.view.numbers and not shown._gutter.isVisible(), "a preview showed line numbers"
+            assert controller.bar.numbers.isHidden(), "the preview has a line-numbers box"
+            controller.changed(numbers=True)
+            assert not shown.view.numbers, "a preview accepted line numbers"
+            shown.close()
 
             edit = CodeEdit(view=viewsettings.View())
             edit.setPlainText("\n".join(f"line {n}" for n in range(1, 120)))

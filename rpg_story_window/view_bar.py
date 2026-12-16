@@ -63,7 +63,7 @@ class FontDialog(QDialog):
 
 
 class ViewBar(QWidget):
-    def __init__(self, view: viewsettings.View, on_change: Callable, parent=None):
+    def __init__(self, view: viewsettings.View, on_change: Callable, parent=None, numbers: bool = True):
         super().__init__(parent)
         self.on_change = on_change
         self.theme_box = QComboBox()
@@ -71,6 +71,7 @@ class ViewBar(QWidget):
             self.theme_box.addItem(label, choice)
         self.wrap = QCheckBox("Wrap long lines")
         self.numbers = QCheckBox("Line numbers")
+        self.numbers.setVisible(numbers)                 # a preview's rows are not lines of the page: no numbers there
         self.font_button = QPushButton("Font…")
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -112,19 +113,24 @@ class ViewController:
     """Joins a text, its ViewBar and the window that remembers the view. `on_view(**changes)` returns the view that
     is now in force (it may refuse a change); without it the change is applied here only."""
 
-    def __init__(self, view: viewsettings.View | None, on_view: Callable | None, edit: code_edit.CodeEdit):
-        self.view = view or viewsettings.View()
+    def __init__(self, view: viewsettings.View | None, on_view: Callable | None, edit: code_edit.CodeEdit,
+                 numbers: bool = True):
+        self.numbers = numbers                          # False: this text never shows line numbers
+        self.view = self._own(view or viewsettings.View())
         self.on_view = on_view
         self.edit = edit
-        self.bar = ViewBar(self.view, self.changed)
+        self.bar = ViewBar(self.view, self.changed, numbers=numbers)
         edit.apply_view(self.view)
         edit.zoom_requested.connect(self.zoom)
 
     def changed(self, **changes) -> None:
-        new = self.on_view(**changes) if self.on_view is not None else self.view.changed(**changes)
+        new = self._own(self.on_view(**changes) if self.on_view is not None else self.view.changed(**changes))
         self.view = new
         self.edit.apply_view(new)
         self.bar.show_view(new)
+
+    def _own(self, view: viewsettings.View) -> viewsettings.View:
+        return view if self.numbers else view.changed(numbers=False)
 
     def zoom(self, step: int) -> None:
         if step == 0:

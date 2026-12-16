@@ -59,7 +59,7 @@ The editor colours the text (commands, blocks, numbers, names, the lines of dial
 
 - **Colours** — *like the desktop*, *light* or *dark*.
 - **Wrap long lines** — long lines continue on the next row instead of scrolling sideways.
-- **Line numbers** — numbers beside the text in the editor and the text pane; error messages of a preview name the line.
+- **Line numbers** — numbers beside the text in the editor and the text pane (not in the preview: its rows are not lines of the page).
 - **Font…** — a monospaced font and its size; *Use the system's font* goes back. **Ctrl + mouse wheel**, **Ctrl + plus** and **Ctrl + minus** make the text bigger or smaller, **Ctrl + 0** puts it back to the normal size.
 
 The preview of a change (**Preview changes…**) colours each line it adds green and each line it takes away red, as a Git diff does, with the same colours for the command words as the editor. The colours are only for reading; what is written to the game is the same as before.
