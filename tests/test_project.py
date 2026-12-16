@@ -30,7 +30,9 @@ class ParseJsonTests(unittest.TestCase):
         for text, expected in [("[1, 2.5, -3e2, 1E5, 0.0]", False), ('{"a": [{"b": 1e400}]}', True),
                                ('{"a": -1e400}', True), ("[NaN]", True), ("[Infinity]", True),
                                ("[-Infinity]", True), ('["1e400", "NaN"]', False), ("[1e-400]", False),
-                               ("[]", False), ("7", False)]:
+                               ("[]", False), ("7", False),
+                               ('{"u": 1e400, "u": 0}', False), ('{"u": 0, "u": 1e400}', True),
+                               ('{"u": {"a": [NaN]}, "u": 1}', False), ('{"u": 1, "u": {"a": [NaN]}}', True)]:
             with self.subTest(text=text):
                 value, flag = parse_json(text)
                 self.assertEqual(flag, expected)

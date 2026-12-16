@@ -75,7 +75,23 @@ def parse_json(text: str) -> tuple:
         return {"NaN": float("nan"), "Infinity": _INFINITY, "-Infinity": -_INFINITY}[name]
 
     value = json.loads(text, parse_float=number, parse_constant=constant)
-    return value, bool(found)
+    # The hooks also see a number that a repeated key later overwrote, so a file they flagged is looked at once more,
+    # in the value that was kept. That walk happens only for the rare flagged file.
+    return value, bool(found) and _holds_non_finite(value)
+
+
+def _holds_non_finite(value) -> bool:
+    stack = [value]
+    while stack:
+        v = stack.pop()
+        if isinstance(v, float):
+            if v != v or v in (_INFINITY, -_INFINITY):
+                return True
+        elif isinstance(v, dict):
+            stack.extend(v.values())
+        elif isinstance(v, list):
+            stack.extend(v)
+    return False
 
 
 def report(progress: Callable | None, text: str, done: int | None = None, total: int | None = None) -> None:
