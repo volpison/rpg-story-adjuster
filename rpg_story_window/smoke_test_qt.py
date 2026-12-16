@@ -313,6 +313,8 @@ def main() -> int:
                 page_item = next(item for item in walk_items(win.tree.invisibleRootItem())
                                  if (win._node_of(item) is not None and win._node_of(item).kind == "page"
                                      and viewmodel.page_text(win.loaded, win._node_of(item)) is not None))
+                win.tree.setCurrentItem(win.tree.topLevelItem(0))      # (the row kept after the Undo above may be a page)
+                pump()
                 assert not win.edit_text_button.isEnabled(), "enabled before a page is chosen"
                 win.tree.setCurrentItem(page_item)
                 pump()
