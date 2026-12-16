@@ -423,6 +423,9 @@ def main() -> int:
             marks = {(f.start, f.length): f.format.foreground().color().name()
                      for f in preview.document().findBlockByNumber(4).layout().formats()}
             assert marks.get((4, 1)) == editorstyle.LIGHT["diff_added"].colour, marks
+            for theme in ("light", "dark"):
+                preview.set_theme_choice(theme)
+                assert "QScrollBar::handle" in preview.styleSheet(), f"no scrollbar colours in the {theme} theme"
             preview.set_theme_choice("dark")
             dark = preview.extraSelections()               # keep the list: its formats belong to it (PySide6)
             assert len(dark) == 2 and dark[0].format.background().color().name() == editorstyle.DIFF_TINT["dark"]["removed"]

@@ -76,6 +76,7 @@ THEMES = {"light": LIGHT, "dark": DARK}
 BACKGROUND = {"light": "#ffffff", "dark": "#1e1e1e"}
 FOREGROUND = {"light": "#1f1f1f", "dark": "#e6e6e6"}
 # the tint behind a whole added or removed line of a preview (like the green and red of a Git diff)
+SCROLLBAR = {"light": ("#f0f0f0", "#b4b4b4", "#8e8e8e"), "dark": ("#2b2b2b", "#686868", "#8c8c8c")}   # track, handle, hovered
 GUTTER = {"light": ("#f3f3f3", "#8a8a8a"), "dark": ("#252526", "#858585")}      # background, numbers
 DIFF_TINT = {"light": {"added": "#e6ffec", "removed": "#ffebe9"}, "dark": {"added": "#12361f", "removed": "#4a1e24"}}
 
@@ -88,6 +89,21 @@ def resolve_theme(choice: str, window_is_dark: bool) -> str:
     if choice in ("light", "dark"):
         return choice
     return "dark" if window_is_dark else "light"
+
+
+def scrollbar_css(theme: str) -> str:
+    """Style sheet text that draws the scrollbars of a coloured text with visible colours. Once a text has its own
+    background, Qt no longer takes the scrollbars' look from the desktop, and in the dark theme they would vanish."""
+    track, handle, hover = SCROLLBAR[theme]
+    size = 14
+    return (f"QScrollBar:vertical {{ background: {track}; width: {size}px; margin: 0; }}"
+            f"QScrollBar:horizontal {{ background: {track}; height: {size}px; margin: 0; }}"
+            f"QScrollBar::handle:vertical {{ background: {handle}; min-height: 28px; border-radius: 4px; margin: 2px; }}"
+            f"QScrollBar::handle:horizontal {{ background: {handle}; min-width: 28px; border-radius: 4px; margin: 2px; }}"
+            f"QScrollBar::handle:hover {{ background: {hover}; }}"
+            "QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; background: none; }"
+            "QScrollBar::add-page, QScrollBar::sub-page { background: none; }"
+            f"QAbstractScrollArea::corner {{ background: {track}; }}")
 
 
 @lru_cache(maxsize=1)

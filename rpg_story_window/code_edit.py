@@ -74,7 +74,7 @@ def apply_theme(edit: QPlainTextEdit, highlighter: RpgsaHighlighter, choice: str
     theme that was used."""
     theme = editorstyle.resolve_theme(choice, desktop_is_dark())
     edit.setStyleSheet(f"QPlainTextEdit {{ background-color: {editorstyle.BACKGROUND[theme]}; "
-                       f"color: {editorstyle.FOREGROUND[theme]}; }}")
+                       f"color: {editorstyle.FOREGROUND[theme]}; }}" + editorstyle.scrollbar_css(theme))
     highlighter.set_theme(theme)
     return theme
 

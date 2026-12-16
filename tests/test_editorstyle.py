@@ -169,6 +169,15 @@ class PreviewTests(unittest.TestCase):
                 for span in es.classify_preview(line):
                     self.assertTrue(0 <= span.start < span.end <= len(line), line)
 
+    def test_scrollbars_are_styled_in_both_themes_and_the_handle_differs_from_the_track(self):
+        for theme in es.THEMES:
+            track, handle, hover = es.SCROLLBAR[theme]
+            self.assertEqual(len({track, handle, hover}), 3)
+            css = es.scrollbar_css(theme)
+            for part in ("QScrollBar:vertical", "QScrollBar:horizontal", "QScrollBar::handle:vertical", handle, track):
+                self.assertIn(part, css)
+            self.assertNotIn("None", css)
+
     def test_the_tints_and_gutter_exist_for_both_themes(self):
         for theme in es.THEMES:
             self.assertEqual(sorted(es.DIFF_TINT[theme]), ["added", "removed"])
