@@ -417,9 +417,12 @@ def main() -> int:
             preview.show()
             pump()
             tinted = preview.extraSelections()
-            assert len(tinted) == 2, f"{len(tinted)} tinted lines, 2 were changed"
+            assert len(tinted) == 4, f"{len(tinted)} tints, 2 lines and their 2 changed words were expected"
             first = tinted[0].format.background().color().name()
             assert first == editorstyle.DIFF_TINT["light"]["removed"], first
+            words = [(t.cursor.selectedText(), t.format.background().color().name()) for t in tinted[2:]]
+            assert words == [("10", editorstyle.WORD_TINT["light"]["removed"]),
+                             ("11", editorstyle.WORD_TINT["light"]["added"])], words
             marks = {(f.start, f.length): f.format.foreground().color().name()
                      for f in preview.document().findBlockByNumber(4).layout().formats()}
             assert marks.get((4, 1)) == editorstyle.LIGHT["diff_added"].colour, marks
@@ -428,7 +431,7 @@ def main() -> int:
                 assert "QScrollBar::handle" in preview.styleSheet(), f"no scrollbar colours in the {theme} theme"
             preview.set_theme_choice("dark")
             dark = preview.extraSelections()               # keep the list: its formats belong to it (PySide6)
-            assert len(dark) == 2 and dark[0].format.background().color().name() == editorstyle.DIFF_TINT["dark"]["removed"]
+            assert len(dark) == 4 and dark[0].format.background().color().name() == editorstyle.DIFF_TINT["dark"]["removed"]
             preview.close()
             shown = CodeEdit(highlight="preview", view=viewsettings.View(numbers=True))
             controller = ViewController(viewsettings.View(numbers=True), None, shown, numbers=False)

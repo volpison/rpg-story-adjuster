@@ -198,8 +198,13 @@ class CodeEdit(QPlainTextEdit):
         """Give each line that a preview adds or removes a full-width tint, like a Git diff."""
         tints = editorstyle.DIFF_TINT[self.theme]
         selections = []
+        blocks, lines = [], []
         block = self.document().firstBlock()
         while block.isValid():
+            blocks.append(block)
+            lines.append(block.text())
+            block = block.next()
+        for block in blocks:
             kind = editorstyle.diff_line_kind(block.text())
             if kind is not None:
                 selection = QTextEdit.ExtraSelection()
@@ -207,7 +212,18 @@ class CodeEdit(QPlainTextEdit):
                 selection.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
                 selection.cursor = QTextCursor(block)
                 selections.append(selection)
-            block = block.next()
+        words = editorstyle.WORD_TINT[self.theme]               # drawn after the line tints, so they lie on top
+        for index, spans in editorstyle.word_marks(lines).items():
+            text = lines[index]
+            offsets = editorstyle.utf16_map(text)
+            for start, end in spans:
+                selection = QTextEdit.ExtraSelection()
+                selection.format.setBackground(QColor(words[editorstyle.diff_line_kind(text)]))
+                cursor = QTextCursor(blocks[index])
+                cursor.setPosition(blocks[index].position() + offsets[start])
+                cursor.setPosition(blocks[index].position() + offsets[end], QTextCursor.MoveMode.KeepAnchor)
+                selection.cursor = cursor
+                selections.append(selection)
         self.setExtraSelections(selections)
 
     def setPlainText(self, text: str) -> None:
