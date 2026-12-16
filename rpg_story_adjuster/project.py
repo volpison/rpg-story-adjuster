@@ -52,6 +52,46 @@ class Part:
     data: object
     walk: Walk
     problems: tuple
+    non_finite: bool = False       # the file holds a number JSON cannot write back (NaN, Infinity, 1e400)
+
+
+_INFINITY = float("inf")
+
+
+def parse_json(text: str) -> tuple:
+    """(the parsed value, whether it holds a number that is NaN or infinite). The check is made while the text is
+    read, on the numbers with a fraction or exponent and the words NaN and Infinity, which is all there is to look
+    at: walking the finished value to look for them cost a fifth of opening a large project."""
+    found = []
+
+    def number(token):
+        value = float(token)
+        if value != value or value in (_INFINITY, -_INFINITY):
+            found.append(True)
+        return value
+
+    def constant(name):
+        found.append(True)
+        return {"NaN": float("nan"), "Infinity": _INFINITY, "-Infinity": -_INFINITY}[name]
+
+    value = json.loads(text, parse_float=number, parse_constant=constant)
+    # The hooks also see a number that a repeated key later overwrote, so a file they flagged is looked at once more,
+    # in the value that was kept. That walk happens only for the rare flagged file.
+    return value, bool(found) and _holds_non_finite(value)
+
+
+def _holds_non_finite(value) -> bool:
+    stack = [value]
+    while stack:
+        v = stack.pop()
+        if isinstance(v, float):
+            if v != v or v in (_INFINITY, -_INFINITY):
+                return True
+        elif isinstance(v, dict):
+            stack.extend(v.values())
+        elif isinstance(v, list):
+            stack.extend(v)
+    return False
 
 
 def report(progress: Callable | None, text: str, done: int | None = None, total: int | None = None) -> None:
@@ -89,7 +129,7 @@ def read_parts(folder: Path, previous: dict | None = None, keep: bool = False, w
             parts[name] = old
             continue
         try:
-            data = json.loads(raw.decode("utf-8-sig"))
+            data, non_finite = parse_json(raw.decode("utf-8-sig"))
         except ValueError as e:
             parts[name] = Part(signature, None, Walk(), (Problem(name, (), f"is not valid JSON ({e}), so it was "
                                                                           "not read"),))
@@ -97,7 +137,8 @@ def read_parts(folder: Path, previous: dict | None = None, keep: bool = False, w
             parts[name] = Part(signature, None, Walk(), (Problem(name, (), "is nested far too deeply to be an RPG "
                                                                           "Maker file, so it was not read"),))
         else:
-            parts[name] = Part(signature, data if keep else None, walk_file(name, data) if walk else Walk(), ())
+            parts[name] = Part(signature, data if keep else None, walk_file(name, data) if walk else Walk(), (),
+                               non_finite)
     return parts
 
 

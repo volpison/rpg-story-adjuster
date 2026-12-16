@@ -6,8 +6,43 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from rpg_story_adjuster.project import (ProjectError, data_folder, event_file_names, load_files,  # noqa: E402
-                                         read_parts, read_snapshot, system_names, walk_project)
+                                         parse_json, read_parts, read_snapshot, system_names, walk_project)
 from tests.fixtures import project_data, write_project  # noqa: E402
+
+
+def _reference_has_non_finite(value):
+    """The check the window used to make on the finished value (kept here to compare against)."""
+    stack = [value]
+    while stack:
+        v = stack.pop()
+        if isinstance(v, float):
+            if v != v or v in (float("inf"), float("-inf")):
+                return True
+        elif isinstance(v, dict):
+            stack.extend(v.values())
+        elif isinstance(v, list):
+            stack.extend(v)
+    return False
+
+
+class ParseJsonTests(unittest.TestCase):
+    def test_numbers_json_cannot_write_are_noticed_while_reading(self):
+        for text, expected in [("[1, 2.5, -3e2, 1E5, 0.0]", False), ('{"a": [{"b": 1e400}]}', True),
+                               ('{"a": -1e400}', True), ("[NaN]", True), ("[Infinity]", True),
+                               ("[-Infinity]", True), ('["1e400", "NaN"]', False), ("[1e-400]", False),
+                               ("[]", False), ("7", False),
+                               ('{"u": 1e400, "u": 0}', False), ('{"u": 0, "u": 1e400}', True),
+                               ('{"u": {"a": [NaN]}, "u": 1}', False), ('{"u": 1, "u": {"a": [NaN]}}', True)]:
+            with self.subTest(text=text):
+                value, flag = parse_json(text)
+                self.assertEqual(flag, expected)
+                self.assertEqual(flag, _reference_has_non_finite(value))
+
+    def test_ordinary_numbers_read_as_before(self):
+        text = '{"a": [1, 2.5, 1e2, true, null, "x"], "b": {"c": -0.25}}'
+        import json
+        self.assertEqual(parse_json(text)[0], json.loads(text))
+        self.assertIsInstance(parse_json("[1e2]")[0][0], float)
 
 
 class ProjectTests(unittest.TestCase):
