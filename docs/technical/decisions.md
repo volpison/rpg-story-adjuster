@@ -819,3 +819,19 @@ Decided:
 Left out: a find box, line numbers, bracket matching, a colour picker, auto-closing quotes.
 
 Checked here: the pure rules (colour spans on the corpus, indentation on every canonical pair, themes complete) and the window logic against the stand-in. Not checked here: the real highlighter and keys; the smoke test has a step for them.
+
+## 2026-12-15: diff colours in the preview, fonts, wrapping, line numbers
+
+What: `editorstyle.classify_preview`, `viewsettings.py`, `view_bar.py`, the gutter and the tints in `code_edit.py`, new View menu items.
+
+Decided:
+* *Colour what the preview already prints.* The preview text is not changed: the colours read the `+ ` and `- ` marks and the heading line that `report.render_text_plan` writes, so the plan and what is written stay as they were. The command words of a changed line are coloured as in the editor and only the mark and a full-width tint say added or removed, like a Git diff. The number-change preview (`old -> new`) is not coloured: it has no lines to add or remove.
+* *The tint is an extra selection, not a character format.* A character format colours only the characters; a full-width selection covers the whole row, also when the line is short or wraps.
+* *One `View`, owned by the window.* Every pane and dialog shows the same colours, font, wrapping and numbers; a dialog asks `set_view` to change them, so there is one place that checks a value, remembers it and updates the menu. A value that is wrong keeps the old one, a damaged settings file is the default for that key only, and a save that fails is told once per run (zooming would otherwise ask at every step).
+* *Monospaced fonts only,* chosen from the installed ones (`QFontComboBox` filtered), with a one-click return to the system's font. Sizes are held between 6 and 40 points. Zoom is a size change (so it is remembered like the font dialog's) and works in read-only texts.
+* *Line numbers beside the editor and the text pane, not the records pane or the properties*: the records pane already prints its own numbers.
+* *The smoke test works in a temporary settings folder* (`RPGSA_CONFIG`), so it no longer changes the person's own choices.
+
+Left out: a font fallback list, per-pane fonts, a ruler at a column, word-level highlighting inside a changed line (the next step if it is wanted).
+
+Checked here: the pure parts (preview classification on a real preview of the test project, the view's checks, remembering only what changed, zoom limits) and the window against the stand-in. Not checked here: the tints, the gutter, wrapping, fonts and zoom keys on a real screen; the smoke test has a step for them.

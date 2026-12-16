@@ -19,7 +19,7 @@ python -m rpg_story_window.smoke_test_qt
 python -m rpg_story_window.smoke_test_qt --project "D:\Games\MyGame\data"   # read-only timings on your own project
 ```
 
-It prints PASS or FAIL per step (one of them runs the progress runner with a real thread and checks that a quick job shows no dialog and a slow one does; another opens the page-text editor, closes it with and without changes, and edits a page, applies and undoes it through the window); another types a small block into the editor with real key events (Enter, Tab, Shift+Tab, colours, dark); another hands a page to a fake "own editor" and checks the scratch file, the read-only editor, the text coming back and the folder removed; `--show` makes the window visible.
+It prints PASS or FAIL per step (one of them runs the progress runner with a real thread and checks that a quick job shows no dialog and a slow one does; another opens the page-text editor, closes it with and without changes, and edits a page, applies and undoes it through the window); another types a small block into the editor with real key events (Enter, Tab, Shift+Tab, colours, dark); another checks the diff tints, line numbers, wrapping, font and zoom keys of the text widget; another hands a page to a fake "own editor" and checks the scratch file, the read-only editor, the text coming back and the folder removed; `--show` makes the window visible.
 
 ## What the tests cover
 

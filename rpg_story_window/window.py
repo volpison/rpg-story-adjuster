@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QComboBox, QCompleter, QDialog, QFileDialog, QHBo
                                QSplitter, QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from rpg_story_adjuster.project import ProjectError
-from rpg_story_window import code_edit, editorstyle, external_editor, settings, viewmodel
+from rpg_story_window import code_edit, external_editor, settings, viewmodel, viewsettings
 from rpg_story_window.change_dialog import ChangeDialog
 
 EMPTY_HELP = ("Open a project folder with File → Open project… (the folder with the game, or its data folder).\n"
@@ -32,22 +32,17 @@ class MainWindow(QMainWindow):
         self._nodes: dict = {}                              # key stored in a tree row -> its explore.Node
         self._next_key = 0
 
-        mono = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["Project", "Summary"])
         self.tree.setColumnWidth(0, 380)
-        self.properties = QPlainTextEdit()
-        self.properties.setReadOnly(True)
-        self.records = QPlainTextEdit()
-        self.text = QPlainTextEdit()
-        self.text_colours = code_edit.RpgsaHighlighter(self.text.document())
-        self.theme_choice = str(settings.get("editor_theme", "auto") or "auto")
-        if self.theme_choice not in editorstyle.CHOICES:
-            self.theme_choice = "auto"
-        for edit in (self.records, self.text):
+        self.view = viewsettings.load()                      # colours, font, wrapping, line numbers: kept between runs
+        self._unsaved_view_told = False
+        self.properties = code_edit.CodeEdit(highlight=None, view=self.view.changed(numbers=False))
+        self.records = code_edit.CodeEdit(highlight=None, view=self.view.changed(numbers=False))
+        self.text = code_edit.CodeEdit(highlight="rpgsa", view=self.view)
+        for edit in (self.properties, self.records, self.text):
             edit.setReadOnly(True)
-            edit.setFont(mono)
-            edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+            edit.zoom_requested.connect(self.zoom_text)
         self.kind = QComboBox()
         self.kind.addItems([kind.capitalize() for kind in viewmodel.KINDS])
         self.pick = QComboBox()                              # a number, or a name from System.json (type to narrow it)
@@ -151,12 +146,32 @@ class MainWindow(QMainWindow):
         group = QActionGroup(self)
         for choice, label in (("auto", "Like the desktop"), ("light", "Light"), ("dark", "Dark")):
             action = QAction(label, self, checkable=True)
-            action.setChecked(choice == self.theme_choice)
-            action.triggered.connect(lambda _checked=False, c=choice: self.set_theme(c))
+            action.setChecked(choice == self.view.theme)
+            action.triggered.connect(lambda _checked=False, c=choice: self.set_view(theme=c))
             group.addAction(action)
             colours.addAction(action)
             self.theme_actions[choice] = action
-        code_edit.apply_theme(self.text, self.text_colours, self.theme_choice)
+        self.wrap_action = QAction("Wrap long lines", self, checkable=True)
+        self.wrap_action.setChecked(self.view.wrap)
+        self.wrap_action.triggered.connect(lambda on=False: self.set_view(wrap=bool(on)))
+        self.numbers_action = QAction("Line numbers", self, checkable=True)
+        self.numbers_action.setChecked(self.view.numbers)
+        self.numbers_action.triggered.connect(lambda on=False: self.set_view(numbers=bool(on)))
+        font_action = QAction("Font of the text…", self)
+        font_action.triggered.connect(self.choose_font)
+        bigger = QAction("Bigger text", self)
+        bigger.setShortcut(QKeySequence.StandardKey.ZoomIn)
+        bigger.triggered.connect(lambda: self.zoom_text(1))
+        smaller = QAction("Smaller text", self)
+        smaller.setShortcut(QKeySequence.StandardKey.ZoomOut)
+        smaller.triggered.connect(lambda: self.zoom_text(-1))
+        normal = QAction("Normal size of the text", self)
+        normal.setShortcut(QKeySequence("Ctrl+0"))
+        normal.triggered.connect(lambda: self.zoom_text(0))
+        for action in (self.wrap_action, self.numbers_action):
+            view_menu.addAction(action)
+        for action in (font_action, bigger, smaller, normal):
+            view_menu.addAction(action)
         choose_editor_action = QAction("Choose your own editor…", self)
         choose_editor_action.triggered.connect(self.choose_editor)
         edit_menu.addAction(choose_editor_action)
@@ -320,7 +335,7 @@ class MainWindow(QMainWindow):
         except ProjectError as e:
             self._inform("Cannot read the project", str(e))
             return
-        dialog = ChangeDialog(preview, self)
+        dialog = ChangeDialog(preview, self, view=self.view, on_view=self.set_view)
         if not self._run_dialog(dialog) or not preview.can_apply:
             self.statusBar().showMessage("Nothing was changed.")
             return
@@ -349,7 +364,7 @@ class MainWindow(QMainWindow):
             except ProjectError as e:
                 self._inform("Cannot read the project", str(e))
                 continue
-            dialog = ChangeDialog(preview, self)
+            dialog = ChangeDialog(preview, self, view=self.view, on_view=self.set_view)
             if not self._run_dialog(dialog) or not preview.can_apply:
                 continue                                          # back to the editor, with the text as it was
             outcome = self._run_long("Changing the project",
@@ -364,20 +379,48 @@ class MainWindow(QMainWindow):
         """Show the editor; the text to preview, or None when it was closed. One place to replace in tests."""
         from rpg_story_window.text_dialog import TextEditDialog
         dialog = TextEditDialog(page.title, text, self, original=page.text, external=self._external_hooks(),
-                                theme=self.theme_choice, on_theme=self.set_theme)
+                                view=self.view, on_view=self.set_view)
         return dialog.edited if dialog.exec() == QDialog.DialogCode.Accepted else None
 
-    def set_theme(self, choice: str) -> None:
-        """Colours of the text: "auto", "light" or "dark". Remembered for the next run."""
-        if choice not in editorstyle.CHOICES:
-            return
-        self.theme_choice = choice
-        code_edit.apply_theme(self.text, self.text_colours, choice)
-        self.theme_actions[choice].setChecked(True)
-        if not settings.put("editor_theme", choice):
-            self._inform("Not remembered", "The colours are changed for now, but the choice could not be saved, so "
-                                           "the next start uses the earlier one. "
+    @property
+    def theme_choice(self) -> str:
+        return self.view.theme
+
+    def set_view(self, **changes) -> viewsettings.View:
+        """Change how text is shown (theme, font_family, font_size, wrap, numbers): the panes, the menu and the
+        settings file follow. Returns the view now in force. A bad value changes nothing."""
+        before, after = self.view, self.view.changed(**changes)
+        if after == before:
+            return before
+        self.view = after
+        self.text.apply_view(after)
+        for pane in (self.properties, self.records):
+            pane.apply_view(after.changed(numbers=False))
+        self.theme_actions[after.theme].setChecked(True)
+        self.wrap_action.setChecked(after.wrap)
+        self.numbers_action.setChecked(after.numbers)
+        if not viewsettings.remember(before, after) and not self._unsaved_view_told:
+            self._unsaved_view_told = True                    # once per run: zooming would ask at every step
+            self._inform("Not remembered", "The change is made for now, but the choice could not be saved, so the "
+                                           "next start uses the earlier one. "
                          + (settings.refusal() or "The settings file could not be written."))
+        return after
+
+    def set_theme(self, choice: str) -> None:
+        self.set_view(theme=choice)
+
+    def zoom_text(self, step: int) -> None:
+        """Bigger (+1), smaller (-1) or the system's size (0)."""
+        if step == 0:
+            self.set_view(font_size=0)
+        else:
+            self.set_view(font_size=viewsettings.zoomed(self.view.font_size, step, code_edit.system_point_size()))
+
+    def choose_font(self) -> None:
+        from rpg_story_window.view_bar import FontDialog
+        dialog = FontDialog(self.view, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.set_view(**dialog.choice())
 
     def _external_hooks(self):
         """What the text editor needs to hand the text to the person's own program."""

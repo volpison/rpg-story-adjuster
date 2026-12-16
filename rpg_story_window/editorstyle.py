@@ -33,7 +33,8 @@ _IDENTIFIER = re.compile(r"(?<![\w-])[A-Za-z_][A-Za-z0-9_]*")
 _EXTRAS = re.compile(r"\s(@\{.*\})\s*$")
 
 KINDS = ("header", "comment", "textbar", "text", "code", "heading", "block", "flow", "command", "raw", "argument",
-         "value", "word", "number", "string", "operator", "extras")
+         "value", "word", "number", "string", "operator", "extras", "diff_added", "diff_removed", "diff_heading",
+         "warning")
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,8 @@ LIGHT = {
     "command": Style("#1a6b4f", bold=True), "raw": Style("#b00020", bold=True), "argument": Style("#6b4e16"),
     "value": Style("#9a3b00"), "word": Style("#005f87"), "number": Style("#1750eb"), "string": Style("#a31515"),
     "operator": Style("#555555"), "extras": Style("#7a7a7a", italic=True),
+    "diff_added": Style("#1a7f37", bold=True), "diff_removed": Style("#cf222e", bold=True),
+    "diff_heading": Style("#0b5cad", bold=True), "warning": Style("#9a6700", bold=True),
 }
 DARK = {
     "header": Style("#8c8c8c", italic=True), "comment": Style("#7fb35a", italic=True),
@@ -66,10 +69,15 @@ DARK = {
     "command": Style("#6fd3a8", bold=True), "raw": Style("#ff7b8a", bold=True), "argument": Style("#d9b36c"),
     "value": Style("#ffa066"), "word": Style("#7fd0f5"), "number": Style("#8fb4ff"), "string": Style("#f08a8a"),
     "operator": Style("#b0b0b0"), "extras": Style("#8c8c8c", italic=True),
+    "diff_added": Style("#56d364", bold=True), "diff_removed": Style("#ff7b72", bold=True),
+    "diff_heading": Style("#6cb6ff", bold=True), "warning": Style("#e3b341", bold=True),
 }
 THEMES = {"light": LIGHT, "dark": DARK}
 BACKGROUND = {"light": "#ffffff", "dark": "#1e1e1e"}
 FOREGROUND = {"light": "#1f1f1f", "dark": "#e6e6e6"}
+# the tint behind a whole added or removed line of a preview (like the green and red of a Git diff)
+GUTTER = {"light": ("#f3f3f3", "#8a8a8a"), "dark": ("#252526", "#858585")}      # background, numbers
+DIFF_TINT = {"light": {"added": "#e6ffec", "removed": "#ffebe9"}, "dark": {"added": "#12361f", "removed": "#4a1e24"}}
 
 
 CHOICES = ("auto", "light", "dark")
@@ -186,6 +194,39 @@ def _tokens(text: str, start: int, end: int, t: dict) -> list:
             spans.append(Span(found.start(), found.end(), kind))
         position = found.end()
     return spans
+
+
+# -- the preview of a text change ---------------------------------------------------------------------------
+
+_DIFF_HEADING = re.compile(r"^\S.*: \d+ added, \d+ removed$")
+_WARNING_STARTS = ("  Warning:", "These texts cannot be applied:", "This plan cannot be applied:", "Nothing was written.")
+_DIFF_PREFIX = 6                                          # `report.render_text_plan` writes "    " and then "+ ", "- " or "  "
+
+
+def diff_line_kind(line: str) -> str | None:
+    """"added" or "removed" for a line of a preview that the change adds or takes away, else None."""
+    if line.startswith("    + "):
+        return "added"
+    if line.startswith("    - "):
+        return "removed"
+    return None
+
+
+def classify_preview(line: str) -> list:
+    """The coloured parts of one line of a text preview: the + and - of a change, the command after it as in the
+    editor, the heading of each changed list and the warnings. A line it does not know has no spans."""
+    kind = diff_line_kind(line)
+    if kind is not None:
+        spans = [Span(4, 5, "diff_" + kind)]
+        spans.extend(Span(s.start + _DIFF_PREFIX, s.end + _DIFF_PREFIX, s.kind) for s in classify(line[_DIFF_PREFIX:]))
+        return spans
+    if line.startswith(_WARNING_STARTS):
+        return [Span(len(line) - len(line.lstrip()), len(line.rstrip()), "warning")]
+    if _DIFF_HEADING.match(line):
+        return [Span(0, len(line.rstrip()), "diff_heading")]
+    if line.startswith("      ") and line.strip():          # an unchanged line shown for context
+        return classify(line)
+    return []
 
 
 # -- Qt counts UTF-16 units, Python counts characters ----------------------------------------------------------

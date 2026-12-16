@@ -86,6 +86,9 @@ def main() -> int:
     popups: list = []
     QMessageBox.warning = staticmethod(lambda *a, **k: popups.append([str(x) for x in a[1:3]]))   # would block
 
+    settings_home = tempfile.TemporaryDirectory(prefix="rpgsa_settings_")      # the test never touches your own settings
+    os.environ["RPGSA_CONFIG"] = settings_home.name
+
     with step("create the window") as s:
         win = MainWindow()
         if args.show:
@@ -399,6 +402,88 @@ def main() -> int:
             edit.close()
             s.note = "Enter, Tab, Shift+Tab, colours, dark"
 
+        with step("the look of the text: diff colours, line numbers, wrapping, font, zoom") as s:
+            from PySide6.QtCore import Qt
+            from PySide6.QtGui import QFontDatabase
+            from PySide6.QtTest import QTest
+            from rpg_story_window import editorstyle, viewsettings
+            from rpg_story_window.code_edit import CodeEdit
+            from rpg_story_window.view_bar import FontDialog, ViewController
+            lines = ["This is a preview. Nothing in your project was changed.", "",
+                     "Map001.json · event 1 (A) · page 1: 1 added, 1 removed",
+                     "    - if variable 4 >= 10", "    + if variable 4 >= 11", "        wait 3"]
+            preview = CodeEdit(highlight="preview", view=viewsettings.View(theme="light"))
+            preview.setPlainText("\n".join(lines))
+            preview.show()
+            pump()
+            tinted = preview.extraSelections()
+            assert len(tinted) == 2, f"{len(tinted)} tinted lines, 2 were changed"
+            first = tinted[0].format.background().color().name()
+            assert first == editorstyle.DIFF_TINT["light"]["removed"], first
+            marks = {(f.start, f.length): f.format.foreground().color().name()
+                     for f in preview.document().findBlockByNumber(4).layout().formats()}
+            assert marks.get((4, 1)) == editorstyle.LIGHT["diff_added"].colour, marks
+            preview.set_theme_choice("dark")
+            assert preview.extraSelections()[0].format.background().color().name() == editorstyle.DIFF_TINT["dark"]["removed"]
+            preview.close()
+
+            edit = CodeEdit(view=viewsettings.View())
+            edit.setPlainText("\n".join(f"line {n}" for n in range(1, 120)))
+            edit.resize(400, 200)
+            edit.show()
+            pump()
+            assert edit.viewportMargins().left() == 0 and not edit._gutter.isVisible()
+            edit.apply_view(viewsettings.View(numbers=True))
+            pump()
+            narrow = edit.viewportMargins().left()
+            assert narrow > 0 and edit._gutter.isVisible(), "line numbers did not appear"
+            edit.setPlainText("\n".join(["x"] * 1200))
+            pump()
+            assert edit.viewportMargins().left() > narrow, "the numbers' room did not grow with 4 digits"
+            edit.apply_view(viewsettings.View(numbers=False))
+            assert edit.viewportMargins().left() == 0
+            edit.apply_view(viewsettings.View(wrap=True))
+            assert edit.lineWrapMode() == edit.LineWrapMode.WidgetWidth
+            edit.apply_view(viewsettings.View(wrap=False, font_size=17))
+            assert edit.lineWrapMode() == edit.LineWrapMode.NoWrap and edit.font().pointSize() == 17, edit.font().pointSize()
+            monospaced = [f for f in QFontDatabase.families() if QFontDatabase.isFixedPitch(f)]
+            if monospaced:
+                edit.apply_view(viewsettings.View(font_family=monospaced[0], font_size=12))
+                assert edit.font().family() == monospaced[0], (edit.font().family(), monospaced[0])
+            zooms = []
+            edit.zoom_requested.connect(zooms.append)
+            QTest.keyClick(edit, Qt.Key.Key_Plus, Qt.KeyboardModifier.ControlModifier)
+            QTest.keyClick(edit, Qt.Key.Key_Minus, Qt.KeyboardModifier.ControlModifier)
+            QTest.keyClick(edit, Qt.Key.Key_0, Qt.KeyboardModifier.ControlModifier)
+            assert zooms == [1, -1, 0], zooms
+            edit.setReadOnly(True)
+            QTest.keyClick(edit, Qt.Key.Key_Plus, Qt.KeyboardModifier.ControlModifier)
+            assert zooms[-1] == 1, "a read-only text did not zoom"
+            edit.close()
+
+            kept = []
+            holder = CodeEdit(view=viewsettings.View())
+            control = ViewController(viewsettings.View(), lambda **c: (kept.append(c), viewsettings.View().changed(**c))[1], holder)
+            control.bar.wrap.setChecked(True)
+            control.bar.numbers.setChecked(True)
+            control.bar.theme_box.setCurrentIndex(2)
+            control.bar.ask_font = lambda: {"font_family": "", "font_size": 15}
+            control.bar.choose_font()
+            control.zoom(-1)
+            assert kept[:3] == [{"wrap": True}, {"numbers": True}, {"theme": "dark"}], kept
+            assert kept[3] == {"font_family": "", "font_size": 15}, kept
+            assert list(kept[4]) == ["font_size"], kept                # zoom(-1) asks only for a size
+            dialog = FontDialog(viewsettings.View(font_size=13))
+            assert dialog.choice()["font_size"] == 13
+            dialog.use_system = True
+            assert dialog.choice() == {"font_family": "", "font_size": 0}
+            win2 = win.view
+            win.set_view(wrap=True, numbers=True)
+            assert win.text.lineWrapMode() == win.text.LineWrapMode.WidgetWidth and win.text._gutter.isVisible()
+            assert not win.records._gutter.isVisible(), "the records pane got line numbers"
+            win.set_view(wrap=win2.wrap, numbers=win2.numbers)
+            s.note = "tints, gutter, wrap, font, zoom keys, the controls"
+
         if not args.project:
             with step("edit a page in your own editor: scratch file, read-only, text comes back, folder removed") as s:
                 from rpg_story_window.text_dialog import ExternalHooks, TextEditDialog
@@ -479,6 +564,7 @@ def main() -> int:
     finally:
         win.close()
         tmp.cleanup()
+        settings_home.cleanup()
 
     failed = [r for r in RESULTS if not r[1]]
     print()

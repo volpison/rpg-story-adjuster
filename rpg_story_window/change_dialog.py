@@ -2,24 +2,24 @@
 decides nothing: whether applying is allowed is the plan's answer, carried by the preview."""
 from __future__ import annotations
 
-from PySide6.QtGui import QFontDatabase
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QLabel, QPlainTextEdit, QVBoxLayout)
+from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QLabel, QVBoxLayout
 
 from rpg_story_window import viewmodel
+from rpg_story_window.code_edit import CodeEdit
+from rpg_story_window.view_bar import ViewController
 
 APPLY_TEXT = "Apply and change the project"
 
 
 class ChangeDialog(QDialog):
-    def __init__(self, preview, parent=None):
+    def __init__(self, preview, parent=None, view=None, on_view=None):
         super().__init__(parent)
         self.preview = preview
         self.setWindowTitle("Preview of the change")
         self.resize(900, 600)
-        self.text = QPlainTextEdit()
+        self.text = CodeEdit(highlight="preview", view=view)       # + and - lines in green and red
         self.text.setReadOnly(True)
-        self.text.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
-        self.text.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.look = ViewController(view, on_view, self.text)
         self.text.setPlainText("\n".join(preview.lines))
         self.note = QLabel("Close RPG Maker MZ before applying: it could overwrite the changed files when it saves. "
                            "A backup is made first, and Edit > Undo last change puts everything back.")
@@ -31,6 +31,7 @@ class ChangeDialog(QDialog):
         self.cancel_button = self.buttons.addButton("Close without changing anything",
                                                     QDialogButtonBox.ButtonRole.RejectRole)
         layout = QVBoxLayout(self)
+        layout.addWidget(self.look.bar)
         layout.addWidget(self.text)
         layout.addWidget(self.note)
         layout.addWidget(self.confirm)
