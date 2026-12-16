@@ -41,7 +41,6 @@ class Loaded:
     unread: tuple = ()                       # of those, the files left out whole (the walker never saw them)
     names: dict = field(default_factory=dict)    # {"switch": {number: name}, "variable": {...}} from System.json
     parts: dict = field(default_factory=dict, compare=False, repr=False)    # what each file gave: reused by a reload
-    finite: dict = field(default_factory=dict, compare=False, repr=False)   # checksum -> no number JSON cannot write
 
     @property
     def empty(self) -> bool:
@@ -59,21 +58,6 @@ class ListView:
     text_range: tuple
 
 
-def _has_non_finite(value) -> bool:
-    """True when the value holds a number JSON cannot write back (1e400 is read as infinity)."""
-    stack = [value]
-    while stack:
-        v = stack.pop()
-        if isinstance(v, float):
-            if v != v or v in (float("inf"), float("-inf")):
-                return True
-        elif isinstance(v, dict):
-            stack.extend(v.values())
-        elif isinstance(v, list):
-            stack.extend(v)
-    return False
-
-
 @without_gc
 def load(path, previous: Loaded | None = None, progress: Callable | None = None) -> Loaded:
     """Read a project folder (or its data folder). Raises `ProjectError` with a sentence if there is none.
@@ -82,12 +66,7 @@ def load(path, previous: Loaded | None = None, progress: Callable | None = None)
     same = previous is not None and previous.folder == folder
     parts = read_parts(folder, previous.parts if same else None, keep=True, progress=progress)
     say(progress, "Building the tree")
-    finite = {}
-    for part in parts.values():
-        if part.data is not None:
-            known = previous.finite.get(part.signature) if same else None
-            finite[part.signature] = known if known is not None else not _has_non_finite(part.data)
-    unprintable = [name for name, part in parts.items() if part.data is not None and not finite[part.signature]]
+    unprintable = [name for name, part in parts.items() if part.data is not None and part.non_finite]   # 1e400 ...
     usable = {name: part for name, part in parts.items() if name not in unprintable}
     joined, read_problems, _ = join_parts(usable)
     walk = Walk(joined.lists, joined.problems[len(read_problems):], joined.slots)     # as `walk_files` gives it
@@ -97,7 +76,7 @@ def load(path, previous: Loaded | None = None, progress: Callable | None = None)
                       f"Fix or remove that number in the file and open the project again." for name in unprintable])
     sentences = unread + tuple(f"{p}." for p in walk.problems)
     return Loaded(folder, files, walk, explore.build_tree(files, walk), sentences, unread, system_names(folder),
-                  parts, finite)
+                  parts)
 
 
 def children(loaded: Loaded, node: explore.Node) -> tuple:

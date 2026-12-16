@@ -835,3 +835,17 @@ Decided:
 Left out: a font fallback list, per-pane fonts, a ruler at a column, word-level highlighting inside a changed line (the next step if it is wanted).
 
 Checked here: the pure parts (preview classification on a real preview of the test project, the view's checks, remembering only what changed, zoom limits) and the window against the stand-in. Not checked here: the tints, the gutter, wrapping, fonts and zoom keys on a real screen; the smoke test has a step for them.
+
+## 2026-12-16: faster first open
+
+What: `project.parse_json` and `Part.non_finite`; a short path for ordinary commands in `walker._Collector.add_list`; `viewmodel.load` no longer walks the parsed data.
+
+Decided:
+* *Notice NaN, Infinity and 1e400 while reading.* The reader already converts every number with a fraction or exponent and every `NaN`/`Infinity` word, so the check rides on hooks (about 0.05 s) instead of a second walk of all the data (about 0.7 s of a 3.2 s open). A test compares the flag with the old walk.
+* *A short path for the ordinary command* (exactly code, indent, parameters of the right kinds); every other shape still goes through `_record`, so the problem messages are unchanged.
+
+Measured (synthetic 62 MB project, 2 cores): `viewmodel.load` 3.2 s to about 2.0 s. The short path alone gave only about 0.2 s; most of the rest is building one frozen record per command.
+
+Left out: an on-disk cache (unpickling ~96 MB costs about half the parse, it would be large, and loading pickles is a security smell) and reading files in parallel (the result has to be pickled back, which costs about the same). More than 2x needs a different design (records built lazily).
+
+Not checked here: the real game (use `scripts/time_phases.py`).

@@ -91,9 +91,23 @@ class _Collector:
         records = []
         routes = []
         for index, item in enumerate(items):
-            record = self._record(path, index, item, kind)
+            record = None
+            if type(item) is dict:
+                # the shape of nearly every command: exactly code, indent and parameters (a route step: code and
+                # parameters), all of the right kind. Checked here without the messages `_record` has to be ready for.
+                code = item.get("code")
+                params = item.get("parameters")
+                if type(code) is int and type(params) is list:
+                    if kind == COMMANDS:
+                        indent = item.get("indent")
+                        if len(item) == 3 and type(indent) is int:
+                            record = Record(code, indent, params, index, path + (index,), (), item)
+                    elif len(item) == 2:
+                        record = Record(code, None, params, index, path + (index,), (), item)
             if record is None:
-                continue
+                record = self._record(path, index, item, kind)
+                if record is None:
+                    continue
             records.append(record)
             if kind == COMMANDS and record.code == MOVE_ROUTE_CODE:
                 route = self._route_of(record)
