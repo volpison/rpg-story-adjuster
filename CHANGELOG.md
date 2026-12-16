@@ -4,6 +4,9 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Added
+- In the preview of a change, the words that differ inside a changed line are marked in a stronger red and green, like a Git diff, so a changed number or word stands out.
+
 ### Changed
 - Opening a large project in the window is about a third faster (a synthetic 62 MB project: 3.2 s to 2.0 s; a real game is yet to be measured). The check for numbers the files cannot hold (such as 1e400) is now made while the files are read, and the most common command is built by a shorter path. The results are the same.
 - Large projects are noticeably faster to open, scan and plan. Each command list is now read once for all switches and variables, so the second and later searches on the same opened project (in the window, also the check after Apply, which only re-parses the files it changed) are almost instant, and Python's memory cleaner no longer re-examines the whole project while it is being read. On a synthetic 34 MB project the whole preview-and-apply took 13 s instead of 21 s; on a real game the numbers are yet to be measured. The results are the same, hit for hit.

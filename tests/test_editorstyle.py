@@ -184,6 +184,67 @@ class PreviewTests(unittest.TestCase):
             self.assertEqual(len(es.GUTTER[theme]), 2)
 
 
+class WordMarkTests(unittest.TestCase):
+    @staticmethod
+    def shown(lines):
+        return {i: [lines[i][a:b] for a, b in spans] for i, spans in es.word_marks(lines).items()}
+
+    def test_the_changed_word_is_marked_on_both_lines(self):
+        lines = ["    - if variable 4 >= 10", "    + if variable 4 >= 11", "        wait 3"]
+        self.assertEqual(self.shown(lines), {0: ["10"], 1: ["11"]})
+
+    def test_an_insertion_marks_only_the_added_part(self):
+        lines = ["    - show text \"Hello\"", "    + show text \"Hello there\""]
+        self.assertEqual(self.shown(lines), {1: [" there"]})
+
+    def test_runs_are_paired_one_to_one_in_order(self):
+        lines = ["    - set switch 1 on", "    - set switch 2 on", "    + set switch 1 off", "    + set switch 2 off"]
+        self.assertEqual(self.shown(lines), {0: ["on"], 1: ["on"], 2: ["off"], 3: ["off"]})
+
+    def test_lines_with_little_in_common_are_left_to_the_line_tint(self):
+        lines = ["    - wait 30", "    + show text \"Something else entirely\""]
+        self.assertEqual(es.word_marks(lines), {})
+
+    def test_unpaired_and_context_lines_have_no_marks(self):
+        self.assertEqual(es.word_marks(["    - wait 3", "        wait 4", "    + wait 5"]), {})
+        self.assertEqual(es.word_marks(["    + wait 3", "    - wait 4"]), {})
+        self.assertEqual(es.word_marks(["Map001.json: 1 added, 0 removed", "    + wait 3"]), {})
+
+    def test_a_very_long_line_is_not_compared(self):
+        long = "wait " + "x " * 1500
+        self.assertEqual(es.word_marks(["    - " + long, "    + " + long + "y"]), {})
+
+    def test_repetitive_long_lines_are_bounded(self):
+        import time
+        text = "show text " + "a " * 900
+        lines = []
+        for k in range(15):
+            lines += [f"    - {text}{k}"]
+        for k in range(15):
+            lines += [f"    + {text}x{k}"]
+        lines = [l for pair in zip(lines[:15], lines[15:]) for l in pair]   # alternate, as a changed run would not
+        started = time.perf_counter()
+        es.word_marks(lines)
+        self.assertLess(time.perf_counter() - started, 1.0)
+
+    def test_the_work_budget_is_shared_by_a_whole_preview(self):
+        line = "show text " + " ".join(["word"] * 100)          # about 200 words and spaces: over the cap
+        short = "set switch 1 on " + "a " * 30                  # about 70 tokens each: 4,900 per pair
+        lines = []
+        for k in range(60):
+            lines += [f"    - {short}{k}", f"    + {short}{k}x"]
+        self.assertEqual(es.word_marks(["    - " + line, "    + " + line + "!"]), {})
+        marked = es.word_marks(lines)
+        self.assertTrue(marked and len(marked) < 120)           # the first pairs are marked, the budget runs out later
+
+    def test_the_marks_stay_inside_the_line_and_never_touch_the_prefix(self):
+        lines = ["    - text \"caf\u00e9 \U0001F600 one\"", "    + text \"caf\u00e9 \U0001F600 two\""]
+        for index, spans in es.word_marks(lines).items():
+            for start, end in spans:
+                self.assertTrue(6 <= start < end <= len(lines[index]))
+        self.assertEqual(self.shown(lines), {0: ["one"], 1: ["two"]})
+
+
 class IndentTests(unittest.TestCase):
     def test_text_command_lists_cover_the_printed_text_lines(self):
         for path in FILES:

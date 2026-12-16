@@ -12,6 +12,7 @@ The canonical indentation (two spaces) is what the printer writes: `file` and `e
 `when` divide one, `end ...` closes one, and the text lines `|...|` sit under the command that owns them."""
 from __future__ import annotations
 
+import difflib
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -78,6 +79,7 @@ FOREGROUND = {"light": "#1f1f1f", "dark": "#e6e6e6"}
 # the tint behind a whole added or removed line of a preview (like the green and red of a Git diff)
 SCROLLBAR = {"light": ("#f0f0f0", "#b4b4b4", "#8e8e8e"), "dark": ("#2b2b2b", "#686868", "#8c8c8c")}   # track, handle, hovered
 GUTTER = {"light": ("#f3f3f3", "#8a8a8a"), "dark": ("#252526", "#858585")}      # background, numbers
+WORD_TINT = {"light": {"added": "#abf2bc", "removed": "#ffc1ba"}, "dark": {"added": "#1f6b36", "removed": "#7d2a33"}}
 DIFF_TINT = {"light": {"added": "#e6ffec", "removed": "#ffebe9"}, "dark": {"added": "#12361f", "removed": "#4a1e24"}}
 
 
@@ -243,6 +245,78 @@ def classify_preview(line: str) -> list:
     if line.startswith("      ") and line.strip():          # an unchanged line shown for context
         return classify(line)
     return []
+
+
+# -- the words that differ inside a changed line ---------------------------------------------------------------
+
+_TOKEN = re.compile(r"\s+|\w+|[^\w\s]")
+_WORD_DIFF_MAX = 2000                                      # a longer line is tinted as a whole: matching it costs too much
+_TOKENS_MAX = 150                                          # so is a line of more words and signs than this (spaces count)
+_WORK_MAX = 150_000                                        # the most (old tokens x new tokens) summed over one preview
+_SIMILAR = 0.5                                             # below this a pair of lines is a different command, not an edit
+
+
+def word_marks(lines: list) -> dict:
+    """{index of a preview line: [(start, end), ...]}: the characters of a changed line that differ from the line it
+    replaces, like the darker part of a changed line in Git. A run of removed lines followed by a run of added lines
+    is paired one to one (first with first); a pair that has little in common is left alone, because then the whole
+    line is the change. Lines it does not pair have no entry."""
+    marks = {}
+    budget = [_WORK_MAX]
+    i, n = 0, len(lines)
+    while i < n:
+        if diff_line_kind(lines[i]) != "removed":
+            i += 1
+            continue
+        removed = []
+        while i < n and diff_line_kind(lines[i]) == "removed":
+            removed.append(i)
+            i += 1
+        added = []
+        while i < n and diff_line_kind(lines[i]) == "added":
+            added.append(i)
+            i += 1
+        for old, new in zip(removed, added):
+            pair = _pair_marks(lines[old][_DIFF_PREFIX:], lines[new][_DIFF_PREFIX:], budget)
+            if pair is not None:
+                for index, spans in ((old, pair[0]), (new, pair[1])):
+                    if spans:
+                        marks[index] = [(s + _DIFF_PREFIX, e + _DIFF_PREFIX) for s, e in spans]
+    return marks
+
+
+def _pair_marks(old: str, new: str, budget: list):
+    if len(old) > _WORD_DIFF_MAX or len(new) > _WORD_DIFF_MAX:
+        return None
+    a, b = _TOKEN.findall(old), _TOKEN.findall(new)
+    work = len(a) * len(b)
+    if len(a) > _TOKENS_MAX or len(b) > _TOKENS_MAX or work > budget[0]:
+        return None                                        # the whole line is tinted, as before
+    budget[0] -= work
+    matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    if matcher.ratio() < _SIMILAR:
+        return None
+    where_a, where_b = [0], [0]
+    for t in a:
+        where_a.append(where_a[-1] + len(t))
+    for t in b:
+        where_b.append(where_b[-1] + len(t))
+    old_spans, new_spans = [], []
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            continue
+        if i2 > i1:
+            _add(old_spans, where_a[i1], where_a[i2])
+        if j2 > j1:
+            _add(new_spans, where_b[j1], where_b[j2])
+    return old_spans, new_spans
+
+
+def _add(spans: list, start: int, end: int) -> None:
+    if spans and spans[-1][1] == start:
+        spans[-1] = (spans[-1][0], end)
+    else:
+        spans.append((start, end))
 
 
 # -- Qt counts UTF-16 units, Python counts characters ----------------------------------------------------------

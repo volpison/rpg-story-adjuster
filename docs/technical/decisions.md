@@ -849,3 +849,16 @@ Measured (synthetic 62 MB project, 2 cores): `viewmodel.load` 3.2 s to about 2.0
 Left out: an on-disk cache (unpickling ~96 MB costs about half the parse, it would be large, and loading pickles is a security smell) and reading files in parallel (the result has to be pickled back, which costs about the same). More than 2x needs a different design (records built lazily).
 
 Not checked here: the real game (use `scripts/time_phases.py`).
+
+## 2026-12-16: the words that differ inside a changed line
+
+What: `editorstyle.word_marks` (pure) and a second set of extra selections in `CodeEdit.tint_diff`.
+
+Decided:
+* *Pair by position, within a hunk.* A run of removed lines followed by a run of added lines is paired first with first, second with second; extra lines stay whole-line tints. The plan's own diff text is unchanged.
+* *Compare words, not letters.* Lines are split into words, spaces and signs and matched with `difflib.SequenceMatcher`, so a changed number marks the number, not half of it. A pair whose similarity is under 0.5 gets no marks (the whole line is the change), and a line over 2,000 characters or 150 words and signs is not compared (the match is quadratic); one preview also has a total budget (150,000 old-words x new-words, summed over its pairs), so many long, repetitive lines cannot make opening the preview slow (found in review: fifteen 1,800-character lines took 4 s).
+* *Stronger tint as an extra selection after the line tints,* so it lies on top; offsets are converted to UTF-16 like the colours.
+
+Left out: pairing by best match instead of by position (a moved line is shown as removed and added), marking inside the unchanged context lines.
+
+Checked here: the pure function (cases incl. runs, dissimilar lines, long lines, emoji). Not checked here: how it looks on a real screen; the smoke test asserts the two marked words and their colours.
