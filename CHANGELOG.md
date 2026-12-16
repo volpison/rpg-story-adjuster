@@ -15,6 +15,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 - Applying a change (a new number, or edited text) is about three times faster on large projects: the files are read with Python's own fast reader and only the few places to change are located. The result is byte for byte the same; the checks before and after writing are the same.
 
 ### Fixed
+- After a change is applied or undone, the window no longer closes the whole tree and loses your place: the rows you had open stay open and the row you had selected is selected again.
 - Printed `.rpgsa` files have a second line, `#! base sha256:...`, the fingerprint of the events the text was printed from. It prepares putting edited text back into a project safely; leave the line as it is. `check-text` says when a file has none. Files printed before this change are still read.
 - A search of a project with plugin commands no longer calls itself incomplete because of the editor's copy of the plugin command's arguments (command 657), which the game ignores.
 

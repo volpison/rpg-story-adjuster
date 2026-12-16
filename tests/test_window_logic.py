@@ -59,6 +59,10 @@ class Item:
     def __init__(self, texts=()):
         self.texts, self.kids, self.data_store = list(texts), [], {}
         self.hidden = False
+        self.is_expanded = False
+
+    def isExpanded(self):
+        return self.is_expanded
 
     def addChild(self, item):
         self.kids.append(item)
@@ -126,15 +130,22 @@ class Tree(_Any):
     def __init__(self, *args, **kwargs):
         self.root = Item()
         self.expanded = []
+        self.current = self.scrolled = None
 
     def invisibleRootItem(self):
         return self.root
 
     def clear(self):
         self.root = Item()
+        self.expanded = []
+        self.current = None
 
     def expandItem(self, item):
         self.expanded.append(item)
+        item.is_expanded = True
+
+    def currentItem(self):
+        return self.current
 
     def setCurrentItem(self, item):
         self.current = item
@@ -544,6 +555,53 @@ class WindowLogic(unittest.TestCase):
         self.assertFalse(preview.can_apply)
         self.assertEqual(self.messages, [])                         # nothing to report: it was never applied
         self.assertEqual((self.folder / "Map001.json").read_bytes(), before)
+
+    def open_rows(self, win):
+        """Open a page of Map001 and select its first command; the address of that row."""
+        map_file = self.find(win.tree.root, "Map001")
+        event = self.find(map_file, "event 1")
+        page = event.kids[0]
+        win._expanded(page)
+        for item in (map_file, event, page):
+            win.tree.expandItem(item)
+        command = page.kids[0]
+        win.tree.setCurrentItem(command)
+        return command.data(2, self.window.Qt.ItemDataRole.UserRole)
+
+    def test_after_a_change_the_same_rows_are_open_and_the_same_row_selected(self):
+        self._typed = "900"
+        win = self.change_window()
+        trail = self.open_rows(win)
+        self.assertEqual(len(trail), 4)
+        win.change_number()
+        current = win.tree.current
+        self.assertEqual(current.data(2, self.window.Qt.ItemDataRole.UserRole), trail)
+        self.assertEqual(win.tree.scrolled, current)
+        map_file = self.find(win.tree.root, "Map001")
+        event = self.find(map_file, "event 1")
+        self.assertTrue(all(item.is_expanded for item in (map_file, event, event.kids[0])))
+        self.assertFalse(self.find(win.tree.root, "CommonEvents").is_expanded)
+        win._confirm = lambda title, text: True
+        win.undo_change()                                               # undo keeps the place too
+        self.assertEqual(win.tree.current.data(2, self.window.Qt.ItemDataRole.UserRole), trail)
+        self.assertTrue(self.find(win.tree.root, "Map001").is_expanded)
+
+    def test_a_row_that_is_gone_after_a_change_falls_back_to_the_page_it_was_in(self):
+        win = self.change_window()
+        trail = self.open_rows(win)
+        place = win._place()
+        gone = place[1][:-1] + (("command", "Map001.json", 0, (999, 1000)),)
+        win.open_project(str(self.folder), keep_place=False)
+        self.assertIsNone(win.tree.current)           # a plain open starts at the top
+        win._restore_place((place[0], gone, ""))
+        self.assertEqual(win.tree.current.data(2, self.window.Qt.ItemDataRole.UserRole), trail[:-1])
+
+    def test_opening_another_project_does_not_carry_the_old_rows_over(self):
+        win = self.change_window()
+        self.open_rows(win)
+        win.open_project(str(self.folder))
+        self.assertEqual(win.tree.expanded, [])
+        self.assertIsNone(win.tree.current)
 
     def test_undo_asks_first_and_puts_the_files_back(self):
         self._typed = "900"

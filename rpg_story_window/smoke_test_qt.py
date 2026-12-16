@@ -279,12 +279,26 @@ def main() -> int:
                 win._run_dialog = lambda dialog: (shown.append(dialog), True)[1]
                 win._inform = lambda title, text: shown.append((title, text))
                 win._confirm = lambda title, text: True
+                kept = next((item for item in walk_items(win.tree.invisibleRootItem())
+                             if win._node_of(item) is not None and win._node_of(item).kind not in ("file", "owner", "page")
+                             and item.parent() is not None and item.parent().isExpanded()), None)
+                role = 0x0100
+                kept_trail = kept.data(2, role) if kept is not None else None
+                opened_before = sorted((i.data(2, role) for i in walk_items(win.tree.invisibleRootItem()) if i.isExpanded()), key=repr)
+                if kept is not None:
+                    win.tree.setCurrentItem(kept)
+                    pump()
                 win.kind.setCurrentIndex(0)
                 win.pick.setEditText("24")
                 win.new_number.setText("900")
                 win.change_number()
                 pump()
                 assert shown[-1][0] == "Changed", shown[-1]
+                if kept is not None:
+                    now = win.tree.currentItem()
+                    assert now is not None and now.data(2, role) == kept_trail, "the selected row was not kept"
+                    assert sorted((i.data(2, role) for i in walk_items(win.tree.invisibleRootItem())
+                                   if i.isExpanded()), key=repr) == opened_before, "the open rows were not kept"
                 assert snapshot() != before, "the change did not reach the files"
                 assert backups_folder(Path(folder)).is_dir(), "no backup was made"
                 win.undo_change()

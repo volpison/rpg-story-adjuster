@@ -876,3 +876,16 @@ Decided:
 Left out: deleting old backups from the window (a backup is the only copy of the old bytes: removing it is a decision to make by hand), a diff between a backup and the current file, restoring a single file out of a change.
 
 Checked here: the pure parts and the window's logic (stand-in dialog). Not checked here: the dialog on a real screen; the smoke test has a step for it.
+
+## 2026-12-16: keep the place in the tree after a change
+
+What: `viewmodel.place_key`, `MainWindow._place` / `_restore_place`, `open_project(keep_place=True)`.
+
+Decided:
+* *Address a row by what it is, not by its words.* The title of a command changes when the command is edited; kind, file, event ID or page number and the start of its records are what the file says. A row that cannot be found (its command was removed, its event deleted) falls back to the deepest row above it that can.
+* *Only after a change to the project that is open.* Opening a project from the menu starts at the top as before. The inspector panes and the "where used" list are still cleared (they described the old file); selecting the row fills the inspector again.
+* *Pages are read as they are opened,* so restoring open pages reads them again; that is what the person had open.
+
+Left out: the scroll position beyond "scroll to the selected row", the text typed in the picker, the "where used" result (its places can have moved).
+
+Checked here: the logic with the stand-in tree (open rows, selected row, fall back, no carry-over to another project). Not checked here: real tree widget behaviour; the smoke test step "change a number…" now asserts the same on the real widget.

@@ -102,6 +102,13 @@ def list_view(loaded: Loaded, node: explore.Node):
     return ListView(node.title, tuple(dumps(e, compact=True) for e in entries), tuple(text), node.records, text_range)
 
 
+def place_key(node: explore.Node) -> tuple:
+    """What names a row of the tree in a way that survives reading the project again: its kind, file, number (the ID
+    of an event, the page number) and where its records start. Not its title: a command's words change when it is
+    edited, and an event's name can change in the editor."""
+    return (node.kind, node.file, node.number, node.records)
+
+
 def title_of(node: explore.Node) -> str:
     """The text of a tree row: the title, marked when the tool only keeps the node exactly as it is."""
     return node.title + ("  [raw]" if node.raw else "")
