@@ -424,7 +424,8 @@ def main() -> int:
                      for f in preview.document().findBlockByNumber(4).layout().formats()}
             assert marks.get((4, 1)) == editorstyle.LIGHT["diff_added"].colour, marks
             preview.set_theme_choice("dark")
-            assert preview.extraSelections()[0].format.background().color().name() == editorstyle.DIFF_TINT["dark"]["removed"]
+            dark = preview.extraSelections()               # keep the list: its formats belong to it (PySide6)
+            assert len(dark) == 2 and dark[0].format.background().color().name() == editorstyle.DIFF_TINT["dark"]["removed"]
             preview.close()
 
             edit = CodeEdit(view=viewsettings.View())
