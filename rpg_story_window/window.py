@@ -291,6 +291,15 @@ class MainWindow(QMainWindow):
         typed = self.search.text()
         return opened, selected, typed if isinstance(typed, str) else ""
 
+    def _close_rows_except(self, keep: set) -> None:
+        def walk(item):
+            for i in range(item.childCount()):
+                child = item.child(i)
+                if child.isExpanded() and child.data(2, Qt.ItemDataRole.UserRole) not in keep:
+                    self.tree.collapseItem(child)
+                walk(child)
+        walk(self.tree.invisibleRootItem())
+
     def _row_at(self, trail: tuple):
         """The row with this address and how many of its steps were found (rows are read from the project as they
         are opened: a row whose steps cannot all be found is the deepest one that can)."""
@@ -316,7 +325,8 @@ class MainWindow(QMainWindow):
             item, found = self._row_at(selected)
             if found:
                 self.tree.setCurrentItem(item)
-                self.tree.scrollToItem(item)
+                self.tree.scrollToItem(item)                  # Qt opens every row above it to show it ...
+                self._close_rows_except(set(opened))          # ... so close those that were not open before
         if typed:
             self.search.setText(typed)
 

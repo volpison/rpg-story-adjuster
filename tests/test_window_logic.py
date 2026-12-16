@@ -144,6 +144,9 @@ class Tree(_Any):
         self.expanded.append(item)
         item.is_expanded = True
 
+    def collapseItem(self, item):
+        item.is_expanded = False
+
     def currentItem(self):
         return self.current
 
@@ -151,7 +154,16 @@ class Tree(_Any):
         self.current = item
 
     def scrollToItem(self, item):
+        """Like Qt: every row above the one shown is opened."""
         self.scrolled = item
+
+        def above(parent):
+            for kid in parent.kids:
+                if kid is item or above(kid):
+                    parent.is_expanded = parent is not self.root
+                    return True
+            return False
+        above(self.root)
 
 
 class Combo(_Any):
@@ -585,6 +597,20 @@ class WindowLogic(unittest.TestCase):
         win.undo_change()                                               # undo keeps the place too
         self.assertEqual(win.tree.current.data(2, self.window.Qt.ItemDataRole.UserRole), trail)
         self.assertTrue(self.find(win.tree.root, "Map001").is_expanded)
+
+    def test_rows_that_were_closed_stay_closed_although_qt_opens_the_rows_above_a_scrolled_to_row(self):
+        self._typed = "900"
+        win = self.change_window()
+        map_file = self.find(win.tree.root, "Map001")
+        event = self.find(map_file, "event 1")
+        page = event.kids[0]
+        win._expanded(page)
+        win.tree.expandItem(page)                                       # the page is open, the rows above it are not
+        win.tree.setCurrentItem(page.kids[0])
+        win.change_number()
+        map_file = self.find(win.tree.root, "Map001")
+        event = self.find(map_file, "event 1")
+        self.assertEqual([map_file.is_expanded, event.is_expanded, event.kids[0].is_expanded], [False, False, True])
 
     def test_a_row_that_is_gone_after_a_change_falls_back_to_the_page_it_was_in(self):
         win = self.change_window()
