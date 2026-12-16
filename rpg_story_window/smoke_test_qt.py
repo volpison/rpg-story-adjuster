@@ -429,7 +429,7 @@ def main() -> int:
             preview.close()
             shown = CodeEdit(highlight="preview", view=viewsettings.View(numbers=True))
             controller = ViewController(viewsettings.View(numbers=True), None, shown, numbers=False)
-            assert not controller.view.numbers and not shown._gutter.isVisible(), "a preview showed line numbers"
+            assert not controller.view.numbers and shown._gutter.isHidden(), "a preview showed line numbers"
             assert controller.bar.numbers.isHidden(), "the preview has a line-numbers box"
             controller.changed(numbers=True)
             assert not shown.view.numbers, "a preview accepted line numbers"
@@ -440,7 +440,7 @@ def main() -> int:
             edit.resize(400, 200)
             edit.show()
             pump()
-            assert edit.viewportMargins().left() == 0 and not edit._gutter.isVisible()
+            assert edit.viewportMargins().left() == 0 and edit._gutter.isHidden()
             edit.apply_view(viewsettings.View(numbers=True))
             pump()
             narrow = edit.viewportMargins().left()
@@ -481,14 +481,22 @@ def main() -> int:
             assert kept[:3] == [{"wrap": True}, {"numbers": True}, {"theme": "dark"}], kept
             assert kept[3] == {"font_family": "", "font_size": 15}, kept
             assert list(kept[4]) == ["font_size"], kept                # zoom(-1) asks only for a size
+            before = len(kept)
+            assert len(control.shortcuts) == 4, "the zoom shortcuts are missing"
+            for shortcut in control.shortcuts:
+                shortcut.activated.emit()
+            assert [list(c) for c in kept[before:]] == [["font_size"]] * 4, kept[before:]   # each zoom key asked for a size
+            sideways = CodeEdit(view=viewsettings.View(numbers=True))
+            assert sideways.viewportMargins().left() > 0 and not sideways._gutter.isHidden(), "numbers not shown at start"
+            sideways.close()
             dialog = FontDialog(viewsettings.View(font_size=13))
             assert dialog.choice()["font_size"] == 13
             dialog.use_system = True
             assert dialog.choice() == {"font_family": "", "font_size": 0}
             win2 = win.view
             win.set_view(wrap=True, numbers=True)
-            assert win.text.lineWrapMode() == win.text.LineWrapMode.WidgetWidth and win.text._gutter.isVisible()
-            assert not win.records._gutter.isVisible(), "the records pane got line numbers"
+            assert win.text.lineWrapMode() == win.text.LineWrapMode.WidgetWidth and not win.text._gutter.isHidden()
+            assert win.records._gutter.isHidden(), "the records pane got line numbers"
             win.set_view(wrap=win2.wrap, numbers=win2.numbers)
             s.note = "tints, gutter, wrap, font, zoom keys, the controls"
 

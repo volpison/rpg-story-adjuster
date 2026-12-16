@@ -25,10 +25,11 @@ class View:
 
 
 def clamp_size(size) -> int:
-    """A usable point size: 0 stays 0 (the system's), anything else is held between the least and the most."""
+    """A usable point size: 0 stays 0 (the system's), anything else is held between the least and the most. Anything
+    that is not a number (or is infinite) is 0."""
     try:
         size = int(size)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0
     return 0 if size <= 0 else max(MIN_SIZE, min(MAX_SIZE, size))
 
@@ -45,7 +46,11 @@ def _checked(key: str, value):
     if key == "font_family":
         return value.strip() if isinstance(value, str) else None
     if key == "font_size":
-        return clamp_size(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        if value != value or value < 0 or value == float("inf"):          # nan, negative and infinite are bad values
+            return None
+        return clamp_size(value)
     if key in ("wrap", "numbers"):
         return value if isinstance(value, bool) else None
     return None

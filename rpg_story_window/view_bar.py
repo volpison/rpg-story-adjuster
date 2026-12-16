@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtGui import QFont, QFontDatabase
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFontComboBox, QHBoxLayout, QLabel,
                                QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
@@ -122,6 +123,13 @@ class ViewController:
         self.bar = ViewBar(self.view, self.changed, numbers=numbers)
         edit.apply_view(self.view)
         edit.zoom_requested.connect(self.zoom)
+        # the zoom keys also work while a button of the dialog has the focus, not only while the text has it
+        self.shortcuts = []
+        for keys, step in (("Ctrl++", 1), ("Ctrl+=", 1), ("Ctrl+-", -1), ("Ctrl+0", 0)):
+            shortcut = QShortcut(QKeySequence(keys), edit)
+            shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+            shortcut.activated.connect(lambda step=step: self.zoom(step))
+            self.shortcuts.append(shortcut)
 
     def changed(self, **changes) -> None:
         new = self._own(self.on_view(**changes) if self.on_view is not None else self.view.changed(**changes))

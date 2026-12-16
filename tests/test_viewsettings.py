@@ -33,6 +33,16 @@ class ViewTests(unittest.TestCase):
                          [0, 0, 6, 6, 12, 40, 40, 0, 0, 12])
         self.assertEqual(View().changed(font_size=True).font_size, 0)          # a boolean is not a size
 
+    def test_infinite_nan_negative_and_huge_sizes_cannot_stop_the_start(self):
+        for bad in (float("inf"), float("-inf"), float("nan"), -3, -0.5):
+            self.assertEqual(View(font_size=14).changed(font_size=bad).font_size, 14, bad)   # a bad value keeps the old
+        self.assertEqual(viewsettings.clamp_size(float("inf")), 0)
+        self.assertEqual(View().changed(font_size=10 ** 400).font_size, viewsettings.MAX_SIZE)   # a huge whole number
+        settings.save({"font_size": float("inf")})
+        self.assertEqual(viewsettings.load(), View())
+        (Path(self.tmp.name) / "window.json").write_text('{"font_size": 1e999}', encoding="utf-8")
+        self.assertEqual(viewsettings.load(), View())
+
     def test_zoom_starts_from_the_systems_size_and_stops_at_the_ends(self):
         self.assertEqual(viewsettings.zoomed(0, 1, 10), 11)
         self.assertEqual(viewsettings.zoomed(12, -1, 10), 11)

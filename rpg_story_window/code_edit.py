@@ -4,7 +4,7 @@ them to Qt."""
 from __future__ import annotations
 
 from PySide6.QtCore import QRect, QSize, Qt, Signal
-from PySide6.QtGui import (QColor, QFont, QFontDatabase, QGuiApplication, QPainter, QSyntaxHighlighter, QTextCharFormat,
+from PySide6.QtGui import (QColor, QFont, QFontDatabase, QGuiApplication, QKeySequence, QPainter, QSyntaxHighlighter, QTextCharFormat,
                            QTextCursor, QTextFormat)
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QWidget
 
@@ -97,7 +97,9 @@ def apply_view_basics(edit: QPlainTextEdit, view: viewsettings.View) -> None:
 
 
 def system_point_size() -> int:
-    return round(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).pointSizeF()) or 10
+    """The point size of the system's monospaced font (a font given in pixels has no point size: 10 then)."""
+    size = round(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).pointSizeF())
+    return size if size > 0 else 10
 
 
 class _Gutter(QWidget):
@@ -119,14 +121,14 @@ class CodeEdit(QPlainTextEdit):
 
     def __init__(self, parent=None, choice: str = "auto", highlight: str | None = "rpgsa", view=None):
         super().__init__(parent)
-        self._numbers = False
         self._gutter = _Gutter(self)
-        self._gutter.setVisible(False)
         self.highlighter = {"rpgsa": RpgsaHighlighter, "preview": PreviewHighlighter}.get(highlight,
                                                                                            RpgsaHighlighter)(self.document())
         if highlight is None:
             self.highlighter.setDocument(None)
         self.view = view or viewsettings.View(theme=choice)
+        self._numbers = self.view.numbers                  # the remembered choice shows from the start
+        self._gutter.setVisible(self._numbers)
         self.theme = apply_theme(self, self.highlighter, self.view.theme)
         apply_view_basics(self, self.view)
         self._fit()
@@ -216,8 +218,9 @@ class CodeEdit(QPlainTextEdit):
     # -- zoom ------------------------------------------------------------------------------------------------
 
     def wheelEvent(self, event) -> None:
-        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            self.zoom_requested.emit(1 if event.angleDelta().y() > 0 else -1)
+        delta = event.angleDelta().y()
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier and delta:   # not a sideways scroll
+            self.zoom_requested.emit(1 if delta > 0 else -1)
             event.accept()
         else:
             super().wheelEvent(event)
@@ -227,10 +230,10 @@ class CodeEdit(QPlainTextEdit):
     def keyPressEvent(self, event) -> None:
         key, mods = event.key(), event.modifiers()
         if mods & Qt.KeyboardModifier.ControlModifier and not mods & Qt.KeyboardModifier.AltModifier:
-            if key in (Qt.Key.Key_Plus, Qt.Key.Key_Equal):
+            if key in (Qt.Key.Key_Plus, Qt.Key.Key_Equal) or event.matches(QKeySequence.StandardKey.ZoomIn):
                 self.zoom_requested.emit(1)
                 return
-            if key == Qt.Key.Key_Minus:
+            if key in (Qt.Key.Key_Minus, Qt.Key.Key_Underscore) or event.matches(QKeySequence.StandardKey.ZoomOut):
                 self.zoom_requested.emit(-1)
                 return
             if key == Qt.Key.Key_0:
