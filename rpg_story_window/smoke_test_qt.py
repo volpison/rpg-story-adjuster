@@ -506,6 +506,27 @@ def main() -> int:
             win.set_view(wrap=win2.wrap, numbers=win2.numbers)
             s.note = "tints, gutter, wrap, font, zoom keys, the controls"
 
+        with step("the list of backups: rows, details, the button only for a change that can be put back") as s:
+            from rpg_story_window import viewmodel
+            from rpg_story_window.backups_dialog import BackupsDialog
+            rows = [viewmodel.BackupRow("op2", "2026-12-16 14:03", "switch 900 -> 901", "Applied", ("Map001.json",),
+                                        "Changed 1 file: Map001.json. Putting it back restores it.", True),
+                    viewmodel.BackupRow("op1", "2026-12-16 13:00", "switch 24 -> 900", "Applied", ("Map001.json",),
+                                        "Map001.json was changed after this change.", False)]
+            dialog = BackupsDialog(rows)
+            assert dialog.tree.topLevelItemCount() == 2 and dialog.current_row() is rows[0]
+            assert dialog.put_back_button.isEnabled() and "Putting it back" in dialog.detail.text()
+            dialog.tree.setCurrentItem(dialog.items[1])
+            assert dialog.current_row() is rows[1] and not dialog.put_back_button.isEnabled()
+            assert "changed after" in dialog.detail.text()
+            dialog._accept()
+            assert dialog.chosen is None, "a change that cannot be put back was chosen"
+            dialog.tree.setCurrentItem(dialog.items[0])
+            dialog._accept()
+            assert dialog.chosen is rows[0] and dialog.result() == dialog.DialogCode.Accepted
+            dialog.close()
+            s.note = "2 rows, button follows the row"
+
         if not args.project:
             with step("edit a page in your own editor: scratch file, read-only, text comes back, folder removed") as s:
                 from rpg_story_window.text_dialog import ExternalHooks, TextEditDialog

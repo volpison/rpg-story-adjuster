@@ -862,3 +862,17 @@ Decided:
 Left out: pairing by best match instead of by position (a moved line is shown as removed and added), marking inside the unchanged context lines.
 
 Checked here: the pure function (cases incl. runs, dissimilar lines, long lines, emoji). Not checked here: how it looks on a real screen; the smoke test asserts the two marked words and their colours.
+
+## 2026-12-16: a list of the backups
+
+What: `apply.undo_blocker`, `viewmodel.backup_rows` / `BackupRow`, `backups_dialog.py`, Edit → Backups of this project…
+
+Decided:
+* *Put back any change, through the Undo that exists.* The list calls `undo_operation(project, name)`; there is no second way to restore, so every refusal (a file changed after the operation, a damaged backup copy, a failed rollback) is the same as on the command line. Older changes can be put back only when later changes to the same files were put back first.
+* *Say it before the click.* `undo_blocker` reads the files and compares their checksums with the manifest, so a row that Undo would refuse has its button off and a sentence why. It is a look ahead only: Undo checks again under the lock, so a file that changes between the list and the click is still caught.
+* *Everything that happened is listed,* including changes that failed and were put back at once, and ones already put back, so the person can see the history; only the ones that still have something to put back can be chosen.
+* *One label.* `last_change` and the list use the same words (`_what`): "switch 24 -> 900", "your text edit in Map001.json".
+
+Left out: deleting old backups from the window (a backup is the only copy of the old bytes: removing it is a decision to make by hand), a diff between a backup and the current file, restoring a single file out of a change.
+
+Checked here: the pure parts and the window's logic (stand-in dialog). Not checked here: the dialog on a real screen; the smoke test has a step for it.

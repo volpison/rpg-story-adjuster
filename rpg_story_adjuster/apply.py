@@ -517,6 +517,32 @@ def _check_fields(name: str, manifest: dict) -> None:
         bad("the checksums left by a failed rollback")
 
 
+def undo_blocker(project: Path, operation: dict) -> str | None:
+    """Why putting an operation back would be refused now, in a sentence, or None when it looks possible. Reads the
+    files and writes nothing; `operation` is one of `list_operations`. It is a look ahead, not a promise: undo makes
+    its own checks again, under the lock."""
+    data = data_folder(Path(project))
+    status = operation.get("status")
+    if status == UNDONE:
+        return "It was already put back."
+    if status == ROLLED_BACK:
+        return "It failed and your files were put back at once; there is nothing left to put back."
+    broken = set(operation.get("failed_files", []))
+    files = operation["files"]
+    if status == ROLLBACK_FAILED and broken:
+        files = {n: s for n, s in files.items() if n in broken}
+    for name, shas in sorted(files.items()):
+        try:
+            current = _sha((data / name).read_bytes())
+        except OSError:
+            return f"{name} cannot be read."
+        if current in (shas["before"], shas["after"]) or name in broken:
+            continue
+        return (f"{name} was changed after this change, so putting this one back would erase that. "
+                "Put back the later changes first.")
+    return None
+
+
 def undo_operation(project: Path, operation: str | None = None, *, writer: Callable = write_atomic,
                    progress: Callable | None = None) -> dict:
     """Restore the files of an operation (the latest that is not undone, by default). Returns its manifest."""
