@@ -251,6 +251,8 @@ def classify_preview(line: str) -> list:
 
 _TOKEN = re.compile(r"\s+|\w+|[^\w\s]")
 _WORD_DIFF_MAX = 2000                                      # a longer line is tinted as a whole: matching it costs too much
+_TOKENS_MAX = 150                                          # so is a line of more words and signs than this (spaces count)
+_WORK_MAX = 150_000                                        # the most (old tokens x new tokens) summed over one preview
 _SIMILAR = 0.5                                             # below this a pair of lines is a different command, not an edit
 
 
@@ -260,6 +262,7 @@ def word_marks(lines: list) -> dict:
     is paired one to one (first with first); a pair that has little in common is left alone, because then the whole
     line is the change. Lines it does not pair have no entry."""
     marks = {}
+    budget = [_WORK_MAX]
     i, n = 0, len(lines)
     while i < n:
         if diff_line_kind(lines[i]) != "removed":
@@ -274,7 +277,7 @@ def word_marks(lines: list) -> dict:
             added.append(i)
             i += 1
         for old, new in zip(removed, added):
-            pair = _pair_marks(lines[old][_DIFF_PREFIX:], lines[new][_DIFF_PREFIX:])
+            pair = _pair_marks(lines[old][_DIFF_PREFIX:], lines[new][_DIFF_PREFIX:], budget)
             if pair is not None:
                 for index, spans in ((old, pair[0]), (new, pair[1])):
                     if spans:
@@ -282,10 +285,14 @@ def word_marks(lines: list) -> dict:
     return marks
 
 
-def _pair_marks(old: str, new: str):
+def _pair_marks(old: str, new: str, budget: list):
     if len(old) > _WORD_DIFF_MAX or len(new) > _WORD_DIFF_MAX:
         return None
     a, b = _TOKEN.findall(old), _TOKEN.findall(new)
+    work = len(a) * len(b)
+    if len(a) > _TOKENS_MAX or len(b) > _TOKENS_MAX or work > budget[0]:
+        return None                                        # the whole line is tinted, as before
+    budget[0] -= work
     matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
     if matcher.ratio() < _SIMILAR:
         return None

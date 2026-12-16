@@ -214,6 +214,29 @@ class WordMarkTests(unittest.TestCase):
         long = "wait " + "x " * 1500
         self.assertEqual(es.word_marks(["    - " + long, "    + " + long + "y"]), {})
 
+    def test_repetitive_long_lines_are_bounded(self):
+        import time
+        text = "show text " + "a " * 900
+        lines = []
+        for k in range(15):
+            lines += [f"    - {text}{k}"]
+        for k in range(15):
+            lines += [f"    + {text}x{k}"]
+        lines = [l for pair in zip(lines[:15], lines[15:]) for l in pair]   # alternate, as a changed run would not
+        started = time.perf_counter()
+        es.word_marks(lines)
+        self.assertLess(time.perf_counter() - started, 1.0)
+
+    def test_the_work_budget_is_shared_by_a_whole_preview(self):
+        line = "show text " + " ".join(["word"] * 100)          # about 200 words and spaces: over the cap
+        short = "set switch 1 on " + "a " * 30                  # about 70 tokens each: 4,900 per pair
+        lines = []
+        for k in range(60):
+            lines += [f"    - {short}{k}", f"    + {short}{k}x"]
+        self.assertEqual(es.word_marks(["    - " + line, "    + " + line + "!"]), {})
+        marked = es.word_marks(lines)
+        self.assertTrue(marked and len(marked) < 120)           # the first pairs are marked, the budget runs out later
+
     def test_the_marks_stay_inside_the_line_and_never_touch_the_prefix(self):
         lines = ["    - text \"caf\u00e9 \U0001F600 one\"", "    + text \"caf\u00e9 \U0001F600 two\""]
         for index, spans in es.word_marks(lines).items():

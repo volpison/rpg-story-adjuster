@@ -856,7 +856,7 @@ What: `editorstyle.word_marks` (pure) and a second set of extra selections in `C
 
 Decided:
 * *Pair by position, within a hunk.* A run of removed lines followed by a run of added lines is paired first with first, second with second; extra lines stay whole-line tints. The plan's own diff text is unchanged.
-* *Compare words, not letters.* Lines are split into words, spaces and signs and matched with `difflib.SequenceMatcher`, so a changed number marks the number, not half of it. A pair whose similarity is under 0.5 gets no marks (the whole line is the change), and a line over 2,000 characters is not compared (the match is quadratic).
+* *Compare words, not letters.* Lines are split into words, spaces and signs and matched with `difflib.SequenceMatcher`, so a changed number marks the number, not half of it. A pair whose similarity is under 0.5 gets no marks (the whole line is the change), and a line over 2,000 characters or 150 words and signs is not compared (the match is quadratic); one preview also has a total budget (150,000 old-words x new-words, summed over its pairs), so many long, repetitive lines cannot make opening the preview slow (found in review: fifteen 1,800-character lines took 4 s).
 * *Stronger tint as an extra selection after the line tints,* so it lies on top; offsets are converted to UTF-16 like the colours.
 
 Left out: pairing by best match instead of by position (a moved line is shown as removed and added), marking inside the unchanged context lines.
