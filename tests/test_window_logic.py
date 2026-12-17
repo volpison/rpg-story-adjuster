@@ -59,6 +59,10 @@ class Item:
     def __init__(self, texts=()):
         self.texts, self.kids, self.data_store = list(texts), [], {}
         self.hidden = False
+        self.is_expanded = False
+
+    def isExpanded(self):
+        return self.is_expanded
 
     def addChild(self, item):
         self.kids.append(item)
@@ -126,21 +130,40 @@ class Tree(_Any):
     def __init__(self, *args, **kwargs):
         self.root = Item()
         self.expanded = []
+        self.current = self.scrolled = None
 
     def invisibleRootItem(self):
         return self.root
 
     def clear(self):
         self.root = Item()
+        self.expanded = []
+        self.current = None
 
     def expandItem(self, item):
         self.expanded.append(item)
+        item.is_expanded = True
+
+    def collapseItem(self, item):
+        item.is_expanded = False
+
+    def currentItem(self):
+        return self.current
 
     def setCurrentItem(self, item):
         self.current = item
 
     def scrollToItem(self, item):
+        """Like Qt: every row above the one shown is opened."""
         self.scrolled = item
+
+        def above(parent):
+            for kid in parent.kids:
+                if kid is item or above(kid):
+                    parent.is_expanded = parent is not self.root
+                    return True
+            return False
+        above(self.root)
 
 
 class Combo(_Any):
@@ -544,6 +567,114 @@ class WindowLogic(unittest.TestCase):
         self.assertFalse(preview.can_apply)
         self.assertEqual(self.messages, [])                         # nothing to report: it was never applied
         self.assertEqual((self.folder / "Map001.json").read_bytes(), before)
+
+    def open_rows(self, win):
+        """Open a page of Map001 and select its first command; the address of that row."""
+        map_file = self.find(win.tree.root, "Map001")
+        event = self.find(map_file, "event 1")
+        page = event.kids[0]
+        win._expanded(page)
+        for item in (map_file, event, page):
+            win.tree.expandItem(item)
+        command = page.kids[0]
+        win.tree.setCurrentItem(command)
+        return win._trail_of(command)
+
+    def test_after_a_change_the_same_rows_are_open_and_the_same_row_selected(self):
+        self._typed = "900"
+        win = self.change_window()
+        trail = self.open_rows(win)
+        self.assertEqual(len(trail), 4)
+        win.change_number()
+        current = win.tree.current
+        self.assertEqual(win._trail_of(current), trail)
+        self.assertEqual(win.tree.scrolled, current)
+        map_file = self.find(win.tree.root, "Map001")
+        event = self.find(map_file, "event 1")
+        self.assertTrue(all(item.is_expanded for item in (map_file, event, event.kids[0])))
+        self.assertFalse(self.find(win.tree.root, "CommonEvents").is_expanded)
+        win._confirm = lambda title, text: True
+        win.undo_change()                                               # undo keeps the place too
+        self.assertEqual(win._trail_of(win.tree.current), trail)
+        self.assertTrue(self.find(win.tree.root, "Map001").is_expanded)
+
+    def test_rows_that_were_closed_stay_closed_although_qt_opens_the_rows_above_a_scrolled_to_row(self):
+        self._typed = "900"
+        win = self.change_window()
+        map_file = self.find(win.tree.root, "Map001")
+        event = self.find(map_file, "event 1")
+        page = event.kids[0]
+        win._expanded(page)
+        win.tree.expandItem(page)                                       # the page is open, the rows above it are not
+        win.tree.setCurrentItem(page.kids[0])
+        win.change_number()
+        map_file = self.find(win.tree.root, "Map001")
+        event = self.find(map_file, "event 1")
+        self.assertEqual([map_file.is_expanded, event.is_expanded, event.kids[0].is_expanded], [False, False, True])
+
+    def test_rows_of_one_parent_that_look_alike_get_different_addresses(self):
+        win = self.make()
+        node = self.window.viewmodel.explore.Node
+        twins = [node("when", "Map001.json", number=0), node("when", "Map001.json", number=0)]
+        parent = self.window.QTreeWidgetItem(["p", ""])
+        win._fill(parent, twins, ())
+        trails = [win._trail_of(kid) for kid in parent.kids]
+        self.assertEqual(len(set(trails)), 2)
+
+    def test_a_page_that_was_read_and_closed_is_read_again_before_the_search(self):
+        win = self.make()
+        trail = self.open_rows(win)
+        page = self.find(self.find(win.tree.root, "Map001"), "event 1").kids[0]
+        page.is_expanded = False                                      # closed again, its commands stay read
+        place = win._place()
+        self.assertIn(trail[:3], place[3])
+        self.assertNotIn(trail[:3], place[0])
+        win.open_project(str(self.folder), keep_place=False)
+        win._restore_place((place[0], None, "", place[3]))
+        again = self.find(self.find(win.tree.root, "Map001"), "event 1").kids[0]
+        self.assertTrue(again.kids and not again.is_expanded)
+
+    def test_the_selected_page_is_read_before_the_search_is_applied(self):
+        win = self.make()
+        trail = self.open_rows(win)
+        events = []
+        real_row_at = win._row_at
+        win._row_at = lambda t: (events.append("read"), real_row_at(t))[1]
+
+        class Search:
+            def text(self):
+                return "innkeeper"
+
+            def setText(self, text):
+                events.append("search")
+
+            def clear(self):
+                pass
+        win.search = Search()
+        place = win._place()
+        self.assertEqual(place[2], "innkeeper")
+        win.open_project(str(self.folder), keep_place=False)
+        events.clear()
+        win._restore_place(place)
+        self.assertLess(events.index("read"), events.index("search"))
+        self.assertEqual(win._trail_of(win.tree.current), trail)
+
+    def test_a_row_that_is_gone_after_a_change_falls_back_to_the_page_it_was_in(self):
+        win = self.change_window()
+        trail = self.open_rows(win)
+        place = win._place()
+        gone = place[1][:-1] + (("command", "Map001.json", 0, (999, 1000)),)
+        win.open_project(str(self.folder), keep_place=False)
+        self.assertIsNone(win.tree.current)           # a plain open starts at the top
+        win._restore_place((place[0], gone, "", place[3]))
+        self.assertEqual(win._trail_of(win.tree.current), trail[:-1])
+
+    def test_opening_another_project_does_not_carry_the_old_rows_over(self):
+        win = self.change_window()
+        self.open_rows(win)
+        win.open_project(str(self.folder))
+        self.assertEqual(win.tree.expanded, [])
+        self.assertIsNone(win.tree.current)
 
     def test_undo_asks_first_and_puts_the_files_back(self):
         self._typed = "900"

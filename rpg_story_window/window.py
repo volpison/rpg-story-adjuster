@@ -31,6 +31,7 @@ class MainWindow(QMainWindow):
         self.resize(1300, 800)
         self.loaded = None
         self._nodes: dict = {}                              # key stored in a tree row -> its explore.Node
+        self._trails: dict = {}                             # the same key -> the row's address (kept here: a tuple does not survive being stored in a Qt row)
         self._next_key = 0
 
         self.tree = QTreeWidget()
@@ -209,7 +210,10 @@ class MainWindow(QMainWindow):
         if folder:
             self.open_project(folder)
 
-    def open_project(self, path) -> bool:
+    def open_project(self, path, keep_place: bool = False) -> bool:
+        """Read the project and fill the tree. `keep_place`: after a change to the project that is open, open the
+        same rows again and select the row that was selected, so the person is not taken back to the top."""
+        place = self._place() if keep_place and self.loaded is not None else None
         try:
             loaded = self._run_long("Opening the project", lambda progress: viewmodel.load(path, self.loaded, progress))
         except ProjectError as e:
@@ -218,6 +222,7 @@ class MainWindow(QMainWindow):
         self.loaded = loaded
         self.tree.clear()
         self._nodes.clear()
+        self._trails.clear()
         self._clear_inspector()
         self._clear_uses()
         self.search.clear()
@@ -231,6 +236,8 @@ class MainWindow(QMainWindow):
             self.help.setVisible(False)
             self._main.setVisible(True)
             self._fill(self.tree.invisibleRootItem(), loaded.tree)
+            if place is not None:
+                self._restore_place(place)
         problems = len(loaded.problems)
         self.statusBar().showMessage(f"{loaded.folder}" + (f"  ·  {problems} problem(s): {loaded.problems[0]}"
                                                            if problems else ""))
@@ -238,19 +245,31 @@ class MainWindow(QMainWindow):
         return True
 
     # ---------------------------------------------------------------- the tree
-    def _fill(self, parent: QTreeWidgetItem, nodes) -> None:
+    def _fill(self, parent: QTreeWidgetItem, nodes, trail: tuple = ()) -> None:
+        twins: dict = {}
         for node in nodes:
             item = QTreeWidgetItem([viewmodel.title_of(node), node.summary])
             key = self._next_key
             self._next_key += 1
             self._nodes[key] = node
             item.setData(0, Qt.ItemDataRole.UserRole, key)
+            address = viewmodel.place_key(node)
+            twins[address] = twins.get(address, 0) + 1
+            if twins[address] > 1:                                # two rows of one parent that look alike: tell them apart
+                address += (twins[address],)
+            here = trail + (address,)
+            self._trails[key] = here                              # where the row is, in terms that survive a reload
             parent.addChild(item)
             if node.children:
-                self._fill(item, node.children)
+                self._fill(item, node.children, here)
             elif node.expandable:
                 item.addChild(QTreeWidgetItem(["…"]))      # replaced with the commands when it is opened
                 item.setData(1, Qt.ItemDataRole.UserRole, "lazy")
+
+    def _trail_of(self, item) -> tuple:
+        """The address of a row (`()` for a row that is not one of the project's, such as the placeholder)."""
+        key = item.data(0, Qt.ItemDataRole.UserRole)
+        return self._trails.get(key, ()) if key is not None else ()
 
     def _node_of(self, item: QTreeWidgetItem):
         key = item.data(0, Qt.ItemDataRole.UserRole)
@@ -263,7 +282,71 @@ class MainWindow(QMainWindow):
         node = self._node_of(item)
         item.takeChildren()
         if node is not None and self.loaded is not None:
-            self._fill(item, viewmodel.children(self.loaded, node))
+            self._fill(item, viewmodel.children(self.loaded, node), self._trail_of(item))
+
+    # ---------------------------------------------------------------- keeping the place after a change
+    def _place(self):
+        """Which rows are open and which one is selected, as addresses that mean the same after the project is read
+        again (`viewmodel.place_key`), plus what was typed in the search box."""
+        opened, read = [], []
+
+        def walk(item):
+            for i in range(item.childCount()):
+                child = item.child(i)
+                trail = self._trail_of(child)
+                if trail and child.isExpanded():
+                    opened.append(trail)
+                node = self._node_of(child)
+                if trail and node is not None and node.expandable and child.data(1, Qt.ItemDataRole.UserRole) != "lazy":
+                    read.append(trail)                        # a page whose commands were read (open or closed again)
+                walk(child)
+        walk(self.tree.invisibleRootItem())
+        current = self.tree.currentItem()
+        selected = self._trail_of(current) if current is not None else None
+        typed = self.search.text()
+        return opened, selected, typed if isinstance(typed, str) else "", read
+
+    def _close_rows_except(self, keep: set) -> None:
+        def walk(item):
+            for i in range(item.childCount()):
+                child = item.child(i)
+                if child.isExpanded() and self._trail_of(child) not in keep:
+                    self.tree.collapseItem(child)
+                walk(child)
+        walk(self.tree.invisibleRootItem())
+
+    def _row_at(self, trail: tuple):
+        """The row with this address and how many of its steps were found (rows are read from the project as they
+        are opened: a row whose steps cannot all be found is the deepest one that can)."""
+        item, found = self.tree.invisibleRootItem(), 0
+        for depth in range(1, len(trail) + 1):
+            if item is not self.tree.invisibleRootItem():
+                self._expanded(item)                          # read its commands now if that was not done yet
+            match = next((item.child(i) for i in range(item.childCount())
+                          if self._trail_of(item.child(i)) == trail[:depth]), None)
+            if match is None:
+                break
+            item, found = match, depth
+        return item, found
+
+    def _restore_place(self, place) -> None:
+        opened, selected, typed, read = place
+        for trail in sorted(read, key=len):                   # the search looks at the commands that were read:
+            item, found = self._row_at(trail)                 # read those pages again before it runs
+            if found == len(trail):
+                self._expanded(item)
+        for trail in sorted(opened, key=len):
+            item, found = self._row_at(trail)
+            if found == len(trail):
+                self._expanded(item)
+                self.tree.expandItem(item)
+        item, found = self._row_at(selected) if selected else (None, 0)    # reads the page of the selected row first,
+        if typed:
+            self.search.setText(typed)                        # so that the search sees its commands, and opens what matches
+        if found:
+            self.tree.setCurrentItem(item)
+            self.tree.scrollToItem(item)                      # ... and Qt opens every row above the selected one,
+        self._close_rows_except(set(opened))                  # so close what was not open before the change
 
     # ---------------------------------------------------------------- the inspector
     def _clear_inspector(self) -> None:
@@ -347,7 +430,7 @@ class MainWindow(QMainWindow):
         outcome = self._run_long("Changing the project",
                                  lambda progress: viewmodel.apply_change(preview, confirmed, progress), writes=True)
         self._inform("Changed" if outcome.ok else "The change failed", "\n".join(outcome.lines))
-        self.open_project(str(self.loaded.folder))            # what is on disk now
+        self.open_project(str(self.loaded.folder), keep_place=True)   # what is on disk now
         self.statusBar().showMessage(outcome.lines[0] if outcome.lines else "")
 
     def edit_text(self) -> None:
@@ -374,7 +457,7 @@ class MainWindow(QMainWindow):
             outcome = self._run_long("Changing the project",
                                      lambda progress: viewmodel.apply_text_change(preview, progress), writes=True)
             self._inform("Changed" if outcome.ok else "The change failed", "\n".join(outcome.lines))
-            self.open_project(str(folder))                        # what is on disk now
+            self.open_project(str(folder), keep_place=True)       # what is on disk now
             if outcome.ok:
                 self.statusBar().showMessage(outcome.lines[0] if outcome.lines else "")
                 return
@@ -519,7 +602,7 @@ class MainWindow(QMainWindow):
         folder = self.loaded.folder
         outcome = self._run_long(busy, lambda progress: viewmodel.undo_last(folder, operation, progress), writes=True)
         self._inform("Undone" if outcome.ok else "Undo did not finish", "\n".join(outcome.lines))
-        self.open_project(str(self.loaded.folder))
+        self.open_project(str(self.loaded.folder), keep_place=True)
 
     def _run_long(self, title: str, work, writes: bool = False):
         """Run `work(progress)` off the screen thread with a progress dialog; one place to replace in tests."""

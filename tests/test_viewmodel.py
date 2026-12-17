@@ -551,6 +551,17 @@ class ViewModelTests(unittest.TestCase):
         current = [c for c in sha.call_args_list]                     # the files now, once each; the backup copies once per row
         self.assertLessEqual(len(current), 1 + 3, current)
 
+    def test_a_rows_address_survives_a_change_of_its_end_and_of_its_words(self):
+        from rpg_story_adjuster.explore import Node
+        page = Node("page", "Map001.json", file="Map001.json", number=1, records=(0, 8))
+        longer = Node("page", "Map001.json", file="Map001.json", number=1, records=(0, 9))
+        self.assertEqual(viewmodel.place_key(page), viewmodel.place_key(longer))      # a command was added to the page
+        command = Node("command", "set switch 5 = ON", file="Map001.json", records=(3, 4))
+        edited = Node("command", "set switch 5 = OFF", file="Map001.json", records=(3, 4))
+        self.assertEqual(viewmodel.place_key(command), viewmodel.place_key(edited))
+        self.assertNotEqual(viewmodel.place_key(command), viewmodel.place_key(Node("command", "x", file="Map001.json", records=(4, 5))))
+        self.assertEqual(viewmodel.place_key(Node("when", "when 0", file="Map001.json"))[3], None)
+
     def test_the_gaps_line_is_for_an_incomplete_search_and_the_left_line_for_known_leftovers(self):
         (self.folder / "Map002.json").write_text("{ not json", encoding="utf-8")
         preview = viewmodel.preview_change(self.folder, "switch", 24, 900)

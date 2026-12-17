@@ -877,3 +877,19 @@ Decided:
 Left out: deleting old backups from the window (a backup is the only copy of the old bytes: removing it is a decision to make by hand), a diff between a backup and the current file, restoring a single file out of a change.
 
 Checked here: the pure parts and the window's logic (stand-in dialog). Not checked here: the dialog on a real screen; the smoke test has a step for it.
+
+## 2026-12-16: keep the place in the tree after a change
+
+What: `viewmodel.place_key`, `MainWindow._place` / `_restore_place`, `open_project(keep_place=True)`.
+
+Decided:
+* *Address a row by what it is, not by its words.* The title of a command changes when the command is edited; kind, file, event ID or page number and the record where it starts (not where it ends: adding a command to a page moves its end) are what the file says; two rows of one parent that look alike are told apart by their order. A row that cannot be found (its command was removed, its event deleted) falls back to the deepest row above it that can.
+* *Only after a change to the project that is open.* Opening a project from the menu starts at the top as before. The inspector panes and the "where used" list are still cleared (they described the old file); selecting the row fills the inspector again.
+* *Order of the restore:* read again every page that had been read (open or closed again: the search looks at their commands), open the rows, read the page of the selected row, then apply the search (which hides and opens rows by what is there to see), then select and scroll, then close what was not open before; the last step always runs.
+* *The addresses are kept by the window, not in the Qt rows:* a tuple stored in a row's data comes back as a list on some PySide6 versions (found in review), so the row stores only its integer key and `_trails` maps the key to the address.
+* *Scrolling to the selected row opens the rows above it in Qt,* so the rows that were closed before are closed again afterwards (found by the smoke test, where pages were open under closed files).
+* *Pages are read as they are opened,* so restoring open pages reads them again; that is what the person had open.
+
+Left out: the scroll position beyond "scroll to the selected row", the text typed in the picker, the "where used" result (its places can have moved).
+
+Checked here: the logic with the stand-in tree (open rows, selected row, fall back, no carry-over to another project). Not checked here: real tree widget behaviour; the smoke test step "change a number…" now asserts the same on the real widget.
