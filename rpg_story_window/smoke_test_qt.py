@@ -319,7 +319,7 @@ def main() -> int:
                 win.tree.setCurrentItem(win.tree.topLevelItem(0))      # a file: all of its text can be edited
                 pump()
                 assert win.edit_text_button.isEnabled() and "file" in win.edit_text_button.text(), win.edit_text_button.text()
-                owner = next(i for i in walk_items(win.tree.topLevelItem(0))
+                owner = next(i for i in walk_items(win.tree.invisibleRootItem())   # (the first file, CommonEvents, has none)
                              if win._node_of(i) is not None and win._node_of(i).kind == "owner" and win._node_of(i).children)
                 win.tree.setCurrentItem(owner)                         # an event with pages: all its pages
                 pump()
