@@ -893,3 +893,16 @@ Decided:
 Left out: the scroll position beyond "scroll to the selected row", the text typed in the picker, the "where used" result (its places can have moved).
 
 Checked here: the logic with the stand-in tree (open rows, selected row, fall back, no carry-over to another project). Not checked here: real tree widget behaviour; the smoke test step "change a number…" now asserts the same on the real widget.
+
+## 2026-12-17: edit all pages of an event, or a whole file, in the window
+
+What: `viewmodel.text_to_edit`, `PageText.scope`, the button and menu item say what they will edit.
+
+Decided:
+* *Reuse the page's path.* The text of an event or a file is what `print` writes for it, so checking, preview, apply, backup, check-after and Undo are the ones of a page's text: one operation, one backup, one Undo. No change in the core.
+* *The label says the scope* ("page", "event", "file"), so the person knows how much is in the editor before opening it.
+* *No size limit yet.* A whole big map is a large text; the editor tokenises line by line and was made for that, but the real-game numbers are unknown (see below).
+
+Left out for later PRs (each on its own): several files in one editor (tabs, one preview), search and replace across the project, a find box in the built-in editor (today the person's own editor, chosen with Edit in your own editor, has it).
+
+Checked here: the text of each scope, preview, apply and Undo of an edit in a whole file and in an event (byte-for-byte back), the button labels with the stand-in window. Not checked here: the real editor with a whole map of a real game (size and speed); the smoke test asserts the labels.

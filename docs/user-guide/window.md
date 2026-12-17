@@ -51,11 +51,11 @@ When it is applied, the window says how many numbers changed in which files, whe
 
 **Edit → Undo last change…** asks first, then puts the files of the last change back from its backup. It refuses, with a sentence saying why, when a file was changed after that change (it will not erase your work).
 
-Editing the text of a page is described [below](#edit-the-text-of-a-page). Editing several pages or files at once is still done with the command line (`plan-text`, `apply-text`); see [Read your events as text](read-your-events-as-text.md).
+Editing the text of a page, of all the pages of an event, or of a whole file is described [below](#edit-the-text-of-a-page). Editing several files in one go, and search and replace across the project, are not in the window yet; the command line does several files (`plan-text`, `apply-text`, see [Read your events as text](read-your-events-as-text.md)).
 
 ## Edit the text of a page
 
-Select a page (or a common event, or a command inside one) in the tree. **Edit text of this page…** (above the text pane, and in the Edit menu) opens an editor with the page's text, the same text `print` writes: a header, a `#! base` line, the event and page headings, and the commands. Change the commands between `page` and `end page`; leave the `#!` lines and the headings as they are. How the text reads is in [Read your events as text](read-your-events-as-text.md).
+Select a page (or a common event, or a command inside one) in the tree. **Edit text of this page…** (above the text pane, and in the Edit menu) opens an editor with the page's text. Select an **event with several pages** and the same button says **Edit text of this event…**: all its pages are in one editor. Select a **file** (such as `Map020.json`) and it says **Edit text of this file…**: every event and page of the file is in one editor, so you can change a word everywhere in a map in one go (with **Edit in your own editor…**, your program's search and replace works across the whole map). Everything else is the same for the three: one preview, one Apply, one backup, one Undo. The text is the same text `print` writes: a header, a `#! base` line, the event and page headings, and the commands. Change the commands between `page` and `end page`; leave the `#!` lines and the headings as they are. How the text reads is in [Read your events as text](read-your-events-as-text.md).
 
 The editor colours the text (commands, blocks, numbers, names, the lines of dialogue and their `\C[2]` codes) and helps with the indentation: **Enter** keeps the indentation of the line above, goes two spaces deeper after a line that opens something (`if`, `loop`, `page`, `show text`, …), and puts `else`, `when` and `end …` back at the level of the line they belong to. **Tab** inserts spaces up to the next multiple of two (on selected lines it indents them), **Shift+Tab** takes two spaces off. The indentation is only for reading: the text is understood without it. The row above the editor, and the **View** menu, also choose how the text looks. All of it is remembered for the next time and is the same in the editor, the text pane and the preview:
 
@@ -87,4 +87,4 @@ Opening a big project, previewing, applying and undoing can take a while. A smal
 
 ## Not in the window yet
 
-Editing the text of several pages or files at once, adding or removing events and pages are still the command line's job or not built yet (see [the roadmap](../../ROADMAP.md)). The text editing of one page is below.
+Editing the text of several pages or files at once, adding or removing events and pages are still the command line's job or not built yet (see [the roadmap](../../ROADMAP.md)). The text editing of a page, an event or a whole file is below.
