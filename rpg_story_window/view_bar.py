@@ -120,6 +120,7 @@ class ViewController:
         self.view = self._own(view or viewsettings.View())
         self.on_view = on_view
         self.edit = edit
+        self.edits = [edit]                             # more texts can follow the same bar (the tabs of several files)
         self.bar = ViewBar(self.view, self.changed, numbers=numbers)
         edit.apply_view(self.view)
         edit.zoom_requested.connect(self.zoom)
@@ -131,10 +132,17 @@ class ViewController:
             shortcut.activated.connect(lambda step=step: self.zoom(step))
             self.shortcuts.append(shortcut)
 
+    def add_edit(self, edit: code_edit.CodeEdit) -> None:
+        """Another text that looks like the first one and follows the same bar."""
+        self.edits.append(edit)
+        edit.apply_view(self.view)
+        edit.zoom_requested.connect(self.zoom)
+
     def changed(self, **changes) -> None:
         new = self._own(self.on_view(**changes) if self.on_view is not None else self.view.changed(**changes))
         self.view = new
-        self.edit.apply_view(new)
+        for edit in self.edits:
+            edit.apply_view(new)
         self.bar.show_view(new)
 
     def _own(self, view: viewsettings.View) -> viewsettings.View:

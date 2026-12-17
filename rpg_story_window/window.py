@@ -15,6 +15,8 @@ from rpg_story_adjuster.project import ProjectError
 from rpg_story_window import code_edit, external_editor, settings, viewmodel, viewsettings
 from rpg_story_window.backups_dialog import BackupsDialog
 from rpg_story_window.change_dialog import ChangeDialog
+from rpg_story_window.files_dialog import FilesDialog
+from rpg_story_window.multi_text_dialog import MultiTextDialog
 
 EMPTY_HELP = ("Open a project folder with File → Open project… (the folder with the game, or its data folder).\n"
               "Browsing, searching and previews only read. Only Apply, Edit → Undo last change and putting back a change from Edit → Backups write to the project, "
@@ -142,6 +144,9 @@ class MainWindow(QMainWindow):
         self.edit_text_action.setEnabled(False)
         self.edit_text_action.triggered.connect(self.edit_text)
         edit_menu.addAction(self.edit_text_action)
+        several_action = QAction("Edit text of several files…", self)
+        several_action.triggered.connect(self.edit_several_files)
+        edit_menu.addAction(several_action)
         view_menu = self.menuBar().addMenu("View")
         colours = view_menu.addMenu("Colours of the text")
         self.theme_actions = {}
@@ -463,6 +468,50 @@ class MainWindow(QMainWindow):
             if outcome.ok:
                 self.statusBar().showMessage(outcome.lines[0] if outcome.lines else "")
                 return
+
+    def edit_several_files(self) -> None:
+        """Pick files, edit their text in one window (a tab each), preview it all at once, apply it as one change."""
+        if self.loaded is None:
+            return
+        files = viewmodel.files_with_text(self.loaded)
+        if not files:
+            self._inform("Nothing to edit", "This project has no event files with commands.")
+            return
+        current_page = self._page.file if self._page is not None else ""
+        chooser = FilesDialog(files, self, preselected=(current_page,))
+        if not self._run_dialog(chooser) or not chooser.chosen:
+            return
+        texts = viewmodel.texts_of_files(self.loaded, chooser.chosen)
+        self._run_long("Printing the text", lambda progress: [t.text for t in texts])      # each is printed once, here
+        folder = self.loaded.folder
+        typed = {t.file: t.text for t in texts}
+        while True:
+            edited = self._run_texts_editor(texts, typed)
+            if edited is None:
+                self.statusBar().showMessage("Nothing was changed.")
+                return
+            typed = edited
+            try:
+                preview = self._run_long("Checking your text", lambda progress, now=edited: viewmodel.preview_texts_change(
+                    folder, now, progress))
+            except ProjectError as e:
+                self._inform("Cannot read the project", str(e))
+                continue
+            dialog = ChangeDialog(preview, self, view=self.view, on_view=self.set_view)
+            if not self._run_dialog(dialog) or not preview.can_apply:
+                continue                                          # back to the tabs, with the text as it was
+            outcome = self._run_long("Changing the project",
+                                     lambda progress: viewmodel.apply_text_change(preview, progress), writes=True)
+            self._inform("Changed" if outcome.ok else "The change failed", "\n".join(outcome.lines))
+            self.open_project(str(folder), keep_place=True)       # what is on disk now
+            if outcome.ok:
+                self.statusBar().showMessage(outcome.lines[0] if outcome.lines else "")
+                return
+
+    def _run_texts_editor(self, texts, typed: dict):
+        """Show the tabs; the texts to preview ({file: text}), or None when it was closed. One place to replace in tests."""
+        dialog = MultiTextDialog(texts, self, view=self.view, on_view=self.set_view, current=typed)
+        return dialog.edited if dialog.exec() == QDialog.DialogCode.Accepted else None
 
     def _run_text_editor(self, page, text: str):
         """Show the editor; the text to preview, or None when it was closed. One place to replace in tests."""

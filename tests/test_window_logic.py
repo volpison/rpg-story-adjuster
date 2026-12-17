@@ -236,7 +236,7 @@ def _fake_pyside():
     widgets.QMainWindow = Main
     widgets.QPushButton = Switch
     for name in ("QSplitter", "QVBoxLayout", "QHBoxLayout", "QWidget", "QDialog",
-                 "QCheckBox", "QDialogButtonBox"):
+                 "QCheckBox", "QDialogButtonBox", "QTabWidget"):
         setattr(widgets, name, _Any)                   # subclassed or built
     for name in ("QApplication", "QFileDialog", "QMessageBox"):
         setattr(widgets, name, _Any())
@@ -268,6 +268,7 @@ class WindowLogic(unittest.TestCase):
         self.saved = {k: sys.modules.get(k) for k in ("PySide6", "PySide6.QtCore", "PySide6.QtGui",
                                                       "PySide6.QtWidgets", "rpg_story_window.window",
                                                       "rpg_story_window.change_dialog", "rpg_story_window.backups_dialog",
+                                                      "rpg_story_window.files_dialog", "rpg_story_window.multi_text_dialog",
                                                       "rpg_story_window.code_edit", "rpg_story_window.view_bar")}
         import os
         self.config = tempfile.TemporaryDirectory()                    # the window remembers settings: not the real ones
@@ -277,6 +278,8 @@ class WindowLogic(unittest.TestCase):
         sys.modules.pop("rpg_story_window.window", None)
         sys.modules.pop("rpg_story_window.change_dialog", None)
         sys.modules.pop("rpg_story_window.backups_dialog", None)
+        sys.modules.pop("rpg_story_window.files_dialog", None)
+        sys.modules.pop("rpg_story_window.multi_text_dialog", None)
         from rpg_story_window import window
         self.window = window
         self.long_jobs, self.steps, self.writing_jobs = [], [], []
@@ -718,6 +721,77 @@ class WindowLogic(unittest.TestCase):
             type(self).shown.append(list(rows))
             self.chosen = rows[self.pick] if self.pick is not None else None
             self.answer = self.pick is not None
+
+    class FakeFiles:
+        """Stands in for the picker of files: `pick` is the list of names that were ticked."""
+        pick, shown, answer = [], [], True
+
+        def __init__(self, files, parent=None, preselected=()):
+            type(self).shown.append((list(files), tuple(preselected)))
+            self.chosen = list(self.pick)
+
+    def several_window(self, pick):
+        win = self.change_window()
+        self.window.FilesDialog = self.FakeFiles
+        self.FakeFiles.pick, self.FakeFiles.shown = pick, []
+        return win
+
+    def test_several_files_are_edited_previewed_and_applied_as_one_change(self):
+        win = self.several_window(["Map001.json", "CommonEvents.json"])
+        asked = []
+
+        def tabs(texts, typed):
+            asked.append((list(typed), [t.scope for t in texts]))
+            edited = dict(typed)
+            edited["Map001.json"] = edited["Map001.json"].replace("if variable 4 >= 10", "if variable 4 >= 11")
+            edited["CommonEvents.json"] = edited["CommonEvents.json"].replace("change gold += 100", "change gold += 250")
+            return edited
+        win._run_texts_editor = tabs
+        before = {p.name: p.read_bytes() for p in self.folder.glob("*.json")}
+        win.edit_several_files()
+        self.assertEqual(asked, [(["Map001.json", "CommonEvents.json"], ["file", "file"])])
+        after = {p.name: p.read_bytes() for p in self.folder.glob("*.json")}
+        self.assertEqual({n for n in before if before[n] != after[n]}, {"Map001.json", "CommonEvents.json"})
+        self.assertEqual(self.messages[-1][0], "Changed")
+        win._confirm = lambda title, text: True
+        win.undo_change()                                               # one Undo puts both back
+        self.assertEqual({p.name: p.read_bytes() for p in self.folder.glob("*.json")}, before)
+
+    def test_closing_the_tabs_or_the_picker_changes_nothing(self):
+        before = {p.name: p.read_bytes() for p in self.folder.glob("*.json")}
+        win = self.several_window([])
+        win.edit_several_files()                                        # nothing ticked
+        win = self.several_window(["Map001.json"])
+        win._run_texts_editor = lambda texts, typed: None               # the tabs were closed
+        win.edit_several_files()
+        self.assertEqual({p.name: p.read_bytes() for p in self.folder.glob("*.json")}, before)
+        self.assertEqual(win.statusBar().last, "Nothing was changed.")
+
+    def test_a_refused_preview_returns_to_the_tabs_with_what_was_typed(self):
+        win = self.several_window(["Map001.json", "Troops.json"])
+        seen = []
+
+        def tabs(texts, typed):
+            seen.append(dict(typed))
+            if len(seen) == 1:
+                broken = dict(typed)
+                broken["Troops.json"] = "not a text of this program"
+                return broken
+            return None                                                 # second time: give up
+        win._run_texts_editor = tabs
+        win.edit_several_files()
+        self.assertEqual(len(seen), 2)
+        self.assertEqual(seen[1]["Troops.json"], "not a text of this program")     # still there
+        self.assertEqual(len(self.FakeDialog.shown), 1)                 # the refused preview was shown, then back to the tabs
+        self.assertFalse(self.FakeDialog.shown[0].can_apply)
+
+    def test_the_picker_starts_with_the_file_of_the_selected_row(self):
+        win = self.several_window([])
+        win._selected(self.path(win, "Map001", "event 1", "page 1"), None)
+        win.edit_several_files()
+        files, preselected = self.FakeFiles.shown[0]
+        self.assertEqual(preselected, ("Map001.json",))
+        self.assertEqual([name for name, _ in files], ["CommonEvents.json", "Map001.json", "Troops.json"])
 
     def test_the_list_of_backups_puts_back_the_change_that_was_chosen(self):
         self._typed = "900"

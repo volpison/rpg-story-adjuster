@@ -51,7 +51,7 @@ When it is applied, the window says how many numbers changed in which files, whe
 
 **Edit → Undo last change…** asks first, then puts the files of the last change back from its backup. It refuses, with a sentence saying why, when a file was changed after that change (it will not erase your work).
 
-Editing the text of a page, of all the pages of an event, or of a whole file is described [below](#edit-the-text-of-a-page). Editing several files in one go, and search and replace across the project, are not in the window yet; the command line does several files (`plan-text`, `apply-text`, see [Read your events as text](read-your-events-as-text.md)).
+Editing the text of a page, of all the pages of an event, of a whole file, or of several files at once is described [below](#edit-the-text-of-a-page). Search and replace across the project is not in the window yet.
 
 ## Edit the text of a page
 
@@ -75,6 +75,10 @@ The preview of a change (**Preview changes…**) colours each line it adds green
 
 Close RPG Maker MZ before applying, as for any change. It edits a page, all the pages of an event, or a whole file, and cannot add, remove or reorder events or pages.
 
+### Several files at once
+
+**Edit → Edit text of several files…** asks which files to edit (tick them; the file of the row you selected is ticked for you), then opens one window with a tab for each file. A tab with a dot has been changed. **Preview changes…** checks all the tabs together and shows every change in one preview; **Apply** writes them as one change with one backup, and **Edit → Undo last change…** (or **Edit → Backups of this project…**) puts all of them back at once. If one tab has a mistake, nothing is written and you come back to the tabs with everything as you typed it; the message names the tab (*your text of Map020.json*). The built-in tabs do not hand the files to your own editor yet (that is for a later step); **Edit in your own editor…** works on one page, event or file at a time.
+
 ## While the window is working
 
 Opening a big project, previewing, applying and undoing can take a while. A small window then says what is happening and names the file: *Reading Map012.json (40 of 362)*, *Making the plan…*, *Writing Map012.json (3 of 20)*, *Checking the result: searching for switch 44…*, with a bar and the seconds so far. It appears only when the work takes more than a moment. The window stays alive (you can move it), but the panes and menus are switched off until the work is done, so nothing else can be started in between. There is no Cancel button: stopping half-way through writing files is not something to offer; if anything goes wrong, the backup and the automatic put-back take care of it.
@@ -87,4 +91,4 @@ Opening a big project, previewing, applying and undoing can take a while. A smal
 
 ## Not in the window yet
 
-Editing several files in one go, search and replace across the project, and adding or removing events and pages are still the command line's job or not built yet (see [the roadmap](../../ROADMAP.md)). The text editing of a page, an event or a whole file is described [above](#edit-the-text-of-a-page).
+Search and replace across the project, and adding or removing events and pages are still the command line's job or not built yet (see [the roadmap](../../ROADMAP.md)). The text editing of a page, an event or a whole file is described [above](#edit-the-text-of-a-page).

@@ -237,6 +237,41 @@ class ViewModelTests(unittest.TestCase):
         if command:
             self.assertIsNone(viewmodel.text_to_edit(self.loaded, command[0]))
 
+    def test_several_files_are_one_preview_one_apply_one_backup_one_undo(self):
+        names = [n for n, _ in viewmodel.files_with_text(self.loaded)]
+        self.assertEqual(names, ["CommonEvents.json", "Map001.json", "Troops.json"])
+        texts = {t.file: t.text for t in viewmodel.texts_of_files(self.loaded, ["Map001.json", "CommonEvents.json"])}
+        self.assertEqual(list(texts), ["Map001.json", "CommonEvents.json"])
+        texts["Map001.json"] = texts["Map001.json"].replace("if variable 4 >= 10", "if variable 4 >= 11")
+        texts["CommonEvents.json"] = texts["CommonEvents.json"].replace("change gold += 100", "change gold += 250")
+        before = self.files_bytes()
+        preview = viewmodel.preview_texts_change(self.folder, texts)
+        self.assertTrue(preview.can_apply, preview.lines)
+        self.assertEqual(before, self.files_bytes())
+        self.assertIn("2 files read", " ".join(preview.lines))
+        self.assertTrue(viewmodel.apply_text_change(preview).ok)
+        changed = {n for n in before if before[n] != self.files_bytes()[n]}
+        self.assertEqual(changed, {"Map001.json", "CommonEvents.json"})
+        rows = viewmodel.backup_rows(self.folder).rows
+        self.assertEqual(len(rows), 1)                                   # one operation for both files
+        self.assertEqual(rows[0].files, ("CommonEvents.json", "Map001.json"))
+        self.assertTrue(viewmodel.undo_last(self.folder).ok)
+        self.assertEqual(before, self.files_bytes())
+
+    def test_a_mistake_in_one_of_several_texts_names_that_text_and_changes_nothing(self):
+        texts = {t.file: t.text for t in viewmodel.texts_of_files(self.loaded, ["Map001.json", "CommonEvents.json"])}
+        texts["CommonEvents.json"] = texts["CommonEvents.json"].replace("change gold += 100", "this is not a command ((")
+        before = self.files_bytes()
+        try:
+            preview = viewmodel.preview_texts_change(self.folder, texts)
+        except ProjectError as e:
+            self.assertIn("your text of CommonEvents.json", str(e))
+            self.assertNotIn(tempfile.gettempdir(), str(e))
+        else:
+            self.assertFalse(preview.can_apply)
+            self.assertIn("your text of CommonEvents.json", " ".join(preview.lines))
+        self.assertEqual(before, self.files_bytes())
+
     def test_the_text_of_a_file_is_only_printed_when_it_is_asked_for(self):
         from unittest import mock
         node = next(n for n in self.loaded.tree if n.title == "Map001.json")
