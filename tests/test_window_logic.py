@@ -612,6 +612,15 @@ class WindowLogic(unittest.TestCase):
         event = self.find(map_file, "event 1")
         self.assertEqual([map_file.is_expanded, event.is_expanded, event.kids[0].is_expanded], [False, False, True])
 
+    def test_rows_of_one_parent_that_look_alike_get_different_addresses(self):
+        win = self.make()
+        node = self.window.viewmodel.explore.Node
+        twins = [node("when", "Map001.json", number=0), node("when", "Map001.json", number=0)]
+        parent = self.window.QTreeWidgetItem(["p", ""])
+        win._fill(parent, twins, ())
+        trails = [kid.data(2, self.window.Qt.ItemDataRole.UserRole) for kid in parent.kids]
+        self.assertEqual(len(set(trails)), 2)
+
     def test_a_row_that_is_gone_after_a_change_falls_back_to_the_page_it_was_in(self):
         win = self.change_window()
         trail = self.open_rows(win)

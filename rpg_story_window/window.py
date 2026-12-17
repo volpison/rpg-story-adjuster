@@ -244,13 +244,18 @@ class MainWindow(QMainWindow):
 
     # ---------------------------------------------------------------- the tree
     def _fill(self, parent: QTreeWidgetItem, nodes, trail: tuple = ()) -> None:
+        twins: dict = {}
         for node in nodes:
             item = QTreeWidgetItem([viewmodel.title_of(node), node.summary])
             key = self._next_key
             self._next_key += 1
             self._nodes[key] = node
             item.setData(0, Qt.ItemDataRole.UserRole, key)
-            here = trail + (viewmodel.place_key(node),)
+            address = viewmodel.place_key(node)
+            twins[address] = twins.get(address, 0) + 1
+            if twins[address] > 1:                                # two rows of one parent that look alike: tell them apart
+                address += (twins[address],)
+            here = trail + (address,)
             item.setData(2, Qt.ItemDataRole.UserRole, here)       # where the row is, in terms that survive a reload
             parent.addChild(item)
             if node.children:
@@ -321,14 +326,14 @@ class MainWindow(QMainWindow):
             if found == len(trail):
                 self._expanded(item)
                 self.tree.expandItem(item)
+        if typed:
+            self.search.setText(typed)                        # the search opens the rows that match it ...
         if selected:
             item, found = self._row_at(selected)
             if found:
                 self.tree.setCurrentItem(item)
-                self.tree.scrollToItem(item)                  # Qt opens every row above it to show it ...
-                self._close_rows_except(set(opened))          # ... so close those that were not open before
-        if typed:
-            self.search.setText(typed)
+                self.tree.scrollToItem(item)                  # ... and Qt opens every row above the selected one,
+        self._close_rows_except(set(opened))                  # so close what was not open before the change
 
     # ---------------------------------------------------------------- the inspector
     def _clear_inspector(self) -> None:

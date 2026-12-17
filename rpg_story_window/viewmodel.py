@@ -106,7 +106,7 @@ def place_key(node: explore.Node) -> tuple:
     """What names a row of the tree in a way that survives reading the project again: its kind, file, number (the ID
     of an event, the page number) and where its records start. Not its title: a command's words change when it is
     edited, and an event's name can change in the editor."""
-    return (node.kind, node.file, node.number, node.records)
+    return (node.kind, node.file, node.number, node.records[0] if node.records else None)
 
 
 def title_of(node: explore.Node) -> str:

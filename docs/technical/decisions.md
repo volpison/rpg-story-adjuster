@@ -883,8 +883,9 @@ Checked here: the pure parts and the window's logic (stand-in dialog). Not check
 What: `viewmodel.place_key`, `MainWindow._place` / `_restore_place`, `open_project(keep_place=True)`.
 
 Decided:
-* *Address a row by what it is, not by its words.* The title of a command changes when the command is edited; kind, file, event ID or page number and the start of its records are what the file says. A row that cannot be found (its command was removed, its event deleted) falls back to the deepest row above it that can.
+* *Address a row by what it is, not by its words.* The title of a command changes when the command is edited; kind, file, event ID or page number and the record where it starts (not where it ends: adding a command to a page moves its end) are what the file says; two rows of one parent that look alike are told apart by their order. A row that cannot be found (its command was removed, its event deleted) falls back to the deepest row above it that can.
 * *Only after a change to the project that is open.* Opening a project from the menu starts at the top as before. The inspector panes and the "where used" list are still cleared (they described the old file); selecting the row fills the inspector again.
+* *Order of the restore:* open the rows, then the search (which opens the rows that match), then select and scroll, then close what was not open before; the last step always runs.
 * *Scrolling to the selected row opens the rows above it in Qt,* so the rows that were closed before are closed again afterwards (found by the smoke test, where pages were open under closed files).
 * *Pages are read as they are opened,* so restoring open pages reads them again; that is what the person had open.
 
