@@ -621,6 +621,19 @@ class WindowLogic(unittest.TestCase):
         trails = [win._trail_of(kid) for kid in parent.kids]
         self.assertEqual(len(set(trails)), 2)
 
+    def test_a_page_that_was_read_and_closed_is_read_again_before_the_search(self):
+        win = self.make()
+        trail = self.open_rows(win)
+        page = self.find(self.find(win.tree.root, "Map001"), "event 1").kids[0]
+        page.is_expanded = False                                      # closed again, its commands stay read
+        place = win._place()
+        self.assertIn(trail[:3], place[3])
+        self.assertNotIn(trail[:3], place[0])
+        win.open_project(str(self.folder), keep_place=False)
+        win._restore_place((place[0], None, "", place[3]))
+        again = self.find(self.find(win.tree.root, "Map001"), "event 1").kids[0]
+        self.assertTrue(again.kids and not again.is_expanded)
+
     def test_the_selected_page_is_read_before_the_search_is_applied(self):
         win = self.make()
         trail = self.open_rows(win)
@@ -653,7 +666,7 @@ class WindowLogic(unittest.TestCase):
         gone = place[1][:-1] + (("command", "Map001.json", 0, (999, 1000)),)
         win.open_project(str(self.folder), keep_place=False)
         self.assertIsNone(win.tree.current)           # a plain open starts at the top
-        win._restore_place((place[0], gone, ""))
+        win._restore_place((place[0], gone, "", place[3]))
         self.assertEqual(win._trail_of(win.tree.current), trail[:-1])
 
     def test_opening_another_project_does_not_carry_the_old_rows_over(self):

@@ -288,7 +288,7 @@ class MainWindow(QMainWindow):
     def _place(self):
         """Which rows are open and which one is selected, as addresses that mean the same after the project is read
         again (`viewmodel.place_key`), plus what was typed in the search box."""
-        opened = []
+        opened, read = [], []
 
         def walk(item):
             for i in range(item.childCount()):
@@ -296,12 +296,15 @@ class MainWindow(QMainWindow):
                 trail = self._trail_of(child)
                 if trail and child.isExpanded():
                     opened.append(trail)
+                node = self._node_of(child)
+                if trail and node is not None and node.expandable and child.data(1, Qt.ItemDataRole.UserRole) != "lazy":
+                    read.append(trail)                        # a page whose commands were read (open or closed again)
                 walk(child)
         walk(self.tree.invisibleRootItem())
         current = self.tree.currentItem()
         selected = self._trail_of(current) if current is not None else None
         typed = self.search.text()
-        return opened, selected, typed if isinstance(typed, str) else ""
+        return opened, selected, typed if isinstance(typed, str) else "", read
 
     def _close_rows_except(self, keep: set) -> None:
         def walk(item):
@@ -327,7 +330,11 @@ class MainWindow(QMainWindow):
         return item, found
 
     def _restore_place(self, place) -> None:
-        opened, selected, typed = place
+        opened, selected, typed, read = place
+        for trail in sorted(read, key=len):                   # the search looks at the commands that were read:
+            item, found = self._row_at(trail)                 # read those pages again before it runs
+            if found == len(trail):
+                self._expanded(item)
         for trail in sorted(opened, key=len):
             item, found = self._row_at(trail)
             if found == len(trail):
