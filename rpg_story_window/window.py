@@ -358,8 +358,10 @@ class MainWindow(QMainWindow):
     def _set_page(self, page) -> None:
         """The page whose text can be edited now (None: nothing selected that can be)."""
         self._page = page
-        self.edit_text_button.setEnabled(page is not None)
-        self.edit_text_action.setEnabled(page is not None)
+        label = f"Edit text of this {page.scope}…" if page is not None else "Edit text of this page…"
+        for control in (self.edit_text_button, self.edit_text_action):
+            control.setEnabled(page is not None)
+            control.setText(label)
 
     def _selected(self, current, previous) -> None:
         self._clear_inspector()
@@ -368,7 +370,7 @@ class MainWindow(QMainWindow):
             return
         info = viewmodel.details(self.loaded, node)
         self.properties.setPlainText("\n".join(f"{name}: {value}" for name, value in info.properties))
-        self._set_page(viewmodel.page_text(self.loaded, node))
+        self._set_page(viewmodel.text_to_edit(self.loaded, node))
         view = viewmodel.list_view(self.loaded, node)
         if view is None:
             return

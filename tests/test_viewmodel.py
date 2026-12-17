@@ -218,6 +218,53 @@ class ViewModelTests(unittest.TestCase):
         self.assertTrue(page.text.endswith("end file\n"))
         self.assertIsNone(viewmodel.page_text(self.loaded, self.loaded.tree[1]))          # a file: no page
 
+    def test_the_text_to_edit_is_a_page_an_event_or_a_whole_file(self):
+        node = self.loaded.tree[0] if self.loaded.tree[0].title == "Map001.json" else next(
+            n for n in self.loaded.tree if n.title == "Map001.json")
+        whole = viewmodel.text_to_edit(self.loaded, node)
+        self.assertEqual((whole.scope, whole.file), ("file", "Map001.json"))
+        self.assertIn("  page 1\n", whole.text)
+        self.assertIn("  page 2\n", whole.text)
+        event = viewmodel.text_to_edit(self.loaded, node.children[0])
+        self.assertEqual(event.scope, "event")
+        self.assertIn("event 1 (Innkeeper) \u00b7 2 pages", event.title)
+        self.assertIn("  page 1\n", event.text)
+        self.assertIn("  page 2\n", event.text)
+        self.assertLess(len(event.text), len(whole.text))
+        page = viewmodel.text_to_edit(self.loaded, node.children[0].children[0])
+        self.assertEqual((page.scope, page.text), ("page", viewmodel.page_text(self.loaded, node.children[0].children[0]).text))
+        command = node.children[0].children[0].children
+        if command:
+            self.assertIsNone(viewmodel.text_to_edit(self.loaded, command[0]))
+
+    def test_the_text_of_a_file_is_only_printed_when_it_is_asked_for(self):
+        from unittest import mock
+        node = next(n for n in self.loaded.tree if n.title == "Map001.json")
+        with mock.patch("rpg_story_window.viewmodel.print_file", wraps=viewmodel.print_file) as printed:
+            whole = viewmodel.text_to_edit(self.loaded, node)
+            event = viewmodel.text_to_edit(self.loaded, node.children[0])
+            self.assertEqual((whole.title, event.scope, whole.scope), ("Map001.json \u00b7 all of the file", "event", "file"))
+            self.assertEqual(printed.call_count, 0)                       # selecting a row prints nothing
+            self.assertIn("end file", whole.text)
+            self.assertIn("end file", whole.text)
+            self.assertEqual(printed.call_count, 1)                       # printed once, however often it is read
+
+    def test_an_edit_in_the_text_of_a_whole_file_or_event_is_applied_and_undone(self):
+        for pick in ("file", "event"):
+            with self.subTest(scope=pick):
+                node = next(n for n in self.loaded.tree if n.title == "Map001.json")
+                node = node if pick == "file" else node.children[0]
+                text = viewmodel.text_to_edit(self.loaded, node)
+                self.assertIn("if variable 4 >= 10", text.text)
+                before = self.files_bytes()
+                preview = viewmodel.preview_text_change(self.folder, text.file, text.text.replace("if variable 4 >= 10", "if variable 4 >= 11"))
+                self.assertTrue(preview.can_apply, preview.lines)
+                self.assertEqual(before, self.files_bytes())
+                self.assertTrue(viewmodel.apply_text_change(preview).ok)
+                self.assertNotEqual(before, self.files_bytes())
+                self.assertTrue(viewmodel.undo_last(self.folder).ok)
+                self.assertEqual(before, self.files_bytes())
+
     def test_unchanged_text_has_nothing_to_apply(self):
         page = viewmodel.page_text(self.loaded, self.page())
         preview = viewmodel.preview_text_change(self.folder, page.file, page.text)

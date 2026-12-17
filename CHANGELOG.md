@@ -5,6 +5,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Added
+- In the window, **Edit text of this event…** puts all the pages of an event in one editor, and **Edit text of this file…** puts every event and page of a file (for example a whole map) in one editor. One preview, one Apply, one backup and one Undo, as for a page.
 - **Edit → Backups of this project…** in the window lists every change the program made (when, what, and its state) and puts back any one of them, not only the last. A change that later changes or your own work built on is shown as not possible yet, with the reason.
 - In the preview of a change, the words that differ inside a changed line are marked in a stronger red and green, like a Git diff, so a changed number or word stands out.
 

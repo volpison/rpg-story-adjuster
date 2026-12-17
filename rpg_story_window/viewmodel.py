@@ -321,12 +321,28 @@ def apply_change(preview: Preview, confirm: bool, progress: Callable | None = No
 # editing the text of one page: preview, apply (the text machinery of `apply-text`; Undo is the same Undo)
 # --------------------------------------------------------------------------------------------
 
-@dataclass(frozen=True)
 class PageText:
-    """The text of one page (or common event) to edit: what `print` writes for it, with its base line."""
-    title: str                               # "Map014.json · event 3 (Innkeeper) · page 1"
-    file: str                                # "Map014.json"
-    text: str
+    """The text of one page, event or file to edit: what `print` writes for it, with its base line. `text` is made
+    when it is first asked for (a whole file takes a moment to print, and a row is selected far more often than its
+    text is edited)."""
+
+    def __init__(self, title: str, file: str, text, scope: str = "page"):
+        self.title = title                   # "Map014.json · event 3 (Innkeeper) · page 1"
+        self.file = file                     # "Map014.json"
+        self.scope = scope                   # what the text holds: "page", "event" (all its pages) or "file" (all of it)
+        self._text = text                    # the text, or a function that makes it
+
+    @property
+    def text(self) -> str:
+        if callable(self._text):
+            self._text = self._text()
+        return self._text
+
+    def __eq__(self, other) -> bool:
+        return isinstance(other, PageText) and (self.title, self.file, self.scope, self.text) == (
+            other.title, other.file, other.scope, other.text)
+
+    __hash__ = None
 
 
 def page_text(loaded: Loaded, node: explore.Node) -> PageText | None:
@@ -337,6 +353,19 @@ def page_text(loaded: Loaded, node: explore.Node) -> PageText | None:
         return None
     event, _name, page = list_owner(cl.file, loaded.files[cl.file], cl)
     return PageText(cl.label, cl.file, print_file(cl.file, loaded.files[cl.file], event, page))
+
+
+def text_to_edit(loaded: Loaded, node: explore.Node) -> PageText | None:
+    """The text to edit for the row that is selected: a page, all the pages of an event, or a whole file (every
+    event of it). The same text `print` writes, with its base line, so it is checked, previewed and applied like a
+    page's. None for a row that has no text to edit (a command inside a page is part of its page's text)."""
+    if node.kind == explore.FILE and node.file in loaded.files:
+        return PageText(f"{node.file} \u00b7 all of the file", node.file, lambda: print_file(node.file, loaded.files[node.file]), "file")
+    if node.kind == explore.OWNER and node.children and node.file in loaded.files:
+        event = node.number
+        return PageText(f"{node.file} \u00b7 {node.title} \u00b7 {len(node.children)} page{'s' if len(node.children) != 1 else ''}", node.file,
+                        lambda: print_file(node.file, loaded.files[node.file], event), "event")
+    return page_text(loaded, node)
 
 
 @dataclass(frozen=True)

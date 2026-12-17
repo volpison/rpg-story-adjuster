@@ -313,9 +313,17 @@ def main() -> int:
                 page_item = next(item for item in walk_items(win.tree.invisibleRootItem())
                                  if (win._node_of(item) is not None and win._node_of(item).kind == "page"
                                      and viewmodel.page_text(win.loaded, win._node_of(item)) is not None))
-                win.tree.setCurrentItem(win.tree.topLevelItem(0))      # (the row kept after the Undo above may be a page)
+                win.tree.setCurrentItem(None)                          # (the row kept after the Undo above may be a page)
                 pump()
                 assert not win.edit_text_button.isEnabled(), "enabled before a page is chosen"
+                win.tree.setCurrentItem(win.tree.topLevelItem(0))      # a file: all of its text can be edited
+                pump()
+                assert win.edit_text_button.isEnabled() and "file" in win.edit_text_button.text(), win.edit_text_button.text()
+                owner = next(i for i in walk_items(win.tree.invisibleRootItem())   # (the first file, CommonEvents, has none)
+                             if win._node_of(i) is not None and win._node_of(i).kind == "owner" and win._node_of(i).children)
+                win.tree.setCurrentItem(owner)                         # an event with pages: all its pages
+                pump()
+                assert "event" in win.edit_text_button.text() and win.edit_text_action.text() == win.edit_text_button.text()
                 win.tree.setCurrentItem(page_item)
                 pump()
                 assert win.edit_text_button.isEnabled() and win.edit_text_action.isEnabled()

@@ -37,6 +37,9 @@ class Switch(_Any):
     def setEnabled(self, enabled):
         self.enabled = bool(enabled)
 
+    def setText(self, text):
+        self.label = text
+
 
 class StatusBar:
     def __init__(self):
@@ -341,7 +344,8 @@ class WindowLogic(unittest.TestCase):
         win = self.make()
         self.assertFalse(win.edit_text_button.enabled)
         win._selected(self.find(win.tree.root, "Map001"), None)
-        self.assertFalse(win.edit_text_button.enabled)                  # a file has no page text
+        self.assertTrue(win.edit_text_button.enabled)                   # a file: all of its text
+        self.assertEqual(win._page.scope, "file")
         page = self.path(win, "Map001", "event 1", "page 1")
         win._selected(page, None)
         self.assertTrue(win.edit_text_button.enabled)
@@ -658,6 +662,18 @@ class WindowLogic(unittest.TestCase):
         win._restore_place(place)
         self.assertLess(events.index("read"), events.index("search"))
         self.assertEqual(win._trail_of(win.tree.current), trail)
+
+    def test_the_edit_button_names_what_will_be_edited(self):
+        win = self.make()
+        map_file = self.find(win.tree.root, "Map001")
+        event = self.find(map_file, "event 1")
+        for item, word in ((map_file, "file"), (event, "event"), (event.kids[0], "page")):
+            win._selected(item, None)
+            self.assertTrue(win.edit_text_button.enabled)
+            self.assertEqual((win.edit_text_button.label, win.edit_text_action.label), (f"Edit text of this {word}\u2026",) * 2)
+            self.assertEqual(win._page.scope, word)
+        win._selected(None, None)
+        self.assertFalse(win.edit_text_button.enabled)
 
     def test_a_row_that_is_gone_after_a_change_falls_back_to_the_page_it_was_in(self):
         win = self.change_window()
