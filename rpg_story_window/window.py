@@ -561,7 +561,8 @@ class MainWindow(QMainWindow):
         """The list of every change in the backups; a change chosen there is put back after asking."""
         if self.loaded is None:
             return
-        listing = viewmodel.backup_rows(self.loaded.folder)
+        folder = self.loaded.folder                          # read here: the worker touches no widget
+        listing = self._run_long("Reading the backups", lambda progress: viewmodel.backup_rows(folder))
         if listing.problem:
             self._inform("Cannot read the backups", listing.problem)
             return

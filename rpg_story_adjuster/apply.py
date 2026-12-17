@@ -517,10 +517,12 @@ def _check_fields(name: str, manifest: dict) -> None:
         bad("the checksums left by a failed rollback")
 
 
-def undo_blocker(project: Path, operation: dict) -> str | None:
+def undo_blocker(project: Path, operation: dict, current: dict | None = None) -> str | None:
     """Why putting an operation back would be refused now, in a sentence, or None when it looks possible. Reads the
     files and writes nothing; `operation` is one of `list_operations`. It is a look ahead, not a promise: undo makes
-    its own checks again, under the lock."""
+    its own checks again, under the lock. `current` is a dict the caller may share between calls: {file name:
+    checksum of the file now}, so that a long history reads each file once."""
+    current = {} if current is None else current
     data = data_folder(Path(project))
     status = operation.get("status")
     if status == UNDONE:
@@ -531,15 +533,27 @@ def undo_blocker(project: Path, operation: dict) -> str | None:
     files = operation["files"]
     if status == ROLLBACK_FAILED and broken:
         files = {n: s for n, s in files.items() if n in broken}
+    residual = operation.get("residual", {})
+    folder = operation.get("folder")
     for name, shas in sorted(files.items()):
-        try:
-            current = _sha((data / name).read_bytes())
-        except OSError:
-            return f"{name} cannot be read."
-        if current in (shas["before"], shas["after"]) or name in broken:
-            continue
-        return (f"{name} was changed after this change, so putting this one back would erase that. "
-                "Put back the later changes first.")
+        if name not in current:
+            try:
+                current[name] = _sha((data / name).read_bytes())
+            except OSError:
+                return f"{name} cannot be read."
+        now = current[name]
+        if now == shas["before"]:
+            continue                                        # already as it was: undo skips it
+        if now not in (shas["after"], residual.get(name) if name in broken else None):
+            return (f"{name} was changed after this change, so putting this one back would erase that. "
+                    "Put back the later changes first.")
+        if folder is not None:
+            try:
+                copy = (Path(folder) / name).read_bytes()
+            except OSError:
+                return f"The backup copy of {name} is missing, so this change cannot be put back."
+            if _sha(copy) != shas["before"]:
+                return f"The backup copy of {name} is damaged, so this change cannot be put back."
     return None
 
 

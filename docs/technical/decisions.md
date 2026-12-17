@@ -870,6 +870,7 @@ What: `apply.undo_blocker`, `viewmodel.backup_rows` / `BackupRow`, `backups_dial
 Decided:
 * *Put back any change, through the Undo that exists.* The list calls `undo_operation(project, name)`; there is no second way to restore, so every refusal (a file changed after the operation, a damaged backup copy, a failed rollback) is the same as on the command line. Older changes can be put back only when later changes to the same files were put back first.
 * *Say it before the click.* `undo_blocker` reads the files and compares their checksums with the manifest, so a row that Undo would refuse has its button off and a sentence why. It is a look ahead only: Undo checks again under the lock, so a file that changes between the list and the click is still caught.
+* *The look ahead makes Undo's own checks that can be made without writing:* the file is as it was before, or as the operation left it (or, after a failed rollback, as the rollback left it), and the backup copy is there and has the checksum of the original. Each file is read once for the whole list, and the list is built in the progress runner (off the screen thread), because a long history of big maps would otherwise freeze the window (found in review).
 * *Everything that happened is listed,* including changes that failed and were put back at once, and ones already put back, so the person can see the history; only the ones that still have something to put back can be chosen.
 * *One label.* `last_change` and the list use the same words (`_what`): "switch 24 -> 900", "your text edit in Map001.json".
 
