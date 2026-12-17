@@ -551,6 +551,45 @@ def main() -> int:
             dialog.close()
             s.note = "2 rows, button follows the row"
 
+        with step("several files: the picker, one tab each, marks on changed tabs, one bar for every tab") as s:
+            from PySide6.QtCore import Qt
+            from rpg_story_window import viewmodel
+            from rpg_story_window.files_dialog import FilesDialog
+            from rpg_story_window.multi_text_dialog import MultiTextDialog
+            files = viewmodel.files_with_text(win.loaded)
+            if len(files) < 2:                                  # an own project with a single event file
+                s.note = "skipped: fewer than 2 event files"
+            else:
+                picker = FilesDialog(files, preselected=(files[1][0],))
+                assert picker.chosen == [files[1][0]] and picker.ok_button.isEnabled()
+                picker.items[1].setCheckState(Qt.CheckState.Unchecked)
+                assert picker.chosen == [] and not picker.ok_button.isEnabled(), "OK with nothing ticked"
+                for item in picker.items:
+                    item.setCheckState(Qt.CheckState.Checked)
+                assert picker.chosen == [name for name, _ in files], picker.chosen
+                picker.close()
+                texts = viewmodel.texts_of_files(win.loaded, [name for name, _ in files[:2]])
+                tabs = MultiTextDialog(texts, view=win.view)
+                assert tabs.tabs.count() == 2 and not tabs.changed
+                assert list(tabs.edited) == [t.file for t in texts]
+                typed = {texts[0].file: texts[0].text + "\n"}           # as after a refused preview: typed text comes back
+                again = MultiTextDialog(texts, view=win.view, current=typed)
+                assert again.changed and "\u2022" in again.tabs.tabText(0) and "\u2022" not in again.tabs.tabText(1), \
+                    "a tab with restored text has no dot"
+                again.close()
+                first = tabs.editors[texts[0].file]
+                first.setPlainText(first.toPlainText() + "\n")
+                pump()
+                assert tabs.changed and "\u2022" in tabs.tabs.tabText(0) and "\u2022" not in tabs.tabs.tabText(1), \
+                    [tabs.tabs.tabText(i) for i in range(2)]
+                first.setPlainText(texts[0].text)
+                pump()
+                assert not tabs.changed and "\u2022" not in tabs.tabs.tabText(0), "the mark stayed after undoing the edit"
+                tabs.look.changed(wrap=True)
+                assert all(e.lineWrapMode() == e.LineWrapMode.WidgetWidth for e in tabs.editors.values()), "the bar did not reach every tab"
+                tabs.close()
+                s.note = f"{len(files)} files to pick from, 2 tabs"
+
         if not args.project:
             with step("edit a page in your own editor: scratch file, read-only, text comes back, folder removed") as s:
                 from rpg_story_window.text_dialog import ExternalHooks, TextEditDialog

@@ -368,6 +368,20 @@ def text_to_edit(loaded: Loaded, node: explore.Node) -> PageText | None:
     return page_text(loaded, node)
 
 
+def files_with_text(loaded: Loaded) -> list:
+    """What the person can pick from to edit several files at once: [(file name, a few words about it)], in the
+    order of the tree."""
+    return [(node.file, node.summary) for node in loaded.tree if node.kind == explore.FILE]
+
+
+def texts_of_files(loaded: Loaded, names) -> list:
+    """The text to edit of each named file (all of it), in the order asked; a name the project does not have is
+    left out."""
+    wanted = list(dict.fromkeys(names))
+    nodes = {node.file: node for node in loaded.tree if node.kind == explore.FILE}
+    return [text_to_edit(loaded, nodes[name]) for name in wanted if name in nodes]
+
+
 @dataclass(frozen=True)
 class TextPreview:
     """What applying the edited text would do. It has the same fields as `Preview` where the dialog asks."""
@@ -399,17 +413,30 @@ def preview_text_change(path, file: str, edited: str, progress: Callable | None 
     """Plan carrying the edited text of one file's page into the project. Changes nothing. The text is checked
     exactly as `plan-text` checks a file (it is written to a temporary file outside the project for that). May
     raise ProjectError (the folder is not a project)."""
+    return preview_texts_change(path, {file: edited}, progress)
+
+
+def preview_texts_change(path, texts: dict, progress: Callable | None = None) -> TextPreview:
+    """The same for the text of several files at once ({file name: edited text}): one plan, so one Apply, one
+    backup and one Undo. Changes nothing. May raise ProjectError."""
     say(progress, "Checking your text against the project")
     refuse_temp_inside(Path(path))
     try:
         with tempfile.TemporaryDirectory() as folder:
-            target = Path(folder) / text_name(file)
-            target.write_text(edited, encoding="utf-8", newline="")
+            targets = {}
+            for file, edited in texts.items():
+                targets[file] = Path(folder) / text_name(file)
+                targets[file].write_text(edited, encoding="utf-8", newline="")
+
+            def say_yours(line: str) -> str:
+                for file, target in targets.items():
+                    line = line.replace(str(target), "your text" if len(targets) == 1 else f"your text of {file}")
+                return line
             try:
-                plan = make_text_plan(Path(path), [target])
+                plan = make_text_plan(Path(path), list(targets.values()))
             except TextCheckError as e:
-                raise ProjectError(str(e).replace(str(target), "your text")) from None
-            lines = tuple(line.replace(str(target), "your text") for line in report.render_text_plan(plan))
+                raise ProjectError(say_yours(str(e))) from None
+            lines = tuple(say_yours(line) for line in report.render_text_plan(plan))
     except OSError as e:
         raise ProjectError(f"Your text could not be checked ({e.strerror or e}). Check that you may read the game "
                            "folder, that the temporary folder has room, and that no other program is holding the "

@@ -906,3 +906,18 @@ Decided:
 Left out for later PRs (each on its own): several files in one editor (tabs, one preview), search and replace across the project, a find box in the built-in editor (today the person's own editor, chosen with Edit in your own editor, has it).
 
 Checked here: the text of each scope, preview, apply and Undo of an edit in a whole file and in an event (byte-for-byte back), the button labels with the stand-in window. Not checked here: the real editor with a whole map of a real game (size and speed); the smoke test asserts the labels.
+
+## 2026-12-17: several files at once, in tabs
+
+What: `viewmodel.preview_texts_change` (and `files_with_text`, `texts_of_files`), `files_dialog.py`, `multi_text_dialog.py`, Edit → Edit text of several files….
+
+Decided:
+* *A menu item and a picker, not a multi-selection in the tree.* The tree's single selection drives the panes; a multi-selection would change what every pane means. A picker with ticks is plain, shows file sizes, and starts with the file of the selected row.
+* *One plan.* The tabs' texts are written to temporary files and given to `make_text_plan` together, so the checks, preview, backup, check after writing and Undo are one operation. A refusal names the tab (*your text of Map020.json*).
+* *Whole files only.* A tab is a whole file (the same text as Edit text of this file), because that is what the text plan checks against the project's own base line.
+* *Typed text survives a refused preview:* the tabs come back with what was typed, not the printed text.
+
+Left out (next PR): handing several files to the person's own editor (several scratch files in one folder, the program started with all of them), a find box inside the tabs.
+
+Checked here: two files in one preview/apply/Undo (byte for byte), a mistake in one tab, the flow with stand-in dialogs. Not checked here: the real dialogs; the smoke test has a step.
+* *Dialogs are given back to Qt* (`MainWindow._dispose` calls `deleteLater` after the answer was read): closing a dialog only hides it, and as a child of the window it would keep its texts for good (found in review). The tabs also show their dot when they come back with typed text, and the smoke step is skipped for a project with fewer than two event files.
