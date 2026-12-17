@@ -634,6 +634,9 @@ class WindowLogic(unittest.TestCase):
 
             def setText(self, text):
                 events.append("search")
+
+            def clear(self):
+                pass
         win.search = Search()
         place = win._place()
         self.assertEqual(place[2], "innkeeper")
