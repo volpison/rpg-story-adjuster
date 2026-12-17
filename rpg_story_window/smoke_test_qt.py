@@ -283,8 +283,8 @@ def main() -> int:
                              if win._node_of(item) is not None and win._node_of(item).kind not in ("file", "owner", "page")
                              and item.parent() is not None and item.parent().isExpanded()), None)
                 role = 0x0100
-                kept_trail = kept.data(2, role) if kept is not None else None
-                opened_before = sorted((i.data(2, role) for i in walk_items(win.tree.invisibleRootItem()) if i.isExpanded()), key=repr)
+                kept_trail = win._trail_of(kept) if kept is not None else None
+                opened_before = sorted((win._trail_of(i) for i in walk_items(win.tree.invisibleRootItem()) if i.isExpanded()), key=repr)
                 if kept is not None:
                     win.tree.setCurrentItem(kept)
                     pump()
@@ -296,8 +296,8 @@ def main() -> int:
                 assert shown[-1][0] == "Changed", shown[-1]
                 if kept is not None:
                     now = win.tree.currentItem()
-                    assert now is not None and now.data(2, role) == kept_trail, "the selected row was not kept"
-                    assert sorted((i.data(2, role) for i in walk_items(win.tree.invisibleRootItem())
+                    assert now is not None and win._trail_of(now) == kept_trail, "the selected row was not kept"
+                    assert sorted((win._trail_of(i) for i in walk_items(win.tree.invisibleRootItem())
                                    if i.isExpanded()), key=repr) == opened_before, "the open rows were not kept"
                 assert snapshot() != before, "the change did not reach the files"
                 assert backups_folder(Path(folder)).is_dir(), "no backup was made"

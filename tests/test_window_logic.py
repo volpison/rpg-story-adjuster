@@ -578,7 +578,7 @@ class WindowLogic(unittest.TestCase):
             win.tree.expandItem(item)
         command = page.kids[0]
         win.tree.setCurrentItem(command)
-        return command.data(2, self.window.Qt.ItemDataRole.UserRole)
+        return win._trail_of(command)
 
     def test_after_a_change_the_same_rows_are_open_and_the_same_row_selected(self):
         self._typed = "900"
@@ -587,7 +587,7 @@ class WindowLogic(unittest.TestCase):
         self.assertEqual(len(trail), 4)
         win.change_number()
         current = win.tree.current
-        self.assertEqual(current.data(2, self.window.Qt.ItemDataRole.UserRole), trail)
+        self.assertEqual(win._trail_of(current), trail)
         self.assertEqual(win.tree.scrolled, current)
         map_file = self.find(win.tree.root, "Map001")
         event = self.find(map_file, "event 1")
@@ -595,7 +595,7 @@ class WindowLogic(unittest.TestCase):
         self.assertFalse(self.find(win.tree.root, "CommonEvents").is_expanded)
         win._confirm = lambda title, text: True
         win.undo_change()                                               # undo keeps the place too
-        self.assertEqual(win.tree.current.data(2, self.window.Qt.ItemDataRole.UserRole), trail)
+        self.assertEqual(win._trail_of(win.tree.current), trail)
         self.assertTrue(self.find(win.tree.root, "Map001").is_expanded)
 
     def test_rows_that_were_closed_stay_closed_although_qt_opens_the_rows_above_a_scrolled_to_row(self):
@@ -618,8 +618,30 @@ class WindowLogic(unittest.TestCase):
         twins = [node("when", "Map001.json", number=0), node("when", "Map001.json", number=0)]
         parent = self.window.QTreeWidgetItem(["p", ""])
         win._fill(parent, twins, ())
-        trails = [kid.data(2, self.window.Qt.ItemDataRole.UserRole) for kid in parent.kids]
+        trails = [win._trail_of(kid) for kid in parent.kids]
         self.assertEqual(len(set(trails)), 2)
+
+    def test_the_selected_page_is_read_before_the_search_is_applied(self):
+        win = self.make()
+        trail = self.open_rows(win)
+        events = []
+        real_row_at = win._row_at
+        win._row_at = lambda t: (events.append("read"), real_row_at(t))[1]
+
+        class Search:
+            def text(self):
+                return "innkeeper"
+
+            def setText(self, text):
+                events.append("search")
+        win.search = Search()
+        place = win._place()
+        self.assertEqual(place[2], "innkeeper")
+        win.open_project(str(self.folder), keep_place=False)
+        events.clear()
+        win._restore_place(place)
+        self.assertLess(events.index("read"), events.index("search"))
+        self.assertEqual(win._trail_of(win.tree.current), trail)
 
     def test_a_row_that_is_gone_after_a_change_falls_back_to_the_page_it_was_in(self):
         win = self.change_window()
@@ -629,7 +651,7 @@ class WindowLogic(unittest.TestCase):
         win.open_project(str(self.folder), keep_place=False)
         self.assertIsNone(win.tree.current)           # a plain open starts at the top
         win._restore_place((place[0], gone, ""))
-        self.assertEqual(win.tree.current.data(2, self.window.Qt.ItemDataRole.UserRole), trail[:-1])
+        self.assertEqual(win._trail_of(win.tree.current), trail[:-1])
 
     def test_opening_another_project_does_not_carry_the_old_rows_over(self):
         win = self.change_window()

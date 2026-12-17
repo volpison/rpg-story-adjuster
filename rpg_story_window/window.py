@@ -31,6 +31,7 @@ class MainWindow(QMainWindow):
         self.resize(1300, 800)
         self.loaded = None
         self._nodes: dict = {}                              # key stored in a tree row -> its explore.Node
+        self._trails: dict = {}                             # the same key -> the row's address (kept here: a tuple does not survive being stored in a Qt row)
         self._next_key = 0
 
         self.tree = QTreeWidget()
@@ -221,6 +222,7 @@ class MainWindow(QMainWindow):
         self.loaded = loaded
         self.tree.clear()
         self._nodes.clear()
+        self._trails.clear()
         self._clear_inspector()
         self._clear_uses()
         self.search.clear()
@@ -256,13 +258,18 @@ class MainWindow(QMainWindow):
             if twins[address] > 1:                                # two rows of one parent that look alike: tell them apart
                 address += (twins[address],)
             here = trail + (address,)
-            item.setData(2, Qt.ItemDataRole.UserRole, here)       # where the row is, in terms that survive a reload
+            self._trails[key] = here                              # where the row is, in terms that survive a reload
             parent.addChild(item)
             if node.children:
                 self._fill(item, node.children, here)
             elif node.expandable:
                 item.addChild(QTreeWidgetItem(["…"]))      # replaced with the commands when it is opened
                 item.setData(1, Qt.ItemDataRole.UserRole, "lazy")
+
+    def _trail_of(self, item) -> tuple:
+        """The address of a row (`()` for a row that is not one of the project's, such as the placeholder)."""
+        key = item.data(0, Qt.ItemDataRole.UserRole)
+        return self._trails.get(key, ()) if key is not None else ()
 
     def _node_of(self, item: QTreeWidgetItem):
         key = item.data(0, Qt.ItemDataRole.UserRole)
@@ -275,7 +282,7 @@ class MainWindow(QMainWindow):
         node = self._node_of(item)
         item.takeChildren()
         if node is not None and self.loaded is not None:
-            self._fill(item, viewmodel.children(self.loaded, node), item.data(2, Qt.ItemDataRole.UserRole) or ())
+            self._fill(item, viewmodel.children(self.loaded, node), self._trail_of(item))
 
     # ---------------------------------------------------------------- keeping the place after a change
     def _place(self):
@@ -286,13 +293,13 @@ class MainWindow(QMainWindow):
         def walk(item):
             for i in range(item.childCount()):
                 child = item.child(i)
-                trail = child.data(2, Qt.ItemDataRole.UserRole)
+                trail = self._trail_of(child)
                 if trail and child.isExpanded():
                     opened.append(trail)
                 walk(child)
         walk(self.tree.invisibleRootItem())
         current = self.tree.currentItem()
-        selected = current.data(2, Qt.ItemDataRole.UserRole) if current is not None else None
+        selected = self._trail_of(current) if current is not None else None
         typed = self.search.text()
         return opened, selected, typed if isinstance(typed, str) else ""
 
@@ -300,7 +307,7 @@ class MainWindow(QMainWindow):
         def walk(item):
             for i in range(item.childCount()):
                 child = item.child(i)
-                if child.isExpanded() and child.data(2, Qt.ItemDataRole.UserRole) not in keep:
+                if child.isExpanded() and self._trail_of(child) not in keep:
                     self.tree.collapseItem(child)
                 walk(child)
         walk(self.tree.invisibleRootItem())
@@ -313,7 +320,7 @@ class MainWindow(QMainWindow):
             if item is not self.tree.invisibleRootItem():
                 self._expanded(item)                          # read its commands now if that was not done yet
             match = next((item.child(i) for i in range(item.childCount())
-                          if item.child(i).data(2, Qt.ItemDataRole.UserRole) == trail[:depth]), None)
+                          if self._trail_of(item.child(i)) == trail[:depth]), None)
             if match is None:
                 break
             item, found = match, depth
@@ -326,13 +333,12 @@ class MainWindow(QMainWindow):
             if found == len(trail):
                 self._expanded(item)
                 self.tree.expandItem(item)
+        item, found = self._row_at(selected) if selected else (None, 0)    # reads the page of the selected row first,
         if typed:
-            self.search.setText(typed)                        # the search opens the rows that match it ...
-        if selected:
-            item, found = self._row_at(selected)
-            if found:
-                self.tree.setCurrentItem(item)
-                self.tree.scrollToItem(item)                  # ... and Qt opens every row above the selected one,
+            self.search.setText(typed)                        # so that the search sees its commands, and opens what matches
+        if found:
+            self.tree.setCurrentItem(item)
+            self.tree.scrollToItem(item)                      # ... and Qt opens every row above the selected one,
         self._close_rows_except(set(opened))                  # so close what was not open before the change
 
     # ---------------------------------------------------------------- the inspector
