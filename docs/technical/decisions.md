@@ -920,3 +920,4 @@ Decided:
 Left out (next PR): handing several files to the person's own editor (several scratch files in one folder, the program started with all of them), a find box inside the tabs.
 
 Checked here: two files in one preview/apply/Undo (byte for byte), a mistake in one tab, the flow with stand-in dialogs. Not checked here: the real dialogs; the smoke test has a step.
+* *Dialogs are given back to Qt* (`MainWindow._dispose` calls `deleteLater` after the answer was read): closing a dialog only hides it, and as a child of the window it would keep its texts for good (found in review). The tabs also show their dot when they come back with typed text, and the smoke step is skipped for a project with fewer than two event files.

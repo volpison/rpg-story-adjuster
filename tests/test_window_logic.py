@@ -729,6 +729,11 @@ class WindowLogic(unittest.TestCase):
         def __init__(self, files, parent=None, preselected=()):
             type(self).shown.append((list(files), tuple(preselected)))
             self.chosen = list(self.pick)
+            self.deleted = []
+            type(self).last = self
+
+        def deleteLater(self):
+            self.deleted.append(True)
 
     def several_window(self, pick):
         win = self.change_window()
@@ -756,6 +761,16 @@ class WindowLogic(unittest.TestCase):
         win._confirm = lambda title, text: True
         win.undo_change()                                               # one Undo puts both back
         self.assertEqual({p.name: p.read_bytes() for p in self.folder.glob("*.json")}, before)
+
+    def test_a_finished_picker_is_given_back_to_qt_after_its_answer_was_read(self):
+        win = self.several_window(["Map001.json"])
+        win._run_texts_editor = lambda texts, typed: None
+        win.edit_several_files()
+        self.assertEqual(self.FakeFiles.last.deleted, [True])
+        self.assertEqual(self.statusbar_text(win), "Nothing was changed.")
+
+    def statusbar_text(self, win):
+        return win.statusBar().last
 
     def test_closing_the_tabs_or_the_picker_changes_nothing(self):
         before = {p.name: p.read_bytes() for p in self.folder.glob("*.json")}

@@ -49,6 +49,7 @@ class MultiTextDialog(QDialog):
         layout.addWidget(self.buttons)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
+        self._mark_tabs()                                        # a tab that comes back with typed text has its dot
 
     @property
     def edited(self) -> dict:

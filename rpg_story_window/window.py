@@ -430,10 +430,12 @@ class MainWindow(QMainWindow):
             self._inform("Cannot read the project", str(e))
             return
         dialog = ChangeDialog(preview, self, view=self.view, on_view=self.set_view)
-        if not self._run_dialog(dialog) or not preview.can_apply:
+        accepted = self._run_dialog(dialog)
+        confirmed = dialog.confirmed                            # read here: the worker touches no widget
+        self._dispose(dialog)
+        if not accepted or not preview.can_apply:
             self.statusBar().showMessage("Nothing was changed.")
             return
-        confirmed = dialog.confirmed                            # read here: the worker touches no widget
         outcome = self._run_long("Changing the project",
                                  lambda progress: viewmodel.apply_change(preview, confirmed, progress), writes=True)
         self._inform("Changed" if outcome.ok else "The change failed", "\n".join(outcome.lines))
@@ -459,7 +461,9 @@ class MainWindow(QMainWindow):
                 self._inform("Cannot read the project", str(e))
                 continue
             dialog = ChangeDialog(preview, self, view=self.view, on_view=self.set_view)
-            if not self._run_dialog(dialog) or not preview.can_apply:
+            accepted = self._run_dialog(dialog)
+            self._dispose(dialog)
+            if not accepted or not preview.can_apply:
                 continue                                          # back to the editor, with the text as it was
             outcome = self._run_long("Changing the project",
                                      lambda progress: viewmodel.apply_text_change(preview, progress), writes=True)
@@ -479,9 +483,12 @@ class MainWindow(QMainWindow):
             return
         current_page = self._page.file if self._page is not None else ""
         chooser = FilesDialog(files, self, preselected=(current_page,))
-        if not self._run_dialog(chooser) or not chooser.chosen:
+        accepted = self._run_dialog(chooser)
+        chosen = chooser.chosen
+        self._dispose(chooser)
+        if not accepted or not chosen:
             return
-        texts = viewmodel.texts_of_files(self.loaded, chooser.chosen)
+        texts = viewmodel.texts_of_files(self.loaded, chosen)
         self._run_long("Printing the text", lambda progress: [t.text for t in texts])      # each is printed once, here
         folder = self.loaded.folder
         typed = {t.file: t.text for t in texts}
@@ -498,7 +505,9 @@ class MainWindow(QMainWindow):
                 self._inform("Cannot read the project", str(e))
                 continue
             dialog = ChangeDialog(preview, self, view=self.view, on_view=self.set_view)
-            if not self._run_dialog(dialog) or not preview.can_apply:
+            accepted = self._run_dialog(dialog)
+            self._dispose(dialog)
+            if not accepted or not preview.can_apply:
                 continue                                          # back to the tabs, with the text as it was
             outcome = self._run_long("Changing the project",
                                      lambda progress: viewmodel.apply_text_change(preview, progress), writes=True)
@@ -511,14 +520,18 @@ class MainWindow(QMainWindow):
     def _run_texts_editor(self, texts, typed: dict):
         """Show the tabs; the texts to preview ({file: text}), or None when it was closed. One place to replace in tests."""
         dialog = MultiTextDialog(texts, self, view=self.view, on_view=self.set_view, current=typed)
-        return dialog.edited if dialog.exec() == QDialog.DialogCode.Accepted else None
+        edited = dialog.edited if dialog.exec() == QDialog.DialogCode.Accepted else None
+        self._dispose(dialog)
+        return edited
 
     def _run_text_editor(self, page, text: str):
         """Show the editor; the text to preview, or None when it was closed. One place to replace in tests."""
         from rpg_story_window.text_dialog import TextEditDialog
         dialog = TextEditDialog(page.title, text, self, original=page.text, external=self._external_hooks(),
                                 view=self.view, on_view=self.set_view)
-        return dialog.edited if dialog.exec() == QDialog.DialogCode.Accepted else None
+        edited = dialog.edited if dialog.exec() == QDialog.DialogCode.Accepted else None
+        self._dispose(dialog)
+        return edited
 
     @property
     def theme_choice(self) -> str:
@@ -557,8 +570,10 @@ class MainWindow(QMainWindow):
     def choose_font(self) -> None:
         from rpg_story_window.view_bar import FontDialog
         dialog = FontDialog(self.view, self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            self.set_view(**dialog.choice())
+        choice = dialog.choice() if dialog.exec() == QDialog.DialogCode.Accepted else None
+        self._dispose(dialog)
+        if choice is not None:
+            self.set_view(**choice)
 
     def _external_hooks(self):
         """What the text editor needs to hand the text to the person's own program."""
@@ -639,9 +654,11 @@ class MainWindow(QMainWindow):
             self._inform("No backups yet", "This program has not changed this project yet, so there is nothing to put back.")
             return
         dialog = BackupsDialog(listing.rows, self)
-        if not self._run_dialog(dialog) or dialog.chosen is None:
-            return
+        accepted = self._run_dialog(dialog)
         row = dialog.chosen
+        self._dispose(dialog)
+        if not accepted or row is None:
+            return
         self._put_back("Put back a change", f"the change from {row.when} ({row.what})", row.operation,
                        "Putting the change back")
 
@@ -659,6 +676,14 @@ class MainWindow(QMainWindow):
         """Run `work(progress)` off the screen thread with a progress dialog; one place to replace in tests."""
         from rpg_story_window.progress_dialog import run_with_progress
         return run_with_progress(self, title, work, writes)
+
+    @staticmethod
+    def _dispose(dialog) -> None:
+        """Give a finished dialog back to Qt: closing a dialog only hides it, and its parent (this window) would keep
+        its texts and editors for good. Read what you need from it first."""
+        later = getattr(dialog, "deleteLater", None)
+        if callable(later):
+            later()
 
     def _run_dialog(self, dialog) -> bool:                    # one place to replace in tests
         return dialog.exec() == QDialog.DialogCode.Accepted
