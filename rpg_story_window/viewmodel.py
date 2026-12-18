@@ -425,6 +425,26 @@ def replaced_texts(texts: dict, request: SearchRequest) -> dict:
     return changed
 
 
+def replace_summary(texts: dict, request: SearchRequest) -> tuple:
+    """Lines for the top of a find-and-replace preview: what was asked, and how many places in which files will be
+    changed, so the person can compare it with the diff below (which hides the lines around a change)."""
+    options = [name for name, on in (("match case", request.match_case), ("whole word", request.whole_word),
+                                     ("also names and choices", request.everywhere)) if on]
+    asked = f'Find and replace: "{request.needle}" -> "{request.replacement}"' + (f" ({', '.join(options)})" if options else "")
+    counts: dict = {}
+    for match in textsearch.find(texts, request.needle, request.match_case, request.whole_word,
+                                 request.everywhere).matches:
+        if match.key not in request.skip:
+            counts[match.file] = counts.get(match.file, 0) + 1
+    places = sum(counts.values())
+    by_file = ", ".join(f"{file} ({number})" for file, number in counts.items())
+    return (asked,
+            f"{places} {'place' if places == 1 else 'places'} in {len(counts)} {'file' if len(counts) == 1 else 'files'}: "
+            f"{by_file}.",
+            "Every one of them is changed; the diff below shows each change with a few lines around it.",
+            "")
+
+
 @dataclass(frozen=True)
 class TextPreview:
     """What applying the edited text would do. It has the same fields as `Preview` where the dialog asks."""
