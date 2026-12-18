@@ -58,7 +58,7 @@ def pattern(needle: str, match_case: bool = False, whole_word: bool = False) -> 
         raise ValueError("Type what to look for.")
     body = re.escape(needle)
     if whole_word:
-        body = (r"(?<!\w)" if re.match(r"\w", needle) else "") + body + (r"(?!\w)" if re.search(r"\w$", needle) else "")
+        body = r"(?<!\w)" + body + r"(?!\w)"
     return re.compile(body, 0 if match_case else re.IGNORECASE)
 
 

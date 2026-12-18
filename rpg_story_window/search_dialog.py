@@ -19,6 +19,7 @@ class SearchDialog(QDialog):
         self.texts = texts
         self.request = None                                   # set when accepted
         self.result = None                                    # the last search
+        self.searched = None                                  # what that search asked for (the list belongs to it)
         self.items = []                                       # (item, match)
         self.setWindowTitle("Find and replace in the whole project")
         self.resize(980, 620)
@@ -74,6 +75,9 @@ class SearchDialog(QDialog):
         self.all_button.clicked.connect(lambda: self._tick_all(True))
         self.none_button.clicked.connect(lambda: self._tick_all(False))
         self.tree.itemChanged.connect(self._refresh)
+        self.find_edit.textEdited.connect(self._search_changed)
+        for box in (self.case_box, self.word_box, self.everywhere_box):
+            box.toggled.connect(self._search_changed)
         self.replace_edit.textChanged.connect(self._refresh)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
@@ -94,6 +98,7 @@ class SearchDialog(QDialog):
     def find(self, *_, skip=frozenset()) -> None:
         """Search the texts and list every place, all ticked except `skip`."""
         request = self._request()
+        self.searched = request
         self.tree.blockSignals(True)
         self.tree.clear()
         self.items = []
@@ -116,6 +121,11 @@ class SearchDialog(QDialog):
             self.tree.resizeColumnToContents(column)
         self._refresh()
 
+    def _search_changed(self, *_) -> None:
+        """The word or an option changed after Find: the list no longer answers what is typed, so it cannot be
+        replaced from until Find runs again (a change of the replacement alone is fine)."""
+        self._refresh()
+
     def _tick_all(self, on: bool) -> None:
         self.tree.blockSignals(True)
         for item, _ in self.items:
@@ -127,7 +137,14 @@ class SearchDialog(QDialog):
     def ticked(self) -> int:
         return sum(1 for item, _ in self.items if item.checkState(0) == Qt.CheckState.Checked)
 
+    def _stale(self) -> bool:
+        return self.searched is not None and self._request().criteria != self.searched.criteria
+
     def _refresh(self, *_) -> None:
+        if self._stale():
+            self.preview_button.setEnabled(False)
+            self.status.setText("The search changed. Press Find to list the places again.")
+            return
         result = self.result
         if result is None:
             self.preview_button.setEnabled(False)
@@ -151,5 +168,6 @@ class SearchDialog(QDialog):
         if not self.preview_button.isEnabled():
             return
         skip = {match.key for item, match in self.items if item.checkState(0) != Qt.CheckState.Checked}
-        self.request = self._request(skip)
+        self.request = viewmodel.SearchRequest(self.searched.needle, self.replace_edit.text(), self.searched.match_case,
+                                               self.searched.whole_word, self.searched.everywhere, frozenset(skip))
         super().accept()

@@ -45,6 +45,12 @@ class FindTests(unittest.TestCase):
         self.assertEqual(ts.find(texts, "Elsie", match_case=True, whole_word=True).total, 3)
         self.assertEqual(ts.find(texts, "c[4]").total, 1)                        # nothing in a needle is a pattern
 
+    def test_whole_word_holds_at_both_ends_even_for_a_needle_with_punctuation(self):
+        texts = {"A.json": "      |hero! hero!ine xhero! hero!|"}
+        found = ts.find(texts, "hero!", whole_word=True)
+        self.assertEqual(len(found.matches), 2)
+        self.assertEqual(ts.find(texts, "hero!").total, 4)
+
     def test_an_empty_needle_is_refused_and_the_list_stops_at_the_limit(self):
         with self.assertRaises(ValueError):
             ts.find({"Map001.json": TEXT}, "")

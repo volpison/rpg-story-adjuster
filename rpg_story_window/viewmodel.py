@@ -400,6 +400,11 @@ class SearchRequest:
     everywhere: bool = False
     skip: frozenset = frozenset()
 
+    @property
+    def criteria(self) -> tuple:
+        """What decides which places match (not what they are replaced by)."""
+        return (self.needle, self.match_case, self.whole_word, self.everywhere)
+
 
 def search_texts(texts: dict, request: SearchRequest) -> textsearch.Search:
     """Where the word is. Raises ValueError (with a sentence for the person) when it cannot search."""
@@ -410,12 +415,13 @@ def replaced_texts(texts: dict, request: SearchRequest) -> dict:
     """The files that the request changes, as {file name: new text}. Raises ProjectError when there is nothing to
     change or the replacement cannot be used."""
     try:
-        changed = textsearch.replace(texts, request.needle, request.replacement, request.match_case,
-                                     request.whole_word, request.everywhere, request.skip)
+        replaced = textsearch.replace(texts, request.needle, request.replacement, request.match_case,
+                                      request.whole_word, request.everywhere, request.skip)
     except ValueError as e:
         raise ProjectError(str(e)) from None
+    changed = {file: text for file, text in replaced.items() if text != texts[file]}      # "a" -> "a" changes nothing
     if not changed:
-        raise ProjectError("Nothing is ticked, so there is nothing to replace.")
+        raise ProjectError("Nothing would change: either no place is ticked or the replacement is the same as the text.")
     return changed
 
 

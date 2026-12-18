@@ -854,6 +854,13 @@ class WindowLogic(unittest.TestCase):
         win.undo_change()
         self.assertEqual({p.name: p.read_bytes() for p in self.folder.glob("*.json")}, before)
 
+    def test_a_replacement_equal_to_the_text_is_refused_as_nothing_to_change(self):
+        vm = self.window.viewmodel
+        texts = {"A.json": "      |Elsie|"}
+        with self.assertRaises(self.window.ProjectError):
+            vm.replaced_texts(texts, vm.SearchRequest("Elsie", "Elsie"))
+        self.assertEqual(vm.replaced_texts(texts, vm.SearchRequest("Elsie", "Bob")), {"A.json": "      |Bob|"})
+
     def test_unticked_places_stay_and_closing_changes_nothing(self):
         vm = self.window.viewmodel
         win = self.text_project_window([None])

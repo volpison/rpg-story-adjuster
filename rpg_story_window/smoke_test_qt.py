@@ -715,6 +715,16 @@ def main() -> int:
                 dialog.find_edit.setText("Elsie")
                 dialog.replace_edit.setText("Bob")
                 dialog.find()
+                dialog.find_edit.setText("Elsi")                          # typed after Find: the list is stale
+                dialog.find_edit.textEdited.emit("Elsi")
+                assert not dialog.preview_button.isEnabled() and "Find" in dialog.status.text(), dialog.status.text()
+                dialog.find_edit.setText("Elsie")
+                dialog.word_box.setChecked(True)                          # an option after Find: stale as well
+                assert not dialog.preview_button.isEnabled()
+                dialog.word_box.setChecked(False)
+                dialog.replace_edit.setText("Bobby")                      # the replacement alone is fine
+                assert dialog.preview_button.isEnabled()
+                dialog.replace_edit.setText("Bob")
                 from PySide6.QtCore import Qt
                 dialog.items[0][0].setCheckState(0, Qt.CheckState.Unchecked)
                 assert dialog.ticked == 2
