@@ -600,7 +600,7 @@ def main() -> int:
                 outer.start_external()
                 assert outer.session is not None and len(started[0]) == 2, started
                 assert all(e.isReadOnly() for e in outer.editors.values()), "a tab stayed editable meanwhile"
-                folder = outer.session.folder
+                scratch_folder = outer.session.folder
                 second = outer.session.sessions[texts[1].file]
                 second.path.write_text(texts[1].text.replace("\n", "\r\n") + "\r\n", encoding="utf-8", newline="")
                 assert outer._load_saved(), told
@@ -608,7 +608,7 @@ def main() -> int:
                 outer.session.sessions[texts[0].file].path.write_bytes(b"\xff\xfe")
                 assert not outer._load_saved(final=True) and texts[0].file.split(".")[0] in outer.waiting.text(), outer.waiting.text()
                 outer.confirm_drop_saved = lambda: True
-                assert outer.stop_external() and outer.session is None and not folder.exists(), "the session did not end"
+                assert outer.stop_external() and outer.session is None and not scratch_folder.exists(), "the session did not end"
                 assert not any(e.isReadOnly() for e in outer.editors.values()), "the tabs stayed read-only"
                 outer.confirm_discard = lambda: True                   # (a tab was changed: closing asks)
                 outer.close()
