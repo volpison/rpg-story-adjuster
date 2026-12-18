@@ -5,6 +5,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Added
+- In the tabs of **Edit text of several files…**, **Edit in your own editor…** opens all the files in your program at once, so you can search and replace across several maps there; what you save comes back to the tabs.
 - **Edit → Edit text of several files…** in the window: tick the files, edit them in one window with a tab for each, preview everything at once and apply it as one change (one backup, one Undo).
 - In the window, **Edit text of this event…** puts all the pages of an event in one editor, and **Edit text of this file…** puts every event and page of a file (for example a whole map) in one editor. One preview, one Apply, one backup and one Undo, as for a page.
 - **Edit → Backups of this project…** in the window lists every change the program made (when, what, and its state) and puts back any one of them, not only the last. A change that later changes or your own work built on is shown as not possible yet, with the reason.

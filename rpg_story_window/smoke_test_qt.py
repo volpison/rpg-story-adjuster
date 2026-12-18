@@ -588,7 +588,31 @@ def main() -> int:
                 tabs.look.changed(wrap=True)
                 assert all(e.lineWrapMode() == e.LineWrapMode.WidgetWidth for e in tabs.editors.values()), "the bar did not reach every tab"
                 tabs.close()
-                s.note = f"{len(files)} files to pick from, 2 tabs"
+                from rpg_story_window import external_editor
+                from rpg_story_window.text_dialog import ExternalHooks
+                started, told = [], []
+                hooks = ExternalHooks(choose_editor=lambda: "fake-editor.exe",
+                                      start=lambda texts: external_editor.MultiSession.start(texts),
+                                      launch=lambda editor, paths: (started.append(list(paths)), "")[1],
+                                      inform=lambda title, text: told.append((title, text)))
+                outer = MultiTextDialog(texts, view=win.view, external=hooks)
+                assert not outer.external_button.isHidden(), "no button for the own editor"
+                outer.start_external()
+                assert outer.session is not None and len(started[0]) == 2, started
+                assert all(e.isReadOnly() for e in outer.editors.values()), "a tab stayed editable meanwhile"
+                folder = outer.session.folder
+                second = outer.session.sessions[texts[1].file]
+                second.path.write_text(texts[1].text.replace("\n", "\r\n") + "\r\n", encoding="utf-8", newline="")
+                assert outer._load_saved(), told
+                assert outer.edited[texts[1].file] == texts[1].text + "\n" and "\u2022" in outer.tabs.tabText(1), "the save did not come back"
+                outer.session.sessions[texts[0].file].path.write_bytes(b"\xff\xfe")
+                assert not outer._load_saved(final=True) and texts[0].file.split(".")[0] in outer.waiting.text(), outer.waiting.text()
+                outer.confirm_drop_saved = lambda: True
+                assert outer.stop_external() and outer.session is None and not folder.exists(), "the session did not end"
+                assert not any(e.isReadOnly() for e in outer.editors.values()), "the tabs stayed read-only"
+                outer.confirm_discard = lambda: True                   # (a tab was changed: closing asks)
+                outer.close()
+                s.note = f"{len(files)} files to pick from, 2 tabs, own editor with 2 scratch files"
 
         if not args.project:
             with step("edit a page in your own editor: scratch file, read-only, text comes back, folder removed") as s:
