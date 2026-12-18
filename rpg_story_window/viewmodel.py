@@ -431,18 +431,29 @@ def replace_summary(texts: dict, request: SearchRequest) -> tuple:
     options = [name for name, on in (("match case", request.match_case), ("whole word", request.whole_word),
                                      ("also names and choices", request.everywhere)) if on]
     asked = f'Find and replace: "{request.needle}" -> "{request.replacement}"' + (f" ({', '.join(options)})" if options else "")
-    counts: dict = {}
+    ticked: dict = {}
+    changing: dict = {}
     for match in textsearch.find(texts, request.needle, request.match_case, request.whole_word,
                                  request.everywhere).matches:
-        if match.key not in request.skip:
-            counts[match.file] = counts.get(match.file, 0) + 1
-    places = sum(counts.values())
-    by_file = ", ".join(f"{file} ({number})" for file, number in counts.items())
-    return (asked,
-            f"{places} {'place' if places == 1 else 'places'} in {len(counts)} {'file' if len(counts) == 1 else 'files'}: "
-            f"{by_file}.",
-            "Every one of them is changed; the diff below shows each change with a few lines around it.",
-            "")
+        if match.key in request.skip:
+            continue
+        ticked[match.file] = ticked.get(match.file, 0) + 1
+        if match.text[match.start:match.end] != request.replacement:      # "elsie" -> "Elsie" on "Elsie" is no change
+            changing[match.file] = changing.get(match.file, 0) + 1
+
+    def count(n: int, word: str) -> str:
+        return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+    def listed(counts: dict) -> str:
+        return ", ".join(f"{file} ({number})" for file, number in counts.items())
+    places, changes = sum(ticked.values()), sum(changing.values())
+    line = f"{count(places, 'place')} ticked in {count(len(ticked), 'file')}"
+    if changes == places:
+        line += f": {listed(ticked)}."
+    else:
+        line += (f"; {changes} of them would change, in {count(len(changing), 'file')}"
+                 + (f": {listed(changing)}." if changing else ".") + " The others already read as the replacement.")
+    return (asked, line, "The diff below shows each change with a few lines around it.", "")
 
 
 @dataclass(frozen=True)

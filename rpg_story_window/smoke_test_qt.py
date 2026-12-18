@@ -758,7 +758,7 @@ def main() -> int:
                 preview_box = [b for b in shown if not isinstance(b, (SearchDialog, tuple))][0]
                 lines = preview_box.preview.lines          # the widget is gone by now: the dialog was given back
                 assert lines[0].startswith('Find and replace: "Elsie" -> "Bob"'), lines[:2]
-                assert lines[1].startswith("3 places in 2 files"), lines[:2]
+                assert lines[1].startswith("3 places ticked in 2 files"), lines[:2]
                 changed = {n for n, h in snapshot_of(texted).items() if before.get(n) != h and not n.startswith("backups")}
                 assert {"Map001.json", "CommonEvents.json"} <= {Path(n).name for n in changed}, changed
                 assert "Bob" in (Path(texted) / "Map001.json").read_text(encoding="utf-8")
