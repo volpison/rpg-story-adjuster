@@ -16,6 +16,7 @@ from rpg_story_window import code_edit, external_editor, settings, viewmodel, vi
 from rpg_story_window.backups_dialog import BackupsDialog
 from rpg_story_window.change_dialog import ChangeDialog
 from rpg_story_window.files_dialog import FilesDialog
+from rpg_story_window.search_dialog import SearchDialog
 from rpg_story_window.multi_text_dialog import MultiTextDialog
 
 EMPTY_HELP = ("Open a project folder with File → Open project… (the folder with the game, or its data folder).\n"
@@ -147,6 +148,9 @@ class MainWindow(QMainWindow):
         several_action = QAction("Edit text of several files…", self)
         several_action.triggered.connect(self.edit_several_files)
         edit_menu.addAction(several_action)
+        replace_action = QAction("Find and replace in the whole project…", self)
+        replace_action.triggered.connect(self.find_and_replace)
+        edit_menu.addAction(replace_action)
         view_menu = self.menuBar().addMenu("View")
         colours = view_menu.addMenu("Colours of the text")
         self.theme_actions = {}
@@ -509,6 +513,42 @@ class MainWindow(QMainWindow):
             self._dispose(dialog)
             if not accepted or not preview.can_apply:
                 continue                                          # back to the tabs, with the text as it was
+            outcome = self._run_long("Changing the project",
+                                     lambda progress: viewmodel.apply_text_change(preview, progress), writes=True)
+            self._inform("Changed" if outcome.ok else "The change failed", "\n".join(outcome.lines))
+            self.open_project(str(folder), keep_place=True)       # what is on disk now
+            if outcome.ok:
+                self.statusBar().showMessage(outcome.lines[0] if outcome.lines else "")
+                return
+
+    def find_and_replace(self) -> None:
+        """Find a word in the text of every file, choose the places, preview the replacement, apply it as one change."""
+        if self.loaded is None or self.loaded.empty:
+            self._inform("Nothing to search", "This project has no event text yet. Open a project with events first.")
+            return
+        folder = self.loaded.folder
+        texts = self._run_long("Printing the text", lambda progress: viewmodel.printed_texts(self.loaded, progress))
+        request = None
+        while True:
+            dialog = SearchDialog(texts, self, request=request)
+            accepted = self._run_dialog(dialog)
+            request = dialog.request
+            self._dispose(dialog)
+            if not accepted or request is None:
+                self.statusBar().showMessage("Nothing was changed.")
+                return
+            try:
+                changed = viewmodel.replaced_texts(texts, request)
+                preview = self._run_long("Checking the replacement", lambda progress, now=changed: viewmodel.preview_texts_change(
+                    folder, now, progress))
+            except ProjectError as e:
+                self._inform("Cannot replace", str(e))
+                continue
+            dialog = ChangeDialog(preview, self, view=self.view, on_view=self.set_view)
+            accepted = self._run_dialog(dialog)
+            self._dispose(dialog)
+            if not accepted or not preview.can_apply:
+                continue                                          # back to the search, as it was
             outcome = self._run_long("Changing the project",
                                      lambda progress: viewmodel.apply_text_change(preview, progress), writes=True)
             self._inform("Changed" if outcome.ok else "The change failed", "\n".join(outcome.lines))

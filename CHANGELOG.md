@@ -5,6 +5,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Added
+- **Edit → Find and replace in the whole project…** in the window: type a word, see every place in the text of your events (file, event, page, line), untick the ones to keep, preview the replacement and apply it to all the files as one change (one backup, one Undo).
 - In the tabs of **Edit text of several files…**, **Edit in your own editor…** opens all the files in your program at once, so you can search and replace across several maps there; what you save comes back to the tabs.
 - **Edit → Edit text of several files…** in the window: tick the files, edit them in one window with a tab for each, preview everything at once and apply it as one change (one backup, one Undo).
 - In the window, **Edit text of this event…** puts all the pages of an event in one editor, and **Edit text of this file…** puts every event and page of a file (for example a whole map) in one editor. One preview, one Apply, one backup and one Undo, as for a page.
