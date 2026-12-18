@@ -921,3 +921,20 @@ Left out (next PR): handing several files to the person's own editor (several sc
 
 Checked here: two files in one preview/apply/Undo (byte for byte), a mistake in one tab, the flow with stand-in dialogs. Not checked here: the real dialogs; the smoke test has a step.
 * *Dialogs are given back to Qt* (`MainWindow._dispose` calls `deleteLater` after the answer was read): closing a dialog only hides it, and as a child of the window it would keep its texts for good (found in review). The tabs also show their dot when they come back with typed text, and the smoke step is skipped for a project with fewer than two event files.
+
+## 2026-12-17: several files in the person's own editor
+
+What: `external_editor.MultiSession`, `command(editor, *paths)`, the same banner and Stop as for one text in `multi_text_dialog.py`.
+
+Decided:
+* *One folder, one scratch file per tab, one program started with all of them.* Programs that open several files as tabs (Visual Studio Code, Notepad++) work as the person expects; Notepad shows only the first, which the guide says. No project-wide scripting of the person's program.
+* *A bad file does not hide a good one.* `poll()` returns the texts that could be read together with a sentence naming the file that could not (UTF-8 is required, as for one text); a save is never lost because of its neighbour, and the bad file is looked at again at its next save.
+* *The rules of one text are kept:* the tabs are read-only while the program has the files, a final read before the session ends, a question when the last save cannot be read, the scratch folder removed, and the check that the temporary folder is not inside the game.
+
+Left out: a find box inside the built-in tabs (next), opening the files in a program that is not started by path.
+
+Checked here: `MultiSession` (files, saves, a bad file named, failed write leaves no folder, the command line); the window with stand-in dialogs. Not checked here: the dialog with a real program; the smoke test runs the session with a stand-in launcher and real scratch files.
+
+Follow-up (same day, review of the pull request): scratch names that come out the same after shortening (for example two maps whose digits are not 0-9) get `-2`, `-3`… so one file never overwrites another; and when several saves cannot be read as UTF-8, the message names all of them, because dropping the session discards them together.
+
+Follow-up (editor support, review of the pull request): the text lines of the VS Code grammar use the scope `meta.text-line.rpgsa` so that a theme does not colour them as strings (a change made by hand on the branch). To keep the editing behaviour of a string (no closing quote typed inside `|text|`), the extension's `tokenTypes` maps that scope to the string token type, which changes editing only and no colour.

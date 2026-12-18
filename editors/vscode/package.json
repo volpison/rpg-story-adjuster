@@ -29,7 +29,10 @@
       {
         "language": "rpgsa",
         "scopeName": "source.rpgsa",
-        "path": "./syntaxes/rpgsa.tmLanguage.json"
+        "path": "./syntaxes/rpgsa.tmLanguage.json",
+        "tokenTypes": {
+          "meta.text-line.rpgsa": "string"
+        }
       }
     ]
   }

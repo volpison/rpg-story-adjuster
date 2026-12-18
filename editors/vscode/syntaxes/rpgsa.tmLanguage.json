@@ -44,10 +44,10 @@
       "match": "^(\\s*)(\\|)(.*)(\\|)(\\s*)$",
       "captures": {
         "2": {
-          "name": "punctuation.definition.string.rpgsa"
+          "name": "meta.text-line.rpgsa"
         },
         "3": {
-          "name": "string.unquoted.text-line.rpgsa",
+          "name": "meta.text-line.rpgsa",
           "patterns": [
             {
               "name": "constant.character.escape.message-code.rpgsa",
@@ -56,7 +56,7 @@
           ]
         },
         "4": {
-          "name": "punctuation.definition.string.rpgsa"
+          "name": "meta.text-line.rpgsa"
         }
       }
     },

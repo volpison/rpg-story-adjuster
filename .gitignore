@@ -31,5 +31,5 @@ __pycache__/
 *.egg-info/
 .mypy_cache/
 
-# built editor extension
-*.vsix
+# Local scripts
+git_prmerged.bat

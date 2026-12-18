@@ -519,7 +519,8 @@ class MainWindow(QMainWindow):
 
     def _run_texts_editor(self, texts, typed: dict):
         """Show the tabs; the texts to preview ({file: text}), or None when it was closed. One place to replace in tests."""
-        dialog = MultiTextDialog(texts, self, view=self.view, on_view=self.set_view, current=typed)
+        dialog = MultiTextDialog(texts, self, view=self.view, on_view=self.set_view, current=typed,
+                                 external=self._external_hooks_for_files())
         edited = dialog.edited if dialog.exec() == QDialog.DialogCode.Accepted else None
         self._dispose(dialog)
         return edited
@@ -585,6 +586,16 @@ class MainWindow(QMainWindow):
                 self._page.title, text, refuse_temp_inside=lambda: viewmodel.refuse_temp_inside(folder)),
             launch=self._launch_editor, inform=self._inform)
 
+    def _external_hooks_for_files(self):
+        """The same for several files: the scratch files are in one folder and the program is started with all of them."""
+        from rpg_story_window.text_dialog import ExternalHooks
+        folder = self.loaded.folder if self.loaded is not None else None
+        return ExternalHooks(
+            choose_editor=lambda: self.choose_editor(only_if_missing=True),
+            start=lambda texts: external_editor.MultiSession.start(
+                texts, refuse_temp_inside=lambda: viewmodel.refuse_temp_inside(folder)),
+            launch=self._launch_editor, inform=self._inform)
+
     def choose_editor(self, only_if_missing: bool = False):
         """The program to open page text in. Asks once and remembers it; the person can change it in the Edit menu."""
         current = str(settings.get("external_editor", "") or "")
@@ -620,9 +631,9 @@ class MainWindow(QMainWindow):
         return path
 
     def _launch_editor(self, editor: str, path) -> str:
-        """Start the program on the scratch file; "" when it started, else a sentence. Replaced in tests."""
+        """Start the program on the scratch file (or files: a list); "" when it started, else a sentence. Replaced in tests."""
         from PySide6.QtCore import QProcess
-        command = external_editor.command(editor, str(path))
+        command = external_editor.command(editor, *(path if isinstance(path, (list, tuple)) else [path]))
         started = QProcess.startDetached(command[0], command[1:])
         if started is True or (isinstance(started, tuple) and started[0]):
             return ""

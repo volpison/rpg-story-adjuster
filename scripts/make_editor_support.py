@@ -56,11 +56,11 @@ def textmate(vocab: dict) -> dict:
             "comment": {"name": "comment.line.number-sign.rpgsa", "match": r"^\s*#.*$"},
             "textline": {
                 "match": r"^(\s*)(\|)(.*)(\|)(\s*)$",
-                "captures": {"2": {"name": "punctuation.definition.string.rpgsa"},
-                             "3": {"name": "string.unquoted.text-line.rpgsa",
+                "captures": {"2": {"name": "meta.text-line.rpgsa"},
+                             "3": {"name": "meta.text-line.rpgsa",
                                    "patterns": [{"name": "constant.character.escape.message-code.rpgsa",
                                                  "match": MESSAGE_CODE}]},
-                             "4": {"name": "punctuation.definition.string.rpgsa"}}},
+                             "4": {"name": "meta.text-line.rpgsa"}}},
             "control": {"match": _line_start(control), "captures": {"2": {"name": "keyword.control.rpgsa"}}},
             "raw": {"match": _line_start(vocab["raw"]), "captures": {"2": {"name": "keyword.other.raw.rpgsa"}}},
             "command": {"match": _line_start(vocab["commands"]),
@@ -114,7 +114,10 @@ def package_json() -> dict:
             "languages": [{"id": "rpgsa", "aliases": ["RPG Story Text", "rpgsa"], "extensions": [".rpgsa"],
                            "configuration": "./language-configuration.json"}],
             "grammars": [{"language": "rpgsa", "scopeName": "source.rpgsa",
-                          "path": "./syntaxes/rpgsa.tmLanguage.json"}],
+                          "path": "./syntaxes/rpgsa.tmLanguage.json",
+                          # the text lines count as strings for editing (no quote closed inside them) without
+                          # taking the colour a theme gives to strings
+                          "tokenTypes": {"meta.text-line.rpgsa": "string"}}],
         },
     }
 

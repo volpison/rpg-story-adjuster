@@ -230,6 +230,7 @@ def _fake_pyside():
     core, gui, widgets = (types.ModuleType("PySide6.QtCore"), types.ModuleType("PySide6.QtGui"),
                           types.ModuleType("PySide6.QtWidgets"))
     core.Qt = _Any()
+    core.QTimer = _Any
     gui.QAction = Switch
     for name in ("QActionGroup", "QColor", "QFontDatabase", "QKeySequence", "QTextCursor", "QTextFormat"):
         setattr(gui, name, _Any())                     # used as namespaces or called: an instance does both
@@ -269,6 +270,7 @@ class WindowLogic(unittest.TestCase):
                                                       "PySide6.QtWidgets", "rpg_story_window.window",
                                                       "rpg_story_window.change_dialog", "rpg_story_window.backups_dialog",
                                                       "rpg_story_window.files_dialog", "rpg_story_window.multi_text_dialog",
+                                                      "rpg_story_window.text_dialog",
                                                       "rpg_story_window.code_edit", "rpg_story_window.view_bar")}
         import os
         self.config = tempfile.TemporaryDirectory()                    # the window remembers settings: not the real ones
@@ -280,6 +282,7 @@ class WindowLogic(unittest.TestCase):
         sys.modules.pop("rpg_story_window.backups_dialog", None)
         sys.modules.pop("rpg_story_window.files_dialog", None)
         sys.modules.pop("rpg_story_window.multi_text_dialog", None)
+        sys.modules.pop("rpg_story_window.text_dialog", None)
         from rpg_story_window import window
         self.window = window
         self.long_jobs, self.steps, self.writing_jobs = [], [], []

@@ -78,9 +78,9 @@ def known_editors(environ=None, which=shutil.which, is_file=lambda p: Path(p).is
     return found
 
 
-def command(editor: str, scratch: Path) -> list:
-    """The program and its one argument, as a list: nothing goes through a shell."""
-    return [str(editor), str(scratch)]
+def command(editor: str, *scratch) -> list:
+    """The program and the file (or files) to open, as a list: nothing goes through a shell."""
+    return [str(editor), *(str(path) for path in scratch)]
 
 
 def read_text(path: Path) -> str:
@@ -147,6 +147,65 @@ class Session:
             return None
         self.last = text
         return text
+
+    def close(self) -> None:
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+
+@dataclass
+class MultiSession:
+    """The text of several files, one scratch file each in one scratch folder. `poll()` gives the texts of the files
+    that were saved with new text, as {file name: text}."""
+    folder: Path
+    sessions: dict                                       # {file name: Session} (all in `folder`)
+
+    @property
+    def paths(self) -> list:
+        """The scratch files, in the order of the tabs: what the person's program is started with."""
+        return [session.path for session in self.sessions.values()]
+
+    @classmethod
+    def start(cls, texts: dict, refuse_temp_inside=None) -> "MultiSession":
+        """Write each text ({file name: text}) to its own scratch file in a new folder. `refuse_temp_inside` is the
+        check that the temporary folder is not inside the game. Raises ProjectError for anything that goes wrong."""
+        if refuse_temp_inside is not None:
+            refuse_temp_inside()
+        folder = None
+        try:
+            folder = Path(tempfile.mkdtemp(prefix="rpgsa-"))
+            sessions = {}
+            for name, text in texts.items():
+                path = folder / scratch_name(name)
+                if path.exists():                        # two names that shorten alike must not share a file
+                    stem, number = path.stem, 2
+                    while (folder / f"{stem}-{number}{path.suffix}").exists():
+                        number += 1
+                    path = folder / f"{stem}-{number}{path.suffix}"
+                path.write_text(text, encoding="utf-8", newline="")
+                session = Session(folder, path, text)
+                session._stamp = session._stat()
+                sessions[name] = session
+        except OSError as e:
+            if folder is not None:
+                shutil.rmtree(folder, ignore_errors=True)
+            raise ProjectError(f"The text could not be written for your editor ({e.strerror or e}). Check that the "
+                               "temporary folder has room, then try again. Your text is still in the editor.") from None
+        return cls(folder, sessions)
+
+    def poll(self, final: bool = False) -> tuple:
+        """({file name: new text}, problem): the files saved with text different from the last, and a sentence for
+        every file that cannot be read as text (or ""). The good files are given even when another is not, so
+        a save is never lost because of its neighbour; the bad one is looked at again at its next save."""
+        changed, problems = {}, []
+        for name, session in self.sessions.items():
+            try:
+                text = session.poll(final)
+            except ProjectError as e:
+                problems.append(f"{session.path.name}: {e}")
+                continue
+            if text is not None:
+                changed[name] = text
+        return changed, " ".join(problems)
 
     def close(self) -> None:
         shutil.rmtree(self.folder, ignore_errors=True)

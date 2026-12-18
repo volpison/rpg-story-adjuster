@@ -110,6 +110,67 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(session.poll(), "fixed!")
 
 
+class MultiSessionTests(unittest.TestCase):
+    def test_names_that_shorten_alike_get_their_own_files(self):
+        session = ee.MultiSession.start({"Map\u0661.json": "one\n", "Map\u0662.json": "two\n"})
+        self.addCleanup(session.close)
+        self.assertEqual(len({p.name for p in session.paths}), 2)
+        self.assertEqual([p.read_text(encoding="utf-8") for p in session.paths], ["one\n", "two\n"])
+        session.sessions["Map\u0662.json"].path.write_text("two!\n", encoding="utf-8", newline="")
+        self.assertEqual(session.poll(), ({"Map\u0662.json": "two!\n"}, ""))
+
+    def test_every_unreadable_file_is_named(self):
+        session = ee.MultiSession.start({"Map001.json": "a\n", "Map002.json": "b\n", "Map003.json": "c\n"})
+        self.addCleanup(session.close)
+        for name in ("Map001.json", "Map003.json"):
+            session.sessions[name].path.write_bytes(b"\xff\xfe")
+        changed, problem = session.poll(final=True)
+        self.assertEqual(changed, {})
+        self.assertIn("Map001.rpgsa", problem)
+        self.assertIn("Map003.rpgsa", problem)
+        self.assertNotIn("Map002", problem)
+
+    def test_each_file_has_its_scratch_file_and_a_save_is_reported_once(self):
+        session = ee.MultiSession.start({"Map001.json": "a\n", "Troops.json": "t\n"})
+        self.addCleanup(session.close)
+        self.assertEqual([p.name for p in session.paths], ["Map001.rpgsa", "Troops.rpgsa"])
+        self.assertEqual({p.parent for p in session.paths}, {session.folder})
+        self.assertEqual(session.poll(), ({}, ""))
+        session.sessions["Troops.json"].path.write_text("t2\r\n", encoding="utf-8", newline="")
+        self.assertEqual(session.poll(), ({"Troops.json": "t2\n"}, ""))
+        self.assertEqual(session.poll(), ({}, ""))
+        session.close()
+        self.assertFalse(session.folder.exists())
+
+    def test_a_bad_file_is_named_and_does_not_hide_the_good_one(self):
+        session = ee.MultiSession.start({"Map001.json": "a", "Troops.json": "t"})
+        self.addCleanup(session.close)
+        session.sessions["Map001.json"].path.write_bytes(b"\xff\xfe")
+        session.sessions["Troops.json"].path.write_text("t2", encoding="utf-8")
+        changed, problem = session.poll()
+        self.assertEqual(changed, {"Troops.json": "t2"})
+        self.assertTrue(problem.startswith("Map001.rpgsa: "), problem)
+        session.sessions["Map001.json"].path.write_text("fixed", encoding="utf-8")
+        self.assertEqual(session.poll(), ({"Map001.json": "fixed"}, ""))
+
+    def test_the_check_runs_first_and_a_failed_write_leaves_no_folder(self):
+        from unittest import mock
+
+        def refuse():
+            raise ProjectError("no")
+        before = set(Path(tempfile.gettempdir()).glob("rpgsa-*"))
+        with self.assertRaises(ProjectError):
+            ee.MultiSession.start({"a.json": "t"}, refuse_temp_inside=refuse)
+        with mock.patch.object(Path, "write_text", side_effect=OSError(28, "No space left on device")):
+            with self.assertRaises(ProjectError) as raised:
+                ee.MultiSession.start({"a.json": "t", "b.json": "u"})
+        self.assertIn("No space left on device", str(raised.exception))
+        self.assertEqual(set(Path(tempfile.gettempdir()).glob("rpgsa-*")), before)
+
+    def test_the_program_is_started_with_every_file(self):
+        self.assertEqual(ee.command("code.exe", Path("a.rpgsa"), Path("b.rpgsa")), ["code.exe", "a.rpgsa", "b.rpgsa"])
+
+
 class StampTests(unittest.TestCase):
     def test_unreadable_save_is_looked_at_again(self):
         session = ee.Session.start("x", "a")
