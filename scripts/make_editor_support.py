@@ -114,7 +114,10 @@ def package_json() -> dict:
             "languages": [{"id": "rpgsa", "aliases": ["RPG Story Text", "rpgsa"], "extensions": [".rpgsa"],
                            "configuration": "./language-configuration.json"}],
             "grammars": [{"language": "rpgsa", "scopeName": "source.rpgsa",
-                          "path": "./syntaxes/rpgsa.tmLanguage.json"}],
+                          "path": "./syntaxes/rpgsa.tmLanguage.json",
+                          # the text lines count as strings for editing (no quote closed inside them) without
+                          # taking the colour a theme gives to strings
+                          "tokenTypes": {"meta.text-line.rpgsa": "string"}}],
         },
     }
 
