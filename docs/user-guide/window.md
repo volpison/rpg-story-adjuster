@@ -51,7 +51,7 @@ When it is applied, the window says how many numbers changed in which files, whe
 
 **Edit → Undo last change…** asks first, then puts the files of the last change back from its backup. It refuses, with a sentence saying why, when a file was changed after that change (it will not erase your work).
 
-Editing the text of a page, of all the pages of an event, of a whole file, or of several files at once is described [below](#edit-the-text-of-a-page). Search and replace across the project is not in the window yet.
+Editing the text of a page, of all the pages of an event, of a whole file, or of several files at once is described [below](#edit-the-text-of-a-page). Search and replace across the whole project is [described below](#find-and-replace-in-the-whole-project).
 
 ## Edit the text of a page
 
@@ -79,6 +79,17 @@ Close RPG Maker MZ before applying, as for any change. It edits a page, all the 
 
 **Edit → Edit text of several files…** asks which files to edit (tick them; the file of the row you selected is ticked for you), then opens one window with a tab for each file. A tab with a dot has been changed. **Preview changes…** checks all the tabs together and shows every change in one preview; **Apply** writes them as one change with one backup, and **Edit → Undo last change…** (or **Edit → Backups of this project…**) puts all of them back at once. If one tab has a mistake, nothing is written and you come back to the tabs with everything as you typed it; the message names the tab (*your text of Map020.json*). **Edit in your own editor…** (in the same window) writes every tab to its own scratch file and starts your program with all of them, so a program such as Visual Studio Code or Notepad++ shows them as tabs and its search and replace can work on all of them (Notepad shows only the first). Save a file there and its tab here is filled in; **Stop editing in your own editor** (or Preview) takes what was saved last. While your program has the files the tabs are read-only. A file you saved that is not UTF-8 text is named in a message, and the others still come back.
 
+## Find and replace in the whole project
+
+**Edit → Find and replace in the whole project…** looks for a word or phrase in the text of every event of the project (what the characters say, comments and script lines, the lines between `|` bars in the text view). Type it and press **Find**: every place is listed with its file, its event and page, its line, and the line itself. Each place has a tick. Untick the ones to leave alone (**Untick all** and **Tick all** help), type what to put instead in **Replace with** (leave it empty to remove the word), and press **Preview the replacement…**.
+
+* **Match case** looks only for the same capitals; **Whole word** does not match a word inside a longer one (*Elsie* is not found in *Elsieville*).
+* **Also in names, speakers and choices** adds the words of a command that are not text lines, such as the speaker of a message. The names of files, events, common events, troops and pages are never searched or changed.
+* What you type is taken as it is: a `\c[4]` is the colour code, not something special, and nothing you type is a pattern. A replacement cannot have a line break.
+* If more than 5000 places match, only the first are listed and nothing can be replaced until you make the search narrower.
+
+The preview shows every change in every file, exactly as for editing text: nothing is written until you press **Apply and change the project**. A mistake (for example a replacement that breaks a command, when you searched the names too) is explained and you return to the search as you left it. **Apply** is one change for all the files, with one backup, and **Edit → Undo last change…** (or **Edit → Backups of this project…**) puts all of them back at once.
+
 ## While the window is working
 
 Opening a big project, previewing, applying and undoing can take a while. A small window then says what is happening and names the file: *Reading Map012.json (40 of 362)*, *Making the plan…*, *Writing Map012.json (3 of 20)*, *Checking the result: searching for switch 44…*, with a bar and the seconds so far. It appears only when the work takes more than a moment. The window stays alive (you can move it), but the panes and menus are switched off until the work is done, so nothing else can be started in between. There is no Cancel button: stopping half-way through writing files is not something to offer; if anything goes wrong, the backup and the automatic put-back take care of it.
@@ -91,4 +102,4 @@ Opening a big project, previewing, applying and undoing can take a while. A smal
 
 ## Not in the window yet
 
-Search and replace across the project, and adding or removing events and pages are still the command line's job or not built yet (see [the roadmap](../../ROADMAP.md)). The text editing of a page, an event or a whole file is described [above](#edit-the-text-of-a-page).
+Adding or removing events and pages is not built yet (see [the roadmap](../../ROADMAP.md)). The text editing of a page, an event or a whole file is described [above](#edit-the-text-of-a-page).

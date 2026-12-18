@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from rpg_story_adjuster import explore, report
+from rpg_story_adjuster import explore, report, textsearch
 from rpg_story_adjuster.apply import (UNDOABLE, ROLLBACK_FAILED, ApplyError, NothingToApply, apply_plan,
                                       apply_text_plan, list_operations, undo_blocker, undo_operation)
 from rpg_story_adjuster.checktext import TextCheckError
@@ -380,6 +380,43 @@ def texts_of_files(loaded: Loaded, names) -> list:
     wanted = list(dict.fromkeys(names))
     nodes = {node.file: node for node in loaded.tree if node.kind == explore.FILE}
     return [text_to_edit(loaded, nodes[name]) for name in wanted if name in nodes]
+
+
+def printed_texts(loaded: Loaded, progress: Callable | None = None) -> dict:
+    """The printed text of every file that has event commands, as {file name: text}, in the order of the tree: what a
+    search and replace across the project looks through."""
+    names = [name for name, _ in files_with_text(loaded)]
+    say(progress, "Printing the text of the project")
+    return {text.file: text.text for text in texts_of_files(loaded, names)}
+
+
+@dataclass(frozen=True)
+class SearchRequest:
+    """What the person asked a search and replace to do. `skip` holds the `Match.key` of the places left unticked."""
+    needle: str
+    replacement: str = ""
+    match_case: bool = False
+    whole_word: bool = False
+    everywhere: bool = False
+    skip: frozenset = frozenset()
+
+
+def search_texts(texts: dict, request: SearchRequest) -> textsearch.Search:
+    """Where the word is. Raises ValueError (with a sentence for the person) when it cannot search."""
+    return textsearch.find(texts, request.needle, request.match_case, request.whole_word, request.everywhere)
+
+
+def replaced_texts(texts: dict, request: SearchRequest) -> dict:
+    """The files that the request changes, as {file name: new text}. Raises ProjectError when there is nothing to
+    change or the replacement cannot be used."""
+    try:
+        changed = textsearch.replace(texts, request.needle, request.replacement, request.match_case,
+                                     request.whole_word, request.everywhere, request.skip)
+    except ValueError as e:
+        raise ProjectError(str(e)) from None
+    if not changed:
+        raise ProjectError("Nothing is ticked, so there is nothing to replace.")
+    return changed
 
 
 @dataclass(frozen=True)

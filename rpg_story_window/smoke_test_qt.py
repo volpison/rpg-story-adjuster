@@ -111,13 +111,16 @@ def main() -> int:
             assert len(popups) == before + 1, popups
             s.note = popups[-1][-1][:70]
 
-        def snapshot():
+        def snapshot_of(where):
             import hashlib
-            base = Path(folder)
+            base = Path(where)
             from rpg_story_adjuster.apply import backups_folder
             backups = backups_folder(base)                  # the tool's own backups are allowed to appear
             return {str(f.relative_to(base)): hashlib.sha256(f.read_bytes()).hexdigest()    # no asset kept in memory
                     for f in base.rglob("*") if f.is_file() and backups not in f.parents}
+
+        def snapshot():
+            return snapshot_of(folder)
         untouched = snapshot()
 
         with step("open the project") as s:
@@ -677,6 +680,80 @@ def main() -> int:
                 assert inform[-1][0] == "Cannot start your editor" and not failing.editor.isReadOnly()
                 assert not sessions[-1].folder.exists(), "a failed start left its folder"
                 s.note = "scratch file outside the game, CRLF read back, folder removed"
+
+        if not args.project:
+            with step("find and replace in the whole project: the list, the ticks, one preview, one Apply, one Undo") as s:
+                from rpg_story_window.search_dialog import SearchDialog
+                from tests.fixtures import command
+                talk = project_data()
+                talk["Map001.json"]["events"][2]["pages"][0]["list"] = [
+                    command(101, ["", 0, 0, 2, "Elsie"]), command(401, ["Hello Elsie, Elsie!"]), command(0, [])]
+                talk["CommonEvents.json"][1]["list"] = [command(108, ["ask elsie"]), command(0, [])]
+                texted = str(write_project(Path(tmp.name) / "texted", talk))
+                assert win.open_project(texted) is True
+                pump()
+                texts = viewmodel.printed_texts(win.loaded)
+                assert list(texts) == ["CommonEvents.json", "Map001.json", "Troops.json"], list(texts)
+                dialog = SearchDialog(texts)
+                assert not dialog.preview_button.isEnabled(), "Preview before any search"
+                dialog.find_edit.setText("elsie")
+                dialog.find()
+                assert len(dialog.items) == 3 and dialog.ticked == 3, (len(dialog.items), dialog.ticked)
+                assert "3 places in 2 files" in dialog.status.text(), dialog.status.text()
+                assert dialog.preview_button.isEnabled()
+                dialog.case_box.setChecked(True)
+                dialog.find()
+                assert len(dialog.items) == 1, "Match case did not narrow the list"
+                dialog.case_box.setChecked(False)
+                dialog.find()
+                dialog.find_edit.setText("nobody")
+                dialog.find()
+                assert not dialog.items and not dialog.preview_button.isEnabled() and "Not found" in dialog.status.text()
+                dialog.find_edit.setText("")
+                dialog.find()
+                assert not dialog.preview_button.isEnabled(), "an empty search can be previewed"
+                dialog.find_edit.setText("Elsie")
+                dialog.replace_edit.setText("Bob")
+                dialog.find()
+                from PySide6.QtCore import Qt
+                dialog.items[0][0].setCheckState(0, Qt.CheckState.Unchecked)
+                assert dialog.ticked == 2
+                dialog.none_button.click()
+                assert dialog.ticked == 0 and not dialog.preview_button.isEnabled(), "Preview with nothing ticked"
+                dialog.all_button.click()
+                dialog.items[0][0].setCheckState(0, Qt.CheckState.Unchecked)
+                dialog.accept()
+                assert dialog.request is not None and dialog.request.skip == {dialog.items[0][1].key}, dialog.request
+                again = SearchDialog(texts, request=dialog.request)         # back from a refused preview
+                assert again.find_edit.text() == "Elsie" and again.ticked == 2 and again.replace_edit.text() == "Bob"
+                dialog.close()
+                again.close()
+                before = snapshot_of(texted)
+                shown = []
+
+                def answer(box):
+                    shown.append(box)
+                    if isinstance(box, SearchDialog):
+                        box.find_edit.setText("Elsie")
+                        box.replace_edit.setText("Bob")
+                        box.find()
+                        box.accept()
+                    return True
+                win._run_dialog = answer
+                win._inform = lambda title, text: shown.append((title, text))
+                win._confirm = lambda title, text: True
+                win.find_and_replace()
+                pump()
+                assert shown[-1][0] == "Changed", shown[-1]
+                changed = {n for n, h in snapshot_of(texted).items() if before.get(n) != h and not n.startswith("backups")}
+                assert {"Map001.json", "CommonEvents.json"} <= {Path(n).name for n in changed}, changed
+                assert "Bob" in (Path(texted) / "Map001.json").read_text(encoding="utf-8")
+                assert '"Elsie"' in (Path(texted) / "Map001.json").read_text(encoding="utf-8"), "the speaker was changed"
+                win.undo_change()
+                pump()
+                assert shown[-1][0] == "Undone", shown[-1]
+                assert snapshot_of(texted) == before, "Undo did not put every file back"
+                s.note = "3 places in 2 files, ticks, preview, apply and undo"
 
         if not args.project:
             with step("a project without events shows the help text") as s:

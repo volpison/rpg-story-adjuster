@@ -938,3 +938,13 @@ Checked here: `MultiSession` (files, saves, a bad file named, failed write leave
 Follow-up (same day, review of the pull request): scratch names that come out the same after shortening (for example two maps whose digits are not 0-9) get `-2`, `-3`… so one file never overwrites another; and when several saves cannot be read as UTF-8, the message names all of them, because dropping the session discards them together.
 
 Follow-up (editor support, review of the pull request): the text lines of the VS Code grammar use the scope `meta.text-line.rpgsa` so that a theme does not colour them as strings (a change made by hand on the branch). To keep the editing behaviour of a string (no closing quote typed inside `|text|`), the extension's `tokenTypes` maps that scope to the string token type, which changes editing only and no colour.
+
+## 2026-12-18: find and replace across the project works on the printed text
+
+**What.** Edit → Find and replace in the whole project… prints every file with `print_file`, looks for the word in the text lines (`|...|`; optionally in every command line), lists the places with a tick each, and hands the changed texts to `preview_texts_change`. It is the fourth scope of "edit several at once" and adds no writer.
+
+**Why.** The text plan already parses, checks the base fingerprint, matches by file, event and page, previews and applies several files as one change with one backup and one Undo. A replacement that goes through it gets all of that for free, and a replacement that breaks a command is refused with the line named, instead of being written. No second way of changing a project was added ("nothing writes to a game project except `apply`").
+
+**Choices.** The needle is escaped (no patterns), and the replacement is taken literally, because message codes are full of backslashes and brackets. The default scope is the text lines; the other lines of a command (names, speakers, choices) are opt-in; headings that name a file, event, common event, troop or page, the header and `#` lines are never searched. A replacement with a line break is refused. When more than 5000 places match, the list stops and replacing is disabled, because a ticked list must be the whole list. The search runs on a Find button, not on every key, because a big project's text is large.
+
+**Left out.** Regular expressions; searching in the JSON of files that have no commands (names of items, actors, the database); a command line version; jumping from a listed place to its row in the tree. Checked here: `textsearch` and the flow through the window with stand-ins, and the real Qt dialog in the smoke test (offscreen). Not checked here: a real game with thousands of places.

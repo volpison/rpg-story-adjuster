@@ -269,7 +269,7 @@ class WindowLogic(unittest.TestCase):
         self.saved = {k: sys.modules.get(k) for k in ("PySide6", "PySide6.QtCore", "PySide6.QtGui",
                                                       "PySide6.QtWidgets", "rpg_story_window.window",
                                                       "rpg_story_window.change_dialog", "rpg_story_window.backups_dialog",
-                                                      "rpg_story_window.files_dialog", "rpg_story_window.multi_text_dialog",
+                                                      "rpg_story_window.files_dialog", "rpg_story_window.multi_text_dialog", "rpg_story_window.search_dialog",
                                                       "rpg_story_window.text_dialog",
                                                       "rpg_story_window.code_edit", "rpg_story_window.view_bar")}
         import os
@@ -281,6 +281,7 @@ class WindowLogic(unittest.TestCase):
         sys.modules.pop("rpg_story_window.change_dialog", None)
         sys.modules.pop("rpg_story_window.backups_dialog", None)
         sys.modules.pop("rpg_story_window.files_dialog", None)
+        sys.modules.pop("rpg_story_window.search_dialog", None)
         sys.modules.pop("rpg_story_window.multi_text_dialog", None)
         sys.modules.pop("rpg_story_window.text_dialog", None)
         from rpg_story_window import window
@@ -810,6 +811,81 @@ class WindowLogic(unittest.TestCase):
         files, preselected = self.FakeFiles.shown[0]
         self.assertEqual(preselected, ("Map001.json",))
         self.assertEqual([name for name, _ in files], ["CommonEvents.json", "Map001.json", "Troops.json"])
+
+    class FakeSearch:
+        """Stands in for the search dialog: `script` is a list of requests (None: Close), one for each time it opens."""
+        script, opened, deleted = [], [], []
+
+        def __init__(self, texts, parent=None, request=None):
+            type(self).opened.append((dict(texts), request))
+            self.request = type(self).script.pop(0)
+            self.answer = self.request is not None
+
+        def deleteLater(self):
+            type(self).deleted.append(True)
+
+    def text_project_window(self, script):
+        from tests import fixtures
+        data = fixtures.project_data()
+        talk = [fixtures.command(101, ["", 0, 0, 2, "Elsie"]), fixtures.command(401, ["Hello Elsie!"]),
+                fixtures.command(0, [])]
+        data["Map001.json"]["events"][2]["pages"][0]["list"] = talk
+        data["CommonEvents.json"][1]["list"] = [fixtures.command(108, ["ask Elsie"]), fixtures.command(0, [])]
+        fixtures.write_project(self.folder, data)
+        win = self.change_window()
+        self.window.SearchDialog = self.FakeSearch
+        self.FakeSearch.script, self.FakeSearch.opened, self.FakeSearch.deleted = list(script), [], []
+        return win
+
+    def test_find_and_replace_changes_several_files_in_one_change_and_one_undo(self):
+        vm = self.window.viewmodel
+        win = self.text_project_window([vm.SearchRequest("Elsie", "Bob", match_case=True)])
+        before = {p.name: p.read_bytes() for p in self.folder.glob("*.json")}
+        win.find_and_replace()
+        texts = self.FakeSearch.opened[0][0]
+        self.assertEqual(list(texts), ["CommonEvents.json", "Map001.json", "Troops.json"])
+        after = {p.name: p.read_bytes() for p in self.folder.glob("*.json")}
+        self.assertEqual({n for n in before if before[n] != after[n]}, {"CommonEvents.json", "Map001.json"})
+        self.assertIn(b"Hello Bob!", after["Map001.json"])
+        self.assertIn(b'"Elsie"', after["Map001.json"])                  # the speaker is not a text line: left alone
+        self.assertEqual(self.messages[-1][0], "Changed")
+        self.assertEqual(self.FakeSearch.deleted, [True])
+        win._confirm = lambda title, text: True
+        win.undo_change()
+        self.assertEqual({p.name: p.read_bytes() for p in self.folder.glob("*.json")}, before)
+
+    def test_unticked_places_stay_and_closing_changes_nothing(self):
+        vm = self.window.viewmodel
+        win = self.text_project_window([None])
+        before = {p.name: p.read_bytes() for p in self.folder.glob("*.json")}
+        win.find_and_replace()
+        self.assertEqual({p.name: p.read_bytes() for p in self.folder.glob("*.json")}, before)
+        self.assertEqual(win.statusBar().last, "Nothing was changed.")
+        texts = self.FakeSearch.opened[0][0]
+        skip = {m.key for m in vm.search_texts(texts, vm.SearchRequest("Elsie")).matches if m.file == "Map001.json"}
+        win = self.text_project_window([vm.SearchRequest("Elsie", "Bob", skip=frozenset(skip))])
+        win.find_and_replace()
+        after = {p.name: p.read_bytes() for p in self.folder.glob("*.json")}
+        self.assertEqual({n for n in before if before[n] != after[n]}, {"CommonEvents.json"})
+
+    def test_a_refused_replacement_returns_to_the_search_as_it_was(self):
+        vm = self.window.viewmodel
+        bad = vm.SearchRequest("Elsie", "line one\nline two")
+        win = self.text_project_window([bad, None])
+        win.find_and_replace()
+        self.assertEqual(len(self.FakeSearch.opened), 2)
+        self.assertEqual(self.FakeSearch.opened[1][1], bad)                    # the same search again
+        self.assertEqual(self.messages[-1][0], "Cannot replace")
+        self.assertEqual(self.FakeDialog.shown, [])
+
+    def test_find_and_replace_says_so_when_there_is_nothing_to_search(self):
+        win = self.change_window()
+        win.loaded = None
+        win.find_and_replace()
+        win2 = self.change_window()
+        win2.loaded = type("L", (), {"empty": True})()
+        win2.find_and_replace()
+        self.assertEqual(self.messages[-1][0], "Nothing to search")
 
     def test_the_list_of_backups_puts_back_the_change_that_was_chosen(self):
         self._typed = "900"
