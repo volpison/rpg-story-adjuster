@@ -159,6 +159,9 @@ Phases 1 and 2 are the concrete request and come first on purpose: they give use
 - [x] Scan results in the window: pick a switch or variable, see every hit, jump to it
 - [x] Preview and apply for reassign (and Undo), through the same plan, backup and undo as the command line
 - [x] The same for text edits (`plan-text` / `apply-text`): edit the text of one page in the window, preview the diff, apply, Undo
+- [x] Edit the text of a whole event or file, or of several files at once (tabs, or your own editor), with one preview, one Apply, one backup and one Undo
+- [x] Find and replace in the text of the whole project: list every place, untick, preview, apply as one change
+- [x] A list of every change with its backup (Edit → Backups of this project…), putting back any one that can be put back
 - [ ] Logic stays out of the window: it calls the functions the command line calls. Real-window behaviour gets a step in the smoke test; pure logic gets unit tests
 
 **Exit criteria:** a user can open a project, inspect one page and run a scan without the command line; the smoke test on Windows passes.
