@@ -176,6 +176,11 @@ class MultiSession:
             sessions = {}
             for name, text in texts.items():
                 path = folder / scratch_name(name)
+                if path.exists():                        # two names that shorten alike must not share a file
+                    stem, number = path.stem, 2
+                    while (folder / f"{stem}-{number}{path.suffix}").exists():
+                        number += 1
+                    path = folder / f"{stem}-{number}{path.suffix}"
                 path.write_text(text, encoding="utf-8", newline="")
                 session = Session(folder, path, text)
                 session._stamp = session._stat()
@@ -189,18 +194,18 @@ class MultiSession:
 
     def poll(self, final: bool = False) -> tuple:
         """({file name: new text}, problem): the files saved with text different from the last, and a sentence for
-        the first file that cannot be read as text (or ""). The good files are given even when another is not, so
+        every file that cannot be read as text (or ""). The good files are given even when another is not, so
         a save is never lost because of its neighbour; the bad one is looked at again at its next save."""
-        changed, problem = {}, ""
+        changed, problems = {}, []
         for name, session in self.sessions.items():
             try:
                 text = session.poll(final)
             except ProjectError as e:
-                problem = problem or f"{scratch_name(name)}: {e}"
+                problems.append(f"{session.path.name}: {e}")
                 continue
             if text is not None:
                 changed[name] = text
-        return changed, problem
+        return changed, " ".join(problems)
 
     def close(self) -> None:
         shutil.rmtree(self.folder, ignore_errors=True)

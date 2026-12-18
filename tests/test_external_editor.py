@@ -111,6 +111,25 @@ class SessionTests(unittest.TestCase):
 
 
 class MultiSessionTests(unittest.TestCase):
+    def test_names_that_shorten_alike_get_their_own_files(self):
+        session = ee.MultiSession.start({"Map\u0661.json": "one\n", "Map\u0662.json": "two\n"})
+        self.addCleanup(session.close)
+        self.assertEqual(len({p.name for p in session.paths}), 2)
+        self.assertEqual([p.read_text(encoding="utf-8") for p in session.paths], ["one\n", "two\n"])
+        session.sessions["Map\u0662.json"].path.write_text("two!\n", encoding="utf-8", newline="")
+        self.assertEqual(session.poll(), ({"Map\u0662.json": "two!\n"}, ""))
+
+    def test_every_unreadable_file_is_named(self):
+        session = ee.MultiSession.start({"Map001.json": "a\n", "Map002.json": "b\n", "Map003.json": "c\n"})
+        self.addCleanup(session.close)
+        for name in ("Map001.json", "Map003.json"):
+            session.sessions[name].path.write_bytes(b"\xff\xfe")
+        changed, problem = session.poll(final=True)
+        self.assertEqual(changed, {})
+        self.assertIn("Map001.rpgsa", problem)
+        self.assertIn("Map003.rpgsa", problem)
+        self.assertNotIn("Map002", problem)
+
     def test_each_file_has_its_scratch_file_and_a_save_is_reported_once(self):
         session = ee.MultiSession.start({"Map001.json": "a\n", "Troops.json": "t\n"})
         self.addCleanup(session.close)

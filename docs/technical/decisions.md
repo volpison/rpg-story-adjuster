@@ -934,3 +934,5 @@ Decided:
 Left out: a find box inside the built-in tabs (next), opening the files in a program that is not started by path.
 
 Checked here: `MultiSession` (files, saves, a bad file named, failed write leaves no folder, the command line); the window with stand-in dialogs. Not checked here: the dialog with a real program; the smoke test runs the session with a stand-in launcher and real scratch files.
+
+Follow-up (same day, review of the pull request): scratch names that come out the same after shortening (for example two maps whose digits are not 0-9) get `-2`, `-3`… so one file never overwrites another; and when several saves cannot be read as UTF-8, the message names all of them, because dropping the session discards them together.
