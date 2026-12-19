@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from rpg_story_adjuster import explore, report, textsearch
@@ -89,7 +89,29 @@ def children(loaded: Loaded, node: explore.Node) -> tuple:
 
 
 def details(loaded: Loaded, node: explore.Node) -> explore.Inspection:
-    return explore.inspect(loaded.files, loaded.walk, node)
+    info = explore.inspect(loaded.files, loaded.walk, node)
+    if node.kind == explore.FILE and node.file in loaded.maps:
+        info = replace(info, properties=tuple(info.properties) + map_properties(loaded.maps, node.file))
+    return info
+
+
+def map_properties(maps: dict, file: str) -> tuple:
+    """The lines about a map for the Properties box, from MapInfos.json: its name, where it sits, the map it is
+    inside (as a file name, to find it in the tree) and the maps inside it."""
+    info = maps[file]
+
+    def named(other: str) -> str:
+        found = maps.get(other)
+        return f"{other} ({found.name or 'no name'})" if found is not None else f"{other} (not listed in MapInfos.json)"
+
+    lines = [("map name", info.name or "(none)"), ("map path", " › ".join(info.path))]
+    lines.append(("parent map", named(f"Map{info.parent:03d}.json") if info.parent else "none (a top-level map)"))
+    own = int(file[3:-5])
+    inside = sorted((other for other, found in maps.items() if found.parent == own),
+                    key=lambda other: (maps[other].order, other))
+    if inside:
+        lines.append(("maps inside it", f"{len(inside)}: " + short_files([named(other) for other in inside], shown=4)))
+    return tuple(lines)
 
 
 def list_view(loaded: Loaded, node: explore.Node):
