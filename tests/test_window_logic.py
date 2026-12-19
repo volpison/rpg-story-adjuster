@@ -268,7 +268,7 @@ class WindowLogic(unittest.TestCase):
         import tempfile
         self.saved = {k: sys.modules.get(k) for k in ("PySide6", "PySide6.QtCore", "PySide6.QtGui",
                                                       "PySide6.QtWidgets", "rpg_story_window.window",
-                                                      "rpg_story_window.change_dialog", "rpg_story_window.backups_dialog",
+                                                      "rpg_story_window.change_dialog", "rpg_story_window.backups_dialog", "rpg_story_window.name_list_dialog",
                                                       "rpg_story_window.files_dialog", "rpg_story_window.multi_text_dialog", "rpg_story_window.search_dialog",
                                                       "rpg_story_window.text_dialog",
                                                       "rpg_story_window.code_edit", "rpg_story_window.view_bar")}
@@ -280,6 +280,7 @@ class WindowLogic(unittest.TestCase):
         sys.modules.pop("rpg_story_window.window", None)
         sys.modules.pop("rpg_story_window.change_dialog", None)
         sys.modules.pop("rpg_story_window.backups_dialog", None)
+        sys.modules.pop("rpg_story_window.name_list_dialog", None)
         sys.modules.pop("rpg_story_window.files_dialog", None)
         sys.modules.pop("rpg_story_window.search_dialog", None)
         sys.modules.pop("rpg_story_window.multi_text_dialog", None)
@@ -923,6 +924,25 @@ class WindowLogic(unittest.TestCase):
         win2.loaded = type("L", (), {"empty": True})()
         win2.find_and_replace()
         self.assertEqual(self.messages[-1][0], "Nothing to search")
+
+    def test_short_files_names_the_first_ones_and_counts_the_rest(self):
+        short = self.window.viewmodel.short_files
+        self.assertEqual(short([]), "")
+        self.assertEqual(short(["A.json"]), "A.json")
+        self.assertEqual(short(["A", "B", "C", "D"]), "A, B, C, D")                  # "and 1 more" would save nothing
+        self.assertEqual(short(["A", "B", "C", "D", "E"]), "A, B, C and 2 more")
+        self.assertEqual(short([f"M{n}" for n in range(102)]), "M0, M1, M2 and 99 more")
+        self.assertEqual(short(["A", "B", "C"], shown=1), "A and 2 more")
+
+    def test_a_long_change_is_described_short_in_the_backups_and_after_apply(self):
+        vm = self.window.viewmodel
+        names = [f"Map{n:03}.json" for n in range(102)]
+        row = vm._row(self.folder, {"operation": "op", "created": "2026-12-18T20:05:00", "kind": "text",
+                                    "status": "applied", "files": {n: {} for n in names},
+                                    "lists_per_file": {n: 1 for n in names}}, {})
+        self.assertIn("Changed 102 files: Map000.json, Map001.json, Map002.json and 99 more.", row.detail)
+        self.assertEqual(row.what, "your text edit in Map000.json, Map001.json, Map002.json and 99 more")
+        self.assertEqual(row.files, tuple(names))                                 # the full list stays in the row
 
     def test_the_list_of_backups_puts_back_the_change_that_was_chosen(self):
         self._typed = "900"

@@ -5,6 +5,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Added
+- A change that touched many files is described briefly (the first three names and how many more) in the backups list and after Apply, and **Show the files…** in **Edit → Backups of this project…** opens a small window with every file, which can be narrowed and copied.
 - The preview of a find and replace starts with a summary: what you asked, how many places are ticked in which files, and how many command lists would really change.
 - **Edit → Find and replace in the whole project…** in the window: type a word, see every place in the text of your events (file, event, page, line), untick the ones to keep, preview the replacement and apply it to all the files as one change (one backup, one Undo).
 - In the tabs of **Edit text of several files…**, **Edit in your own editor…** opens all the files in your program at once, so you can search and replace across several maps there; what you save comes back to the tabs.

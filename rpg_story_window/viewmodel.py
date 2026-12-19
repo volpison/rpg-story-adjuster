@@ -446,7 +446,7 @@ def replace_summary(texts: dict, request: SearchRequest, plan) -> tuple:
         return f"{n} {word}" if n == 1 else f"{n} {word}s"
 
     def listed(counts: dict) -> str:
-        return ", ".join(f"{file} ({number})" for file, number in counts.items())
+        return short_files(f"{file} ({number})" for file, number in counts.items())
     lists = sum(changing.values())
     return (asked,
             f"Ticked: {count(sum(ticked.values()), 'place')} in {count(len(ticked), 'file')}: {listed(ticked)}.",
@@ -534,7 +534,7 @@ def apply_text_change(preview: TextPreview, progress: Callable | None = None) ->
     lists = result["lists"]
     return Outcome(True, (
         f"Done: {lists} command {'list' if lists == 1 else 'lists'} changed in {len(files)} "
-        f"{'file' if len(files) == 1 else 'files'} ({', '.join(files)}).",
+        f"{'file' if len(files) == 1 else 'files'} ({short_files(files)}).",
         "Checked after writing: no other file changed, every changed list says what your text said, and the "
         "changed files print and read back.",
         "Backup of the originals: " + str(result["folder"]),
@@ -550,13 +550,25 @@ class Undoable:
     operation: str = ""                      # its name in the backups: what Undo must be told to restore
 
 
+SHOWN_FILES = 3                              # file names written out in a sentence before "and N more"
+
+
+def short_files(files, shown: int = SHOWN_FILES) -> str:
+    """File names for a sentence: all of them when there are few, else the first ones and how many more
+    ("A.json, B.json, C.json and 99 more")."""
+    names = [str(f) for f in files]
+    if len(names) <= shown + 1:                  # "and 1 more" would say no more than the name itself
+        return ", ".join(names)
+    return f"{', '.join(names[:shown])} and {len(names) - shown} more"
+
+
 def _what(operation: dict, fallback: str) -> str:
     """A change in a few words: "switch 24 -> 900", "your text edit in Map001.json"."""
     label = fallback
     if operation.get("kind") == "text":
         per_file = operation.get("lists_per_file")
         if isinstance(per_file, dict) and per_file:
-            label = "your text edit in " + ", ".join(sorted(str(name) for name in per_file))
+            label = "your text edit in " + short_files(sorted(str(name) for name in per_file))
     pairs = operation.get("pairs")
     if operation.get("kind") == "renumber" and isinstance(pairs, list):
         label = ", ".join(f"{p[0]} {p[1]} -> {p[2]}" for p in pairs if isinstance(p, list) and len(p) == 3) or label
@@ -606,7 +618,7 @@ def _row(path: Path, o: dict, seen: dict) -> BackupRow:
     when = created.replace("T", " ")[:16] or str(o.get("operation", ""))
     files = tuple(sorted(o.get("files", {})))
     blocker = undo_blocker(path, o, seen)
-    sentences = [f"Changed {len(files)} {'file' if len(files) == 1 else 'files'}: {', '.join(files)}."]
+    sentences = [f"Changed {len(files)} {'file' if len(files) == 1 else 'files'}: {short_files(files)}."]
     if o.get("reason") and o.get("status") in ("rolled-back", "rollback-failed"):
         sentences.append("What went wrong: " + " ".join(str(o["reason"]).splitlines()[:2]))
     sentences.append(blocker or ("Putting it back restores the files of this change from the backup that was "
