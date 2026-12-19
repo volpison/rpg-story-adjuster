@@ -5,6 +5,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Added
+- **Ctrl + F** in the editor of a page and in the tabs of several files opens a find box: Next, Previous (or Enter and Shift + Enter, F3 and Shift + F3), Match case, Whole word, and a count of the places.
 - In find and replace, **Show in the tree** (or a double-click) selects the event and page of a found place in the tree, and the next time the window opens it has your search back.
 - A change that touched many files is described briefly (the first three names and how many more) in the backups list and after Apply, and **Show the files…** in **Edit → Backups of this project…** opens a small window with every file, which can be narrowed and copied.
 - The preview of a find and replace starts with a summary: what you asked, how many places are ticked in which files, and how many command lists would really change.

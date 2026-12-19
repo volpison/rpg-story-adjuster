@@ -146,3 +146,55 @@ def replace(texts: dict, needle: str, replacement: str, match_case: bool = False
             parts[number - 1] = line
         changed[file] = "\n".join(parts)
     return changed
+
+
+# -- find inside one text (the find box of the editor) -----------------------------------------------------------
+
+@dataclass(frozen=True)
+class Step:
+    """Where a find box stands in one text: the place to select (columns of the whole text, or None), its number
+    (1-based, 0 when none is selected) and how many places the text has."""
+    span: tuple | None
+    number: int
+    total: int
+
+
+def occurrences(text: str, needle: str, match_case: bool = False, whole_word: bool = False) -> list:
+    """Every (start, end) of `needle` in `text`, in order, over all of it (headings and `#` lines too: this is the
+    find box of an editor, which looks at what the person sees). An empty needle has none."""
+    if not needle:
+        return []
+    return [m.span() for m in pattern(needle, match_case, whole_word).finditer(text)]
+
+
+def step(text: str, needle: str, start: int, end: int, backwards: bool = False, match_case: bool = False,
+         whole_word: bool = False, stay: bool = False) -> Step:
+    """The place to go to from a selection `start`..`end` (equal when there is only a cursor), wrapping round at the
+    ends of the text. Forward: the first place that begins at or after the end of the selection; backwards: the last
+    place that ends at or before its start. `stay=True` (typing in the box) keeps a place that is already selected,
+    or else the first one that begins at or after the start of the selection."""
+    spans = occurrences(text, needle, match_case, whole_word)
+    if not spans:
+        return Step(None, 0, 0)
+    if stay:
+        for number, span in enumerate(spans, 1):
+            if span[0] >= start:
+                return Step(span, number, len(spans))
+        return Step(spans[0], 1, len(spans))
+    if backwards:
+        for number in range(len(spans), 0, -1):
+            if spans[number - 1][1] <= start:
+                return Step(spans[number - 1], number, len(spans))
+        return Step(spans[-1], len(spans), len(spans))
+    for number, span in enumerate(spans, 1):
+        if span[0] >= end:
+            return Step(span, number, len(spans))
+    return Step(spans[0], 1, len(spans))
+
+
+def position(text: str, needle: str, start: int, end: int, match_case: bool = False, whole_word: bool = False) -> Step:
+    """Where a selection `start`..`end` stands among the places, without going anywhere: the number of the place that
+    is exactly selected (0 when none is) and how many there are. For a count that must follow the text as it changes."""
+    spans = occurrences(text, needle, match_case, whole_word)
+    number = next((n for n, span in enumerate(spans, 1) if span == (start, end)), 0)
+    return Step(None, number, len(spans))

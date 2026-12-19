@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel, Q
 
 from rpg_story_adjuster.project import ProjectError
 from rpg_story_window.code_edit import CodeEdit
+from rpg_story_window.find_bar import FindBar
 from rpg_story_window.view_bar import ViewController
 
 HELP = ("Change the commands between the \"page\" line and \"end page\" (see the user guide, \"Edit the text of a "
@@ -46,6 +47,9 @@ class TextEditDialog(QDialog):
         self.editor = CodeEdit(view=view)
         self.editor.setPlainText(text)
         self.look = ViewController(view, on_view, self.editor)      # colours, wrapping, numbers, font
+        self.find = FindBar()                                       # Ctrl+F; looks in this text only
+        self.find.set_edit(self.editor)
+        self.find.attach_to(self)
         self.help = QLabel(HELP)
         self.help.setWordWrap(True)
         self.buttons = QDialogButtonBox()
@@ -74,6 +78,7 @@ class TextEditDialog(QDialog):
         layout.addWidget(self.look.bar)
         layout.addWidget(self.banner)
         layout.addWidget(self.editor)
+        layout.addWidget(self.find)
         layout.addWidget(self.buttons)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)

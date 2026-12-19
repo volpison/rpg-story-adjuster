@@ -110,5 +110,49 @@ class ReplaceTests(unittest.TestCase):
         self.assertTrue(changed.endswith("end file\n"))
 
 
+class FindBoxTests(unittest.TestCase):
+    T = "Elsie met elsie. Elsieville, Elsie"
+
+    def test_occurrences_cover_the_whole_text_and_follow_the_options(self):
+        self.assertEqual(len(ts.occurrences(self.T, "elsie")), 4)
+        self.assertEqual(len(ts.occurrences(self.T, "elsie", match_case=True)), 1)
+        self.assertEqual(len(ts.occurrences(self.T, "elsie", whole_word=True)), 3)
+        self.assertEqual(ts.occurrences(self.T, ""), [])
+        self.assertEqual(ts.occurrences("a.b a.b", "a.b"), [(0, 3), (4, 7)])      # nothing in the word is a pattern
+
+    def test_forward_goes_to_the_next_place_and_wraps(self):
+        first = ts.step(self.T, "elsie", 0, 0)
+        self.assertEqual((first.span, first.number, first.total), ((0, 5), 1, 4))
+        second = ts.step(self.T, "elsie", 0, 5)                 # the first one is selected: the next one
+        self.assertEqual((second.span, second.number), ((10, 15), 2))
+        last = ts.step(self.T, "elsie", 29, 34)
+        self.assertEqual((last.span, last.number), ((0, 5), 1))
+
+    def test_backwards_goes_to_the_previous_place_and_wraps(self):
+        before = ts.step(self.T, "elsie", 10, 15, backwards=True)
+        self.assertEqual((before.span, before.number), ((0, 5), 1))
+        wrapped = ts.step(self.T, "elsie", 0, 5, backwards=True)
+        self.assertEqual((wrapped.span, wrapped.number), ((29, 34), 4))
+        from_cursor = ts.step(self.T, "elsie", 12, 12, backwards=True)     # a cursor inside a place: the one before it
+        self.assertEqual(from_cursor.span, (0, 5))
+
+    def test_typing_keeps_the_place_that_is_already_selected(self):
+        kept = ts.step(self.T, "elsie", 10, 15, stay=True)
+        self.assertEqual((kept.span, kept.number), ((10, 15), 2))
+        moved = ts.step(self.T, "elsie", 11, 11, stay=True)       # the cursor is past its start: the next one
+        self.assertEqual(moved.span, (17, 22))
+        wrapped = ts.step(self.T, "elsie", 30, 30, stay=True)
+        self.assertEqual(wrapped.span, (0, 5))
+
+    def test_position_counts_without_going_anywhere(self):
+        self.assertEqual(ts.position(self.T, "elsie", 10, 15), ts.Step(None, 2, 4))
+        self.assertEqual(ts.position(self.T, "elsie", 11, 11), ts.Step(None, 0, 4))      # a cursor, no place selected
+        self.assertEqual(ts.position("", "elsie", 0, 0), ts.Step(None, 0, 0))          # the text was emptied
+
+    def test_nothing_found(self):
+        self.assertEqual(ts.step(self.T, "zzz", 0, 0), ts.Step(None, 0, 0))
+        self.assertEqual(ts.step(self.T, "", 0, 0), ts.Step(None, 0, 0))
+
+
 if __name__ == "__main__":
     unittest.main()
