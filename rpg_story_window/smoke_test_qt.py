@@ -577,7 +577,7 @@ def main() -> int:
             dialog.close()
             names = [f"Map{n:03}.json" for n in range(30)]
             long_row = viewmodel.BackupRow("op3", "2026-12-18 20:05", "your text edit in …", "Applied", tuple(names),
-                                           "Changed 30 files: …", True)
+                                           "Changed 30 files: …", True, True)
             dialog = BackupsDialog([long_row] + rows)
             assert not dialog.files_button.isHidden(), "no way to see the files of a long change"
             seen = []
