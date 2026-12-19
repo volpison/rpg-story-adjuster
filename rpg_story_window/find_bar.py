@@ -40,7 +40,7 @@ class FindBar(QWidget):
         self.match_case = QCheckBox("Match case")
         self.whole_word = QCheckBox("Whole word")
         self.count = QLabel("")
-        self.close_button = QPushButton("Close")
+        self.close_button = QPushButton("Close find")
         for button in (self.previous_button, self.next_button, self.close_button):
             button.setAutoDefault(False)                  # Enter in the box must not press a button of the dialog
             button.setDefault(False)
