@@ -62,6 +62,17 @@ def marked_lines(edit):
     return [s.cursor.blockNumber() for s in edit.extraSelections()]
 
 
+def undo_newest(win) -> None:
+    """What the person does to undo the last change: Edit, Undo and backups, then the button of the list."""
+    from PySide6.QtWidgets import QDialog
+    ask = win._run_dialog
+    win._run_dialog = lambda dialog: (dialog.put_back_button.click(), dialog.result() == QDialog.DialogCode.Accepted)[1]
+    try:
+        win.undo_and_backups()
+    finally:
+        win._run_dialog = ask
+
+
 def main() -> int:
     global APP
     import faulthandler
@@ -304,7 +315,7 @@ def main() -> int:
                                    if i.isExpanded()), key=repr) == opened_before, "the open rows were not kept"
                 assert snapshot() != before, "the change did not reach the files"
                 assert backups_folder(Path(folder)).is_dir(), "no backup was made"
-                win.undo_change()
+                undo_newest(win)
                 pump()
                 assert shown[-1][0] == "Undone", shown[-1]
                 assert snapshot() == before, "Undo did not put every file back"
@@ -362,7 +373,7 @@ def main() -> int:
                 assert shown[-1][0] == "Changed", shown[-1]
                 assert offered and offered[0] == page.text
                 assert snapshot() != before, "the edit did not reach the files"
-                win.undo_change()
+                undo_newest(win)
                 pump()
                 assert shown[-1][0] == "Undone", shown[-1]
                 assert snapshot() == before, "Undo did not put every file back"
@@ -537,9 +548,9 @@ def main() -> int:
             from rpg_story_window import viewmodel
             from rpg_story_window.backups_dialog import BackupsDialog
             rows = [viewmodel.BackupRow("op2", "2026-12-16 14:03", "switch 900 -> 901", "Applied", ("Map001.json",),
-                                        "Changed 1 file: Map001.json. Putting it back restores it.", True),
+                                        "Changed 1 file: Map001.json. Putting it back restores it.", True, True),
                     viewmodel.BackupRow("op1", "2026-12-16 13:00", "switch 24 -> 900", "Applied", ("Map001.json",),
-                                        "Map001.json was changed after this change.", False)]
+                                        "Map001.json was changed after this change.", False, True)]
             dialog = BackupsDialog(rows)
             assert dialog.tree.topLevelItemCount() == 2 and dialog.current_row() is rows[0]
             assert dialog.put_back_button.isEnabled() and "Putting it back" in dialog.detail.text()
@@ -552,9 +563,21 @@ def main() -> int:
             dialog._accept()
             assert dialog.chosen is rows[0] and dialog.result() == dialog.DialogCode.Accepted
             dialog.close()
+            put_back = viewmodel.BackupRow("op4", "2026-12-16 15:00", "undo of switch 900 -> 901", "Put back", ("Map001.json",),
+                                           "Nothing to put back.", False)
+            dialog = BackupsDialog([put_back] + rows)       # a change that was put back is passed over
+            assert dialog.current_row() is rows[0] and dialog.put_back_button.isEnabled(), "Undo the last change is not ready"
+            dialog.close()
+            dialog = BackupsDialog([rows[1], rows[0]])      # the last change is blocked: it is selected, not an older one
+            assert dialog.current_row() is rows[1] and not dialog.put_back_button.isEnabled(), "an older change was preselected"
+            assert "changed after" in dialog.detail.text()
+            dialog.close()
+            dialog = BackupsDialog([put_back])              # nothing can be put back: the newest row is selected, button off
+            assert dialog.current_row() is put_back and not dialog.put_back_button.isEnabled()
+            dialog.close()
             names = [f"Map{n:03}.json" for n in range(30)]
             long_row = viewmodel.BackupRow("op3", "2026-12-18 20:05", "your text edit in …", "Applied", tuple(names),
-                                           "Changed 30 files: …", True)
+                                           "Changed 30 files: …", True, True)
             dialog = BackupsDialog([long_row] + rows)
             assert not dialog.files_button.isHidden(), "no way to see the files of a long change"
             seen = []
@@ -866,7 +889,7 @@ def main() -> int:
                 assert {"Map001.json", "CommonEvents.json"} <= {Path(n).name for n in changed}, changed
                 assert "Bob" in (Path(texted) / "Map001.json").read_text(encoding="utf-8")
                 assert '"Elsie"' in (Path(texted) / "Map001.json").read_text(encoding="utf-8"), "the speaker was changed"
-                win.undo_change()
+                undo_newest(win)
                 pump()
                 assert shown[-1][0] == "Undone", shown[-1]
                 assert snapshot_of(texted) == before, "Undo did not put every file back"

@@ -18,10 +18,11 @@ class BackupsDialog(QDialog):
         super().__init__(parent)
         self.rows = list(rows)
         self.chosen = None                                   # the row the person asked to put back, when accepted
-        self.setWindowTitle("Backups of this project")
+        self.setWindowTitle("Undo and backups")
         self.resize(760, 420)
         intro = QLabel("Every change this program made is listed here, newest first. Each one has a backup of the "
-                       "files as they were before it. Select a change to read about it.")
+                       "files as they were before it. The last change that has not been put back is selected: press \"Put back this "
+                       "change…\" to undo it, or select another one to read about it first.")
         intro.setWordWrap(True)
         self.tree = QTreeWidget()
         self.tree.setColumnCount(len(COLUMNS))
@@ -53,7 +54,10 @@ class BackupsDialog(QDialog):
         self.buttons.accepted.connect(self._accept)
         self.buttons.rejected.connect(self.reject)
         if self.items:
-            self.tree.setCurrentItem(self.items[0])
+            # the last change Undo would take: it is never skipped for an older one. When it cannot be put back
+            # (a later edit touched its files) it is still the one selected, with the reason, and the button is off
+            newest = next((i for i, row in zip(self.items, self.rows) if row.undoable), self.items[0])
+            self.tree.setCurrentItem(newest)
         self._selected()
 
     def current_row(self):

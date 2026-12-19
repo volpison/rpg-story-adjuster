@@ -22,7 +22,7 @@ from rpg_story_window.search_dialog import SearchDialog
 from rpg_story_window.multi_text_dialog import MultiTextDialog
 
 EMPTY_HELP = ("Open a project folder with File → Open project… (the folder with the game, or its data folder).\n"
-              "Browsing, searching and previews only read. Only Apply, Edit → Undo last change and putting back a change from Edit → Backups write to the project, "
+              "Browsing, searching and previews only read. Only Apply and putting back a change from Edit → Undo and backups write to the project, "
               "after asking.")
 
 
@@ -138,8 +138,6 @@ class MainWindow(QMainWindow):
         quit_action = QAction("Exit", self)
         quit_action.setShortcut(QKeySequence.StandardKey.Quit)
         quit_action.triggered.connect(self.close)
-        undo_action = QAction("Undo last change…", self)
-        undo_action.triggered.connect(self.undo_change)
         menu = self.menuBar().addMenu("File")
         menu.addAction(open_action)
         menu.addSeparator()
@@ -190,10 +188,10 @@ class MainWindow(QMainWindow):
         choose_editor_action = QAction("Choose your own editor…", self)
         choose_editor_action.triggered.connect(self.choose_editor)
         edit_menu.addAction(choose_editor_action)
-        backups_action = QAction("Backups of this project…", self)
-        backups_action.triggered.connect(self.show_backups)
+        edit_menu.addSeparator()                              # the editing tools above, what was written below
+        backups_action = QAction("Undo and backups…", self)   # no shortcut: it writes to the project
+        backups_action.triggered.connect(self.undo_and_backups)
         edit_menu.addAction(backups_action)
-        edit_menu.addAction(undo_action)                      # no shortcut: it writes to the project
         self.statusBar().showMessage("No project open.")
 
         self.tree.itemExpanded.connect(self._expanded)
@@ -693,21 +691,9 @@ class MainWindow(QMainWindow):
             return ""
         return f"{editor} could not be started. Choose it again in Edit, Choose your own editor…."
 
-    def undo_change(self) -> None:
-        if self.loaded is None:
-            return
-        found = viewmodel.last_change(self.loaded.folder)
-        if found.problem:
-            self._inform("Cannot read the backups", found.problem)
-            return
-        what = found.label
-        if not what:
-            self._inform("Nothing to undo", "There is no applied change in the backups of this project.")
-            return
-        self._put_back("Undo last change", f"the last change ({what})", found.operation, "Undoing the last change")
-
-    def show_backups(self) -> None:
-        """The list of every change in the backups; a change chosen there is put back after asking."""
+    def undo_and_backups(self) -> None:
+        """The list of every change in the backups, the newest one that can be put back selected; the change chosen
+        there is put back after asking. (To undo the last change: open it and press the button.)"""
         if self.loaded is None:
             return
         folder = self.loaded.folder                          # read here: the worker touches no widget
@@ -724,7 +710,7 @@ class MainWindow(QMainWindow):
         self._dispose(dialog)
         if not accepted or row is None:
             return
-        self._put_back("Put back a change", f"the change from {row.when} ({row.what})", row.operation,
+        self._put_back("Undo and backups", f"the change from {row.when} ({row.what})", row.operation,
                        "Putting the change back")
 
     def _put_back(self, title: str, what: str, operation: str, busy: str) -> None:
