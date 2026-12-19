@@ -552,7 +552,29 @@ def main() -> int:
             dialog._accept()
             assert dialog.chosen is rows[0] and dialog.result() == dialog.DialogCode.Accepted
             dialog.close()
-            s.note = "2 rows, button follows the row"
+            names = [f"Map{n:03}.json" for n in range(30)]
+            long_row = viewmodel.BackupRow("op3", "2026-12-18 20:05", "your text edit in …", "Applied", tuple(names),
+                                           "Changed 30 files: …", True)
+            dialog = BackupsDialog([long_row] + rows)
+            assert not dialog.files_button.isHidden(), "no way to see the files of a long change"
+            seen = []
+            dialog.run_names = seen.append                  # do not open a real modal window here
+            dialog.show_files()
+            assert dialog.names_dialog is None, "the finished small window is still held"
+            names_box = seen[0]
+            assert names_box.names == names and names_box.list.count() == 30, names_box.list.count()
+            names_box.filter.setText("map02")
+            assert names_box.list.count() == 10 and "10 of 30" in names_box.count.text(), names_box.count.text()
+            names_box.copy()
+            from PySide6.QtWidgets import QApplication
+            assert QApplication.clipboard().text().split("\n") == names[20:], "the copy is not what is shown"
+            names_box.filter.setText("nothing like this")
+            assert names_box.list.count() == 0 and not names_box.copy_button.isEnabled()
+            dialog.tree.setCurrentItem(dialog.items[1])     # a change of one file: no button
+            assert dialog.files_button.isHidden()
+            names_box.close()
+            dialog.close()
+            s.note = "2 rows, button follows the row, the files of a long change in a small window"
 
         with step("several files: the picker, one tab each, marks on changed tabs, one bar for every tab") as s:
             from PySide6.QtCore import Qt
