@@ -976,3 +976,11 @@ Follow-up (review of the pull request): the kept search is what the controls say
 Follow-up (review of the pull request): Esc is a window-level shortcut that is on only while the bar is open (the box's own key handling missed the case where a button or the text had the focus, and Esc then reached the dialog's reject); the count is refreshed from the document's `contentsChanged` after 150 ms (`textsearch.position`: where the selection stands, going nowhere), and the bar disconnects the document of the tab it leaves.
 
 Second follow-up: the same delayed recount also runs when the cursor or the selection changes, so "3 of 5" does not stay on screen after the person clicks away from the place (`FindBar._signals` are connected in `set_edit` and disconnected when the tab changes).
+
+## 2026-12-19: Undo and backups are one menu entry
+
+**What.** The Edit menu had **Undo last change…** (the first thing built) and **Backups of this project…** (a list that can put back any change). They are now one entry, **Undo and backups…**, after a separator under the editing tools. It opens the list with the newest row that can be put back selected (`BackupsDialog`), so undoing the last change is: open, press **Put back this change…**, confirm. `MainWindow.undo_change` is gone; `show_backups` became `undo_and_backups`. Sentences that named the old entries (the preview, the apply message, the empty-window help) say "Edit > Undo and backups".
+
+**Why.** Two entries did nearly the same job with different words, and the list could do everything Undo could, with the reason shown when a change cannot be put back (Undo only said no after being asked).
+
+**Left out.** A second button "Undo the last change" in the list (the selected row already is that), and a shortcut (it writes to the project). `viewmodel.last_change` stays, tested, as the answer to "what would Undo pick"; the window no longer calls it, because "the newest row that can be put back" is what the list shows.

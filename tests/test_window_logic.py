@@ -543,10 +543,10 @@ class WindowLogic(unittest.TestCase):
         self.assertIn(("Writing Map001.json", 1, 1), self.steps)
         self.long_jobs.clear()
         win._confirm = lambda title, text: True
-        win.undo_change()
-        self.assertEqual(self.long_jobs, ["Undoing the last change", "Opening the project"])
+        self.undo_newest(win)
+        self.assertEqual(self.long_jobs, ["Reading the backups", "Putting the change back", "Opening the project"])
         self.assertIn(("Putting back Map001.json", 1, 1), self.steps)
-        self.assertEqual(self.writing_jobs, ["Changing the project", "Undoing the last change"])   # only these write
+        self.assertEqual(self.writing_jobs, ["Changing the project", "Putting the change back"])   # only these write
 
     def test_a_change_is_previewed_then_applied_and_the_window_shows_the_new_state(self):
         self._typed = "900"
@@ -616,7 +616,7 @@ class WindowLogic(unittest.TestCase):
         self.assertTrue(all(item.is_expanded for item in (map_file, event, event.kids[0])))
         self.assertFalse(self.find(win.tree.root, "CommonEvents").is_expanded)
         win._confirm = lambda title, text: True
-        win.undo_change()                                               # undo keeps the place too
+        self.undo_newest(win)                                           # undo keeps the place too
         self.assertEqual(win._trail_of(win.tree.current), trail)
         self.assertTrue(self.find(win.tree.root, "Map001").is_expanded)
 
@@ -718,24 +718,35 @@ class WindowLogic(unittest.TestCase):
         self.assertNotEqual((self.folder / "Map001.json").read_bytes(), before)
         asked = []
         win._confirm = lambda title, text: asked.append(text) or False
-        win.undo_change()                                           # "No": nothing happens
+        self.undo_newest(win)                                       # "No": nothing happens
         self.assertIn("switch 24 -> 900", asked[0])
         self.assertNotEqual((self.folder / "Map001.json").read_bytes(), before)
         win._confirm = lambda title, text: True
-        win.undo_change()
+        self.undo_newest(win)
         self.assertEqual((self.folder / "Map001.json").read_bytes(), before)
         self.assertEqual(self.messages[-1][0], "Undone")
-        win.undo_change()                                           # nothing left to undo
-        self.assertEqual(self.messages[-1][0], "Nothing to undo")
+        self.messages.clear()
+        self.undo_newest(win)                                       # nothing left to put back: the list is shown, nothing happens
+        self.assertEqual(self.messages, [])
+        self.assertFalse(any(row.can_put_back for row in self.FakeBackups.shown[0]))
 
     class FakeBackups:
         """Stands in for the list of backups: `pick` is the index of the row the person puts back (None: Close)."""
-        pick, shown = None, []
+        pick, shown = None, []                 # pick "newest": what the real list selects, the newest change that can be put back
 
         def __init__(self, rows, parent=None):
             type(self).shown.append(list(rows))
-            self.chosen = rows[self.pick] if self.pick is not None else None
-            self.answer = self.pick is not None
+            pick = self.pick
+            if pick == "newest":
+                pick = next((i for i, row in enumerate(rows) if row.can_put_back), None)
+            self.chosen = rows[pick] if pick is not None else None
+            self.answer = pick is not None
+
+    def undo_newest(self, win):
+        """What the person does to undo the last change: Edit, Undo and backups, then the button."""
+        self.window.BackupsDialog = self.FakeBackups
+        self.FakeBackups.pick, self.FakeBackups.shown = "newest", []
+        win.undo_and_backups()
 
     class FakeFiles:
         """Stands in for the picker of files: `pick` is the list of names that were ticked."""
@@ -774,7 +785,7 @@ class WindowLogic(unittest.TestCase):
         self.assertEqual({n for n in before if before[n] != after[n]}, {"Map001.json", "CommonEvents.json"})
         self.assertEqual(self.messages[-1][0], "Changed")
         win._confirm = lambda title, text: True
-        win.undo_change()                                               # one Undo puts both back
+        self.undo_newest(win)                                           # one Undo puts both back
         self.assertEqual({p.name: p.read_bytes() for p in self.folder.glob("*.json")}, before)
 
     def test_a_finished_picker_is_given_back_to_qt_after_its_answer_was_read(self):
@@ -870,7 +881,7 @@ class WindowLogic(unittest.TestCase):
         self.assertEqual(self.messages[-1][0], "Changed")
         self.assertEqual(self.FakeSearch.deleted, [True])
         win._confirm = lambda title, text: True
-        win.undo_change()
+        self.undo_newest(win)
         self.assertEqual({p.name: p.read_bytes() for p in self.folder.glob("*.json")}, before)
 
     class _Plan:
@@ -1081,30 +1092,30 @@ class WindowLogic(unittest.TestCase):
         win.change_number()
         self.messages.clear()
         self.FakeBackups.shown, self.FakeBackups.pick = [], None
-        win.show_backups()                                            # Close: nothing happens
+        win.undo_and_backups()                                            # Close: nothing happens
         self.assertEqual([r.what for r in self.FakeBackups.shown[0]], ["switch 24 -> 900"])
         self.assertNotEqual((self.folder / "Map001.json").read_bytes(), before)
         self.assertEqual(self.messages, [])
         self.FakeBackups.pick = 0
         asked = []
         win._confirm = lambda title, text: asked.append(text) or False
-        win.show_backups()                                            # chosen, but "No" when asked
+        win.undo_and_backups()                                            # chosen, but "No" when asked
         self.assertIn("switch 24 -> 900", asked[0])
         self.assertNotEqual((self.folder / "Map001.json").read_bytes(), before)
         win._confirm = lambda title, text: True
-        win.show_backups()
+        win.undo_and_backups()
         self.assertEqual((self.folder / "Map001.json").read_bytes(), before)
         self.assertEqual(self.messages[-1][0], "Undone")
 
     def test_the_list_of_backups_says_so_when_there_is_nothing_or_it_cannot_be_read(self):
         win = self.change_window()
         self.window.BackupsDialog = self.FakeBackups
-        win.show_backups()
+        win.undo_and_backups()
         self.assertEqual(self.messages[-1][0], "No backups yet")
         real = self.window.viewmodel.backup_rows
         self.window.viewmodel.backup_rows = lambda path: self.window.viewmodel.BackupList(problem="newer tool")
         try:
-            win.show_backups()
+            win.undo_and_backups()
         finally:
             self.window.viewmodel.backup_rows = real
         self.assertEqual(self.messages[-1], ("Cannot read the backups", "newer tool"))
@@ -1121,12 +1132,12 @@ class WindowLogic(unittest.TestCase):
         self.assertEqual(self.messages[-1][0], "The change failed")
         manifest_root = next(self.folder.rglob("manifest.json"), None)
         self.assertIsNone(manifest_root)                              # nothing was written in this test
-        real_last = self.window.viewmodel.last_change
-        self.window.viewmodel.last_change = lambda path: self.window.viewmodel.Undoable(problem="newer tool")
+        real_rows = self.window.viewmodel.backup_rows
+        self.window.viewmodel.backup_rows = lambda path: self.window.viewmodel.BackupList(problem="newer tool")
         try:
-            win.undo_change()
+            self.undo_newest(win)
         finally:
-            self.window.viewmodel.last_change = real_last
+            self.window.viewmodel.backup_rows = real_rows
         self.assertEqual(self.messages[-1], ("Cannot read the backups", "newer tool"))
 
     def test_the_colour_choice_is_remembered_and_nonsense_is_ignored(self):
