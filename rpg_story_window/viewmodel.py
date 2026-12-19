@@ -609,6 +609,7 @@ class BackupRow:
     files: tuple                             # the files it changed
     detail: str                              # sentences for the selected row
     can_put_back: bool                       # the button is enabled (Undo still checks again)
+    undoable: bool = False                   # Undo would consider it: not already put back, not a failed one
 
 
 @dataclass(frozen=True)
@@ -645,7 +646,7 @@ def _row(path: Path, o: dict, seen: dict) -> BackupRow:
                                  "made when it was applied (no new backup is made). Close RPG Maker MZ first."))
     return BackupRow(str(o.get("operation", "")), when, _what(o, "a change"),
                      _STATE_WORDS.get(o.get("status"), str(o.get("status"))), files, " ".join(sentences),
-                     blocker is None)
+                     blocker is None, o.get("status") in UNDOABLE)
 
 
 def last_change(path) -> Undoable:

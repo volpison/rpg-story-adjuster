@@ -732,13 +732,15 @@ class WindowLogic(unittest.TestCase):
 
     class FakeBackups:
         """Stands in for the list of backups: `pick` is the index of the row the person puts back (None: Close)."""
-        pick, shown = None, []                 # pick "newest": what the real list selects, the newest change that can be put back
+        pick, shown = None, []                 # pick "newest": what the real list selects, the last change that was not put back
 
         def __init__(self, rows, parent=None):
             type(self).shown.append(list(rows))
             pick = self.pick
             if pick == "newest":
-                pick = next((i for i, row in enumerate(rows) if row.can_put_back), None)
+                pick = next((i for i, row in enumerate(rows) if row.undoable), None)    # the row the list selects
+                if pick is not None and not rows[pick].can_put_back:
+                    pick = None                                  # its button is off: the person can only read why
             self.chosen = rows[pick] if pick is not None else None
             self.answer = pick is not None
 

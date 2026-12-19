@@ -548,9 +548,9 @@ def main() -> int:
             from rpg_story_window import viewmodel
             from rpg_story_window.backups_dialog import BackupsDialog
             rows = [viewmodel.BackupRow("op2", "2026-12-16 14:03", "switch 900 -> 901", "Applied", ("Map001.json",),
-                                        "Changed 1 file: Map001.json. Putting it back restores it.", True),
+                                        "Changed 1 file: Map001.json. Putting it back restores it.", True, True),
                     viewmodel.BackupRow("op1", "2026-12-16 13:00", "switch 24 -> 900", "Applied", ("Map001.json",),
-                                        "Map001.json was changed after this change.", False)]
+                                        "Map001.json was changed after this change.", False, True)]
             dialog = BackupsDialog(rows)
             assert dialog.tree.topLevelItemCount() == 2 and dialog.current_row() is rows[0]
             assert dialog.put_back_button.isEnabled() and "Putting it back" in dialog.detail.text()
@@ -565,8 +565,12 @@ def main() -> int:
             dialog.close()
             put_back = viewmodel.BackupRow("op4", "2026-12-16 15:00", "undo of switch 900 -> 901", "Put back", ("Map001.json",),
                                            "Nothing to put back.", False)
-            dialog = BackupsDialog([put_back] + rows)       # the newest row cannot be put back: the next one is selected
+            dialog = BackupsDialog([put_back] + rows)       # a change that was put back is passed over
             assert dialog.current_row() is rows[0] and dialog.put_back_button.isEnabled(), "Undo the last change is not ready"
+            dialog.close()
+            dialog = BackupsDialog([rows[1], rows[0]])      # the last change is blocked: it is selected, not an older one
+            assert dialog.current_row() is rows[1] and not dialog.put_back_button.isEnabled(), "an older change was preselected"
+            assert "changed after" in dialog.detail.text()
             dialog.close()
             dialog = BackupsDialog([put_back])              # nothing can be put back: the newest row is selected, button off
             assert dialog.current_row() is put_back and not dialog.put_back_button.isEnabled()
