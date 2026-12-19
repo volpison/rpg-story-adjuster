@@ -18,6 +18,10 @@ _STRUCTURE = re.compile(r'^\s*(?:#|file\s|end (?:file|event|page|common event|tr
 _OWNER = re.compile(r'^\s*(?P<word>event|common event|troop)\s+(?P<number>\d+)(?:\s+(?P<name>".*"))?\s*$')
 _PAGE = re.compile(r'^\s*page\s+(?P<number>\d+)\s*$')
 
+# Slots. The explorer's tree gives one row to all the events (or troops) of a file that have the same number and the
+# same name, in the order of their first appearance, and lists their pages one after the other. A match carries the
+# position of its row (`owner_slot`) and of its page in that row (`page_slot`) so that a window can find it again.
+
 LIMIT = 5000                                     # matches listed at most (the count says when there were more)
 
 
@@ -29,6 +33,10 @@ class Match:
     end: int
     text: str                                    # the line as printed
     where: str                                   # "event 3 \"Innkeeper\" · page 1" (or "" when above any event)
+    owner: int = 0                               # the number of that event, common event or troop (0: none)
+    page: int = 0                                # the page number (0: a common event has no pages)
+    owner_slot: int = 0                          # which owner of the file it is, as the tree lists them (see below)
+    page_slot: int = 0                           # which page of that owner (all its pages, in order)
 
     @property
     def key(self) -> tuple:
@@ -79,15 +87,22 @@ def _scan(texts: dict, needle: str, match_case: bool, whole_word: bool, everywhe
     for file, text in texts.items():
         where = ""
         owner = ""
+        owner_number = page_number = owner_slot = page_slot = 0
+        groups: dict = {}                            # (word, number, name) -> its slot: the tree puts owners with the
+        pages_seen: dict = {}                        # same number and name into one row, whose pages follow each other
         for number, line in enumerate(text.split("\n"), 1):
             found = _OWNER.match(line)
             if found:
                 owner = f"{found['word']} {found['number']}" + (f" {found['name']}" if found["name"] else "")
-                where = owner
+                where, owner_number, page_number = owner, int(found["number"]), 0
+                owner_slot = groups.setdefault((found["word"], owner_number, found["name"]), len(groups))
                 continue
             found = _PAGE.match(line)
             if found:
                 where = f"{owner} \u00b7 page {found['number']}" if owner else f"page {found['number']}"
+                page_number = int(found["number"])
+                page_slot = pages_seen.get(owner_slot, 0)
+                pages_seen[owner_slot] = page_slot + 1
                 continue
             span = _span(line, everywhere)
             if span is None:
@@ -95,7 +110,7 @@ def _scan(texts: dict, needle: str, match_case: bool, whole_word: bool, everywhe
             low, high = span
             for hit in regex.finditer(line, low, high):
                 if hit.end() > hit.start():
-                    yield Match(file, number, hit.start(), hit.end(), line, where)
+                    yield Match(file, number, hit.start(), hit.end(), line, where, owner_number, page_number, owner_slot, page_slot)
 
 
 def find(texts: dict, needle: str, match_case: bool = False, whole_word: bool = False,

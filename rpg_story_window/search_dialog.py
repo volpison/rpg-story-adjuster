@@ -21,6 +21,8 @@ class SearchDialog(QDialog):
         self.result = None                                    # the last search
         self.searched = None                                  # what that search asked for (the list belongs to it)
         self.items = []                                       # (item, match)
+        self.place = None                                     # the match to show in the tree, when asked for
+        self.state = None                                     # the search as it stands, for the next time
         self.setWindowTitle("Find and replace in the whole project")
         self.resize(980, 620)
         intro = QLabel("Type a word or phrase and press Find. Every place in the text of your events is listed; "
@@ -42,6 +44,9 @@ class SearchDialog(QDialog):
         self.tree.setHeaderLabels(COLUMNS)
         self.tree.setRootIsDecorated(False)
         self.tree.setUniformRowHeights(True)
+        self.show_button = QPushButton("Show in the tree")
+        self.show_button.setToolTip("Closes this window and selects the event and page of the chosen place. "
+                                    "Open it again to find your search as you left it.")
         self.all_button = QPushButton("Tick all")
         self.none_button = QPushButton("Untick all")
         self.buttons = QDialogButtonBox()
@@ -60,6 +65,7 @@ class SearchDialog(QDialog):
         ticks.addWidget(self.all_button)
         ticks.addWidget(self.none_button)
         ticks.addStretch(1)
+        ticks.addWidget(self.show_button)
         layout = QVBoxLayout(self)
         layout.addWidget(intro)
         layout.addLayout(top)
@@ -68,13 +74,17 @@ class SearchDialog(QDialog):
         layout.addWidget(self.tree, 1)
         layout.addLayout(ticks)
         layout.addWidget(self.buttons)
-        for button in (self.find_button, self.all_button, self.none_button, self.preview_button, self.cancel_button):
+        for button in (self.find_button, self.all_button, self.none_button, self.show_button, self.preview_button,
+                       self.cancel_button):
             button.setAutoDefault(False)                      # Enter in a box must not press a button and redo the search
         self.find_button.clicked.connect(self.find)
         self.find_edit.returnPressed.connect(self.find)
         self.all_button.clicked.connect(lambda: self._tick_all(True))
         self.none_button.clicked.connect(lambda: self._tick_all(False))
         self.tree.itemChanged.connect(self._refresh)
+        self.tree.currentItemChanged.connect(self._refresh)
+        self.tree.itemDoubleClicked.connect(lambda item, _column: self.show_place(item))
+        self.show_button.clicked.connect(lambda: self.show_place())
         self.find_edit.textEdited.connect(self._search_changed)
         for box in (self.case_box, self.word_box, self.everywhere_box):
             box.toggled.connect(self._search_changed)
@@ -140,7 +150,39 @@ class SearchDialog(QDialog):
     def _stale(self) -> bool:
         return self.searched is not None and self._request().criteria != self.searched.criteria
 
+    def current_match(self):
+        item = self.tree.currentItem()
+        return next((match for row, match in self.items if row is item), None)
+
+    def show_place(self, item=None) -> None:
+        """Ask the window to show the event and page of a place in its tree: the dialog closes, and what was searched
+        and ticked is kept (`state`) for the next time it opens."""
+        match = next((m for row, m in self.items if row is item), None) if item is not None else self.current_match()
+        if match is None or not match.owner:
+            return
+        self.place = match
+        self.state = self._state()
+        self.reject()
+
+    def _state(self) -> viewmodel.SearchRequest:
+        """The search as it stands: what is typed and set now (the word may be empty) and, when the list still
+        belongs to it, what is unticked. Unticked places belong to the search that listed them: if the word or an
+        option was changed after Find, they are not carried over."""
+        request = self._request()
+        if self.searched is not None and request.criteria == self.searched.criteria:
+            skip = {match.key for row, match in self.items if row.checkState(0) != Qt.CheckState.Checked}
+            request = viewmodel.SearchRequest(request.needle, request.replacement, request.match_case,
+                                              request.whole_word, request.everywhere, frozenset(skip))
+        return request
+
+    def reject(self) -> None:
+        if self.state is None:
+            self.state = self._state()
+        super().reject()
+
     def _refresh(self, *_) -> None:
+        current = self.current_match()
+        self.show_button.setEnabled(current is not None and bool(current.owner))
         if self._stale():
             self.preview_button.setEnabled(False)
             self.status.setText("The search changed. Press Find to list the places again.")
@@ -167,7 +209,6 @@ class SearchDialog(QDialog):
     def accept(self) -> None:
         if not self.preview_button.isEnabled():
             return
-        skip = {match.key for item, match in self.items if item.checkState(0) != Qt.CheckState.Checked}
-        self.request = viewmodel.SearchRequest(self.searched.needle, self.replace_edit.text(), self.searched.match_case,
-                                               self.searched.whole_word, self.searched.everywhere, frozenset(skip))
+        self.request = self._state()
+        self.state = self.request
         super().accept()
