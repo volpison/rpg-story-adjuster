@@ -1,3 +1,4 @@
+import json
 import sys
 import tempfile
 import unittest
@@ -6,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from rpg_story_adjuster.project import (ProjectError, data_folder, event_file_names, load_files,  # noqa: E402
-                                         parse_json, read_parts, read_snapshot, system_names, walk_project)
+                                         parse_json, read_parts, read_snapshot, system_names, walk_project, map_names, MapName)
 from tests.fixtures import project_data, write_project  # noqa: E402
 
 
@@ -213,6 +214,61 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(system_names(folder), empty)
         (folder / "System.json").unlink()
         self.assertEqual(system_names(folder), empty)
+
+
+class MapNamesTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.folder = Path(self._tmp.name)
+
+    def write(self, content):
+        raw = content if isinstance(content, bytes) else json.dumps(content).encode("utf-8")
+        (self.folder / "MapInfos.json").write_bytes(raw)
+
+    def test_the_names_and_the_path_down_from_the_top_map(self):
+        self.write([None,
+                    {"id": 19, "expanded": True, "name": "Campus", "order": 5, "parentId": 0, "scrollX": 1, "scrollY": 2},
+                    {"id": 28, "expanded": True, "name": "Campus_Night", "order": 149, "parentId": 19, "scrollX": 832,
+                     "scrollY": 624},
+                    {"id": 30, "name": "Room", "order": 150, "parentId": 28}])
+        maps = map_names(self.folder)
+        self.assertEqual(sorted(maps), ["Map019.json", "Map028.json", "Map030.json"])
+        self.assertEqual(maps["Map028.json"], MapName("Campus_Night", ("Campus", "Campus_Night"), 19, 149))
+        self.assertEqual(maps["Map019.json"].path, ("Campus",))
+        self.assertEqual(maps["Map030.json"].path, ("Campus", "Campus_Night", "Room"))
+
+    def test_a_file_that_is_missing_or_cannot_be_read_gives_nothing(self):
+        self.assertEqual(map_names(self.folder), {})
+        for bad in (b"not json", b"{}", b'"text"', b"[", b"[" * 100000):
+            self.write(bad)
+            self.assertEqual(map_names(self.folder), {}, bad[:10])
+
+    def test_entries_that_are_not_maps_are_left_out(self):
+        self.write([None, 3, "x", {"name": "no id"}, {"id": "7", "name": "text id"}, {"id": 0, "name": "zero"},
+                    {"id": True, "name": "bool"}, {"id": -2, "name": "negative"}, {"id": 4, "name": "Fine"}])
+        self.assertEqual(list(map_names(self.folder)), ["Map004.json"])
+
+    def test_a_missing_parent_or_a_loop_ends_the_path_there(self):
+        self.write([None, {"id": 1, "name": "A", "parentId": 99}, {"id": 2, "name": "B", "parentId": 3},
+                    {"id": 3, "name": "C", "parentId": 2}, {"id": 4, "name": "Self", "parentId": 4}])
+        maps = map_names(self.folder)
+        self.assertEqual(maps["Map001.json"].path, ("A",))
+        self.assertEqual(maps["Map002.json"].path, ("C", "B"))
+        self.assertEqual(maps["Map003.json"].path, ("B", "C"))
+        self.assertEqual(maps["Map004.json"].path, ("Self",))
+
+    def test_odd_values_do_not_break_it(self):
+        self.write([None, {"id": 1, "name": 5, "parentId": "x", "order": None}, {"id": 2, "name": "  Spaced  ", "parentId": 1},
+                    {"id": 3, "name": ""}])
+        maps = map_names(self.folder)
+        self.assertEqual(maps["Map001.json"], MapName("", ("Map001",), 0, 0))     # no usable name: the file's own
+        self.assertEqual(maps["Map002.json"].path, ("Map001", "Spaced"))
+        self.assertEqual(maps["Map003.json"].name, "")
+
+    def test_a_byte_order_mark_and_accents_are_accepted(self):
+        self.write(b"\xef\xbb\xbf" + json.dumps([None, {"id": 1, "name": "Café é"}], ensure_ascii=False).encode("utf-8"))
+        self.assertEqual(map_names(self.folder)["Map001.json"].name, "Café é")
 
 
 if __name__ == "__main__":

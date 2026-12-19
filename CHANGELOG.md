@@ -5,6 +5,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Added
+- In the window, the row of a map shows its **name and where it sits in the map tree** (`Map028.json  —  Campus › Campus_Night`), read from `MapInfos.json`; the tree search finds a map by its name or by the name of a map above it, and the picker of several files says it too. Display only: the file is never changed.
 - **Ctrl + F** in the editor of a page and in the tabs of several files opens a find box: Next, Previous (or Enter and Shift + Enter, F3 and Shift + F3), Match case, Whole word, and a count of the places.
 - In find and replace, **Show in the tree** (or a double-click) selects the event and page of a found place in the tree, and the next time the window opens it has your search back.
 - A change that touched many files is described briefly (the first three names and how many more) in the backups list and after Apply, and **Show the files…** in **Edit → Undo and backups…** opens a small window with every file, which can be narrowed and copied.

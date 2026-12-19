@@ -686,6 +686,33 @@ class ViewModelTests(unittest.TestCase):
         self.assertEqual(viewmodel.title_of(raw), "raw 999 []  [raw]")
         self.assertEqual(viewmodel.title_of(explore.Node(explore.COMMAND, "wait 3")), "wait 3")
 
+    def test_load_reads_the_map_names_and_the_picker_says_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = write_project(Path(tmp) / "data")
+            self.assertEqual(viewmodel.load(folder).maps, {})                         # no MapInfos.json: nothing changes
+            self.assertEqual(viewmodel.files_with_text(viewmodel.load(folder))[1][0], "Map001.json")
+            (folder / "MapInfos.json").write_text(json.dumps(
+                [None, {"id": 1, "name": "Hall", "parentId": 0}]), encoding="utf-8")
+            loaded = viewmodel.load(folder)
+            self.assertEqual(loaded.maps["Map001.json"].path, ("Hall",))
+            picks = dict(viewmodel.files_with_text(loaded))
+            self.assertTrue(picks["Map001.json"].startswith("Hall — "), picks["Map001.json"])
+            self.assertFalse(picks["CommonEvents.json"].startswith("Hall"))
+
+    def test_a_map_row_says_the_name_and_the_place_from_mapinfos(self):
+        from rpg_story_adjuster.project import MapName
+        maps = {"Map028.json": MapName("Campus_Night", ("Campus", "Campus_Night"), 19, 149),
+                "Map030.json": MapName("", ("Map030",))}
+        file_row = explore.Node(explore.FILE, "Map028.json", file="Map028.json")
+        self.assertEqual(viewmodel.title_of(file_row, maps), "Map028.json  —  Campus › Campus_Night")
+        self.assertEqual(viewmodel.title_of(file_row), "Map028.json")                        # no MapInfos: as before
+        self.assertEqual(viewmodel.title_of(explore.Node(explore.FILE, "Map030.json", file="Map030.json"), maps),
+                         "Map030.json")                                                      # a map with no name says nothing
+        self.assertEqual(viewmodel.title_of(explore.Node(explore.FILE, "Map031.json", file="Map031.json"), maps),
+                         "Map031.json")                                                      # MapInfos does not know it
+        event = explore.Node(explore.OWNER, "event 1", file="Map028.json")
+        self.assertEqual(viewmodel.title_of(event, maps), "event 1")                         # only file rows
+
 
 if __name__ == "__main__":
     unittest.main()

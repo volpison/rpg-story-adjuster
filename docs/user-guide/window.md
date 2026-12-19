@@ -18,7 +18,7 @@ If PySide6 is missing, the program says so and how to install it.
 
 ## What you see
 
-* **Left, the tree:** files, then events, then pages. Open a page to see its commands; blocks such as `if` or `show choices` open into the commands inside. A project with many maps opens quickly because the commands of a page are only read when you open it.
+* **Left, the tree:** files, then events, then pages. Open a page to see its commands; blocks such as `if` or `show choices` open into the commands inside. A project with many maps opens quickly because the commands of a page are only read when you open it. The row of a map also says the map's **name** and **where it sits in the editor's map tree**, as RPG Maker MZ keeps them in `MapInfos.json`: `Map028.json  —  Campus › Campus_Night` is the map called Campus_Night inside the map called Campus. This is only shown; the program never changes `MapInfos.json`. A project without that file, or a map it does not list, shows the file name alone.
 * **Properties (top right):** what the selected row is, where it sits in the file, and how many records it has.
 * **Records, as the file has them (bottom left):** the command list of the selected page, one record per line, exactly as the game's JSON file holds it.
 * **Text, as print writes it (bottom right):** the same list as readable text.
@@ -27,7 +27,7 @@ Select a command and its records and its text lines are marked together, so you 
 
 ## Search the tree
 
-The box above the tree keeps only the rows whose title has your text in it (a file name, an event name, a page), together with the rows that lead to them. A row that matches shows everything inside it, but its pages stay closed until you open them. Commands are searched once their page has been opened. Clear the box to see everything again.
+The box above the tree keeps only the rows whose title has your text in it (a file name, a map's name or the name of a map above it, an event name, a page), together with the rows that lead to them. A row that matches shows everything inside it, but its pages stay closed until you open them. Commands are searched once their page has been opened. Clear the box to see everything again.
 
 ## Find where a switch or variable is used
 

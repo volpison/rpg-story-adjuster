@@ -21,7 +21,7 @@ from rpg_story_adjuster.printout import text_name
 from rpg_story_adjuster.plan import make_plan
 from rpg_story_adjuster.model import Walk
 from rpg_story_adjuster.project import (ProjectError, data_folder, join_parts, read_parts, read_snapshot,
-                                        system_names)
+                                        system_names, map_names)
 from rpg_story_adjuster.project import report as say
 from rpg_story_adjuster.textjson import dumps
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
@@ -41,6 +41,7 @@ class Loaded:
     unread: tuple = ()                       # of those, the files left out whole (the walker never saw them)
     names: dict = field(default_factory=dict)    # {"switch": {number: name}, "variable": {...}} from System.json
     parts: dict = field(default_factory=dict, compare=False, repr=False)    # what each file gave: reused by a reload
+    maps: dict = field(default_factory=dict)     # {"Map028.json": MapName} from MapInfos.json (display only)
 
     @property
     def empty(self) -> bool:
@@ -76,7 +77,7 @@ def load(path, previous: Loaded | None = None, progress: Callable | None = None)
                       f"Fix or remove that number in the file and open the project again." for name in unprintable])
     sentences = unread + tuple(f"{p}." for p in walk.problems)
     return Loaded(folder, files, walk, explore.build_tree(files, walk), sentences, unread, system_names(folder),
-                  parts)
+                  parts, map_names(folder))
 
 
 def children(loaded: Loaded, node: explore.Node) -> tuple:
@@ -109,9 +110,19 @@ def place_key(node: explore.Node) -> tuple:
     return (node.kind, node.file, node.number, node.records[0] if node.records else None)
 
 
-def title_of(node: explore.Node) -> str:
-    """The text of a tree row: the title, marked when the tool only keeps the node exactly as it is."""
-    return node.title + ("  [raw]" if node.raw else "")
+def map_label(maps: dict | None, file: str) -> str:
+    """Where a map file sits in the editor's map tree, in words: "Campus › Campus_Night". Empty when MapInfos.json
+    does not know the file (or has no name for it)."""
+    info = (maps or {}).get(file)
+    return " › ".join(info.path) if info is not None and info.name else ""
+
+
+def title_of(node: explore.Node, maps: dict | None = None) -> str:
+    """The text of a tree row: the title, marked when the tool only keeps the node exactly as it is. The row of a
+    map file also says the map's name and where it sits (from MapInfos.json), which the tree search finds too."""
+    title = node.title + ("  [raw]" if node.raw else "")
+    where = map_label(maps, node.file) if node.kind == explore.FILE else ""
+    return f"{title}  —  {where}" if where else title
 
 
 # --------------------------------------------------------------------------------------------
@@ -391,7 +402,8 @@ def text_to_edit(loaded: Loaded, node: explore.Node) -> PageText | None:
 def files_with_text(loaded: Loaded) -> list:
     """What the person can pick from to edit several files at once: [(file name, a few words about it)], in the
     order of the tree."""
-    return [(node.file, node.summary) for node in loaded.tree if node.kind == explore.FILE]
+    return [(node.file, (f"{where} — " if (where := map_label(loaded.maps, node.file)) else "") + node.summary)
+            for node in loaded.tree if node.kind == explore.FILE]
 
 
 def texts_of_files(loaded: Loaded, names) -> list:
