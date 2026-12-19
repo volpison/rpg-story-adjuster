@@ -680,6 +680,15 @@ def main() -> int:
             assert bar._later.isActive(), "a change of the text does not refresh the count"
             bar.refresh_count()
             assert bar.count.text() == "4 found", bar.count.text()    # one place was deleted; none is selected now
+            bar.go_next()
+            assert " of 4" in bar.count.text(), bar.count.text()
+            cursor = one.editor.textCursor()
+            bar._later.stop()
+            cursor.clearSelection()                                   # the person clicks elsewhere: nothing is selected
+            one.editor.setTextCursor(cursor)
+            assert bar._later.isActive(), "moving the cursor does not refresh the count"
+            bar.refresh_count()
+            assert bar.count.text() == "4 found", bar.count.text()
             one.editor.undo()                                         # the deleted place is back
             bar.refresh_count()
             assert bar.count.text() == "5 found" or bar.count.text().endswith(" of 5"), bar.count.text()

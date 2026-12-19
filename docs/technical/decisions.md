@@ -974,3 +974,5 @@ Follow-up (review of the pull request): the kept search is what the controls say
 **Left out.** Replace inside the editor (the project-wide find and replace does it, checked and undoable), highlighting every place at once, and regular expressions (nothing in a typed word is a pattern, as everywhere else). The search is over the whole text of the editor, unlike the project-wide search, because it looks at what the person sees.
 
 Follow-up (review of the pull request): Esc is a window-level shortcut that is on only while the bar is open (the box's own key handling missed the case where a button or the text had the focus, and Esc then reached the dialog's reject); the count is refreshed from the document's `contentsChanged` after 150 ms (`textsearch.position`: where the selection stands, going nowhere), and the bar disconnects the document of the tab it leaves.
+
+Second follow-up: the same delayed recount also runs when the cursor or the selection changes, so "3 of 5" does not stay on screen after the person clicks away from the place (`FindBar._signals` are connected in `set_edit` and disconnected when the tab changes).

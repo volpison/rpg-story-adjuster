@@ -32,7 +32,7 @@ class FindBar(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.edit = None
-        self._document = None                              # the document whose changes refresh the count
+        self._signals = []                                 # what refreshes the count: text, cursor, selection
         self._escape = None                                # Esc at the level of the dialog, on while the bar is open
         self._later = QTimer(self)
         self._later.setSingleShot(True)
@@ -85,15 +85,17 @@ class FindBar(QWidget):
 
     def set_edit(self, edit) -> None:
         """The text to look in (another tab came forward): the count is worked out again for it."""
-        if self._document is not None:
+        for signal in self._signals:                       # leave the text that was showing
             try:
-                self._document.contentsChanged.disconnect(self._later.start)
-            except (RuntimeError, TypeError):              # the document is gone already
+                signal.disconnect(self._later.start)
+            except (RuntimeError, TypeError):              # the text is gone already
                 pass
         self.edit = edit
-        self._document = edit.document() if edit is not None else None
-        if self._document is not None:
-            self._document.contentsChanged.connect(self._later.start)
+        self._signals = []
+        if edit is not None:                               # its text, the cursor and the selection all change the count
+            self._signals = [edit.document().contentsChanged, edit.cursorPositionChanged, edit.selectionChanged]
+            for signal in self._signals:
+                signal.connect(self._later.start)
         self.typed()
 
     # -- opening and closing -----------------------------------------------------------------------------------
