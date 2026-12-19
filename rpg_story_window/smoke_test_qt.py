@@ -639,6 +639,57 @@ def main() -> int:
                 outer.close()
                 s.note = f"{len(files)} files to pick from, 2 tabs, own editor with 2 scratch files"
 
+        with step("the find box in the editors: next, previous, options, wrapping, the tab that is showing") as s:
+            from rpg_story_window.multi_text_dialog import MultiTextDialog
+            from rpg_story_window.text_dialog import TextEditDialog
+            sample = "event 1 \"Elsie\"\n  |Elsie met elsie.|\n  |\U0001F600 Elsieville, Elsie|\nend event\n"
+            one = TextEditDialog("a page", sample)
+            bar = one.find
+            assert bar.isHidden(), "the find bar is open from the start"
+            bar.open_bar()
+            assert not bar.isHidden()
+            bar.box.setText("elsie")
+            pump()
+            assert bar.count.text() == "1 of 5", bar.count.text()
+            assert one.editor.textCursor().selectedText() == "Elsie"
+            bar.go_next()
+            assert bar.count.text() == "2 of 5" and one.editor.textCursor().selectedText() == "Elsie"
+            bar.go_next()
+            bar.go_next()                                       # the one after the emoji: the places are not shifted
+            assert bar.count.text() == "4 of 5" and one.editor.textCursor().selectedText() == "Elsie", bar.count.text()
+            cur = one.editor.textCursor()
+            assert cur.selectionStart() - cur.block().position() == 6, "the emoji moved the place"
+            bar.go_next()
+            bar.go_next()
+            assert bar.count.text() == "1 of 5", "no wrapping at the end"
+            bar.go_previous()
+            assert bar.count.text() == "5 of 5", "no wrapping at the start"
+            bar.match_case.setChecked(True)
+            bar.box.setText("Elsie")
+            bar.whole_word.setChecked(True)
+            pump()
+            assert bar.count.text().endswith(" of 3"), bar.count.text()
+            bar.box.setText("zzz")
+            assert bar.count.text() == "Not found"
+            bar.box.setText("")
+            assert bar.count.text() == "" and not one.changed, "the find box changed the text"
+            bar.close_bar()
+            assert bar.isHidden()
+            one.close()
+            two = MultiTextDialog([type("T", (), {"file": "A.json", "text": "alpha one\n"})(),
+                                   type("T", (), {"file": "B.json", "text": "beta one\none again\n"})()], view=win.view)
+            two.find.open_bar()
+            two.find.box.setText("one")
+            pump()
+            assert two.find.count.text() == "1 of 1", two.find.count.text()
+            two.tabs.setCurrentIndex(1)
+            pump()
+            assert two.find.count.text() == "1 of 2" and two.editors["B.json"].textCursor().selectedText() == "one", \
+                "the bar did not follow the tab"
+            assert not two.changed
+            two.close()
+            s.note = "one text and two tabs; Next, Previous, wrapping, options, an emoji before a place"
+
         if not args.project:
             with step("edit a page in your own editor: scratch file, read-only, text comes back, folder removed") as s:
                 from rpg_story_window.text_dialog import ExternalHooks, TextEditDialog

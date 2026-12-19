@@ -265,8 +265,11 @@ def _fake_pyside():
     bar = types.ModuleType("rpg_story_window.view_bar")
     bar.ViewController = _Any
     bar.FontDialog = _Any
+    find = types.ModuleType("rpg_story_window.find_bar")
+    find.FindBar = _Any
     return {"PySide6": types.ModuleType("PySide6"), "PySide6.QtCore": core, "PySide6.QtGui": gui,
-            "PySide6.QtWidgets": widgets, "rpg_story_window.code_edit": colours, "rpg_story_window.view_bar": bar}
+            "PySide6.QtWidgets": widgets, "rpg_story_window.code_edit": colours, "rpg_story_window.view_bar": bar,
+            "rpg_story_window.find_bar": find}
 
 
 class WindowLogic(unittest.TestCase):
@@ -277,7 +280,8 @@ class WindowLogic(unittest.TestCase):
                                                       "rpg_story_window.change_dialog", "rpg_story_window.backups_dialog", "rpg_story_window.name_list_dialog",
                                                       "rpg_story_window.files_dialog", "rpg_story_window.multi_text_dialog", "rpg_story_window.search_dialog",
                                                       "rpg_story_window.text_dialog",
-                                                      "rpg_story_window.code_edit", "rpg_story_window.view_bar")}
+                                                      "rpg_story_window.code_edit", "rpg_story_window.view_bar",
+                                                      "rpg_story_window.find_bar")}
         import os
         self.config = tempfile.TemporaryDirectory()                    # the window remembers settings: not the real ones
         self._config_before = os.environ.get("RPGSA_CONFIG")

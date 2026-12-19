@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel, Q
 
 from rpg_story_adjuster.project import ProjectError
 from rpg_story_window.code_edit import CodeEdit
+from rpg_story_window.find_bar import FindBar
 from rpg_story_window.text_dialog import POLL_MS, ExternalHooks
 from rpg_story_window.view_bar import ViewController
 
@@ -44,6 +45,10 @@ class MultiTextDialog(QDialog):
             else:
                 self.look.add_edit(editor)
             editor.textChanged.connect(self._mark_tabs)
+        self.find = FindBar()                                    # Ctrl+F; looks in the tab that is showing
+        self.find.set_edit(self.tabs.currentWidget())
+        self.find.attach_to(self)
+        self.tabs.currentChanged.connect(lambda _n: self.find.set_edit(self.tabs.currentWidget()))
         self.help = QLabel(HELP)
         self.help.setWordWrap(True)
         self.buttons = QDialogButtonBox()
@@ -73,6 +78,7 @@ class MultiTextDialog(QDialog):
             layout.addWidget(self.look.bar)
         layout.addWidget(self.banner)
         layout.addWidget(self.tabs)
+        layout.addWidget(self.find)
         layout.addWidget(self.buttons)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
