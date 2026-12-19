@@ -86,6 +86,7 @@ Close RPG Maker MZ before applying, as for any change. It edits a page, all the 
 * **Match case** looks only for the same capitals; **Whole word** does not match a word inside a longer one (*Elsie* is not found in *Elsieville*).
 * **Also in names, speakers and choices** adds the words of a command that are not text lines, such as the speaker of a message. The names of files, events, common events, troops and pages are never searched or changed.
 * What you type is taken as it is: a `\c[4]` is the colour code, not something special, and nothing you type is a pattern. A replacement cannot have a line break.
+* **Show in the tree** (or a double-click on a place) closes the window and selects the event and page of that place in the tree, so you can read it in context. Open **Find and replace in the whole project…** again and your search is back as you left it: the word, the options, what you had unticked. (It is forgotten when the project is read again, for example after a change is applied.)
 * If you change the word or an option after pressing Find, the list no longer fits and **Preview the replacement…** is disabled until you press **Find** again; changing only the replacement is fine. If the replacement is the same as the text, nothing would change and you are told so.
 * If more than 5000 places match, only the first are listed and nothing can be replaced until you make the search narrower.
 

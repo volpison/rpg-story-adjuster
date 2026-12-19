@@ -790,7 +790,34 @@ def main() -> int:
                 pump()
                 assert shown[-1][0] == "Undone", shown[-1]
                 assert snapshot_of(texted) == before, "Undo did not put every file back"
-                s.note = "3 places in 2 files, ticks, preview, apply and undo"
+                # "Show in the tree": the page is selected, and the search comes back when the dialog is opened again
+                assert win.open_project(texted) is True
+                pump()
+                opened_with = []
+
+                def show_then_reopen(box):
+                    opened_with.append((box.find_edit.text(), box.ticked, len(box.items)))
+                    if len(opened_with) == 1:
+                        box.find_edit.setText("Elsie")
+                        box.find()
+                        box.tree.setCurrentItem(box.items[-1][0])
+                        assert box.show_button.isEnabled(), "no way to show the chosen place"
+                        box.items[0][0].setCheckState(0, Qt.CheckState.Unchecked)
+                        box.show_place()
+                        assert box.place is not None and box.state is not None
+                    return False
+                win._run_dialog = show_then_reopen
+                win.find_and_replace()
+                pump()
+                current = win.tree.currentItem()
+                assert current is not None, "nothing selected in the tree"
+                shown = current.text(0)
+                assert shown == "page 1" and current.parent().text(0).startswith("event 3"), \
+                    (shown, current.parent().text(0))
+                assert current.parent().parent().text(0) == "Map001.json", "the wrong file"
+                win.find_and_replace()                      # opened again: the same word, the same unticked place
+                assert opened_with == [("", 0, 0), ("Elsie", 2, 3)], opened_with
+                s.note = "3 places in 2 files, ticks, preview, apply and undo, show in the tree, the search comes back"
 
         if not args.project:
             with step("a project without events shows the help text") as s:

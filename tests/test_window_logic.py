@@ -821,6 +821,10 @@ class WindowLogic(unittest.TestCase):
             type(self).opened.append((dict(texts), request))
             self.request = type(self).script.pop(0)
             self.answer = self.request is not None
+            self.place, self.state = None, self.request
+            if isinstance(self.request, tuple):                      # ("place", match, state): "Show in the tree"
+                _, self.place, self.state = self.request
+                self.request, self.answer = None, False
 
         def deleteLater(self):
             type(self).deleted.append(True)
@@ -891,6 +895,42 @@ class WindowLogic(unittest.TestCase):
         with self.assertRaises(self.window.ProjectError):
             vm.replaced_texts(texts, vm.SearchRequest("Elsie", "Elsie"))
         self.assertEqual(vm.replaced_texts(texts, vm.SearchRequest("Elsie", "Bob")), {"A.json": "      |Bob|"})
+
+    def test_show_in_the_tree_selects_the_page_and_the_next_opening_has_the_search_back(self):
+        vm = self.window.viewmodel
+        state = vm.SearchRequest("Elsie", "Bob", skip=frozenset())
+        win = self.text_project_window([None])
+        texts = vm.printed_texts(win.loaded)
+        match = vm.search_texts(texts, vm.SearchRequest("Elsie")).matches[0]
+        self.FakeSearch.script = [("place", match, state), None]
+        routes = []
+        win._select_route = routes.append
+        win.find_and_replace()                                       # the person chose "Show in the tree"
+        self.assertEqual(routes, [vm.locate_place(win.loaded, match.file, match.owner, match.page)])
+        self.assertIsNotNone(routes[0])
+        self.assertIn("Showing", win.statusBar().last)
+        win.find_and_replace()                                       # opened again: as it was left, texts not printed again
+        self.assertEqual([opened[1] for opened in self.FakeSearch.opened], [None, state])
+        self.assertIs(win._printed[0], win.loaded)
+
+    def test_a_place_that_is_no_longer_in_the_tree_says_so(self):
+        vm = self.window.viewmodel
+        win = self.text_project_window([None])
+        match = vm.textsearch.Match("Map001.json", 1, 0, 1, "x", "event 99 · page 1", 99, 1)
+        win._select_route = lambda route: self.fail("selected a place that is not there")
+        win._show_place(match)
+        self.assertIn("is not shown in the tree", win.statusBar().last)
+
+    def test_locate_place_finds_events_pages_and_common_events(self):
+        vm = self.window.viewmodel
+        win = self.text_project_window([None])
+        tree = win.loaded.tree
+        names = [node.title for node in tree]
+        self.assertEqual(vm.locate_place(win.loaded, "Map001.json", 3, 1), (names.index("Map001.json"), 1, 0))
+        self.assertEqual(vm.locate_place(win.loaded, "CommonEvents.json", 1, 0), (names.index("CommonEvents.json"), 0))
+        self.assertEqual(vm.locate_place(win.loaded, "Map001.json", 3, 9), (names.index("Map001.json"), 1))   # nearest
+        self.assertIsNone(vm.locate_place(win.loaded, "Map001.json", 77, 1))
+        self.assertIsNone(vm.locate_place(win.loaded, "Nowhere.json", 1, 1))
 
     def test_unticked_places_stay_and_closing_changes_nothing(self):
         vm = self.window.viewmodel

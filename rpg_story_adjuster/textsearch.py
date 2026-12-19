@@ -29,6 +29,8 @@ class Match:
     end: int
     text: str                                    # the line as printed
     where: str                                   # "event 3 \"Innkeeper\" · page 1" (or "" when above any event)
+    owner: int = 0                               # the number of that event, common event or troop (0: none)
+    page: int = 0                                # the page number (0: a common event has no pages)
 
     @property
     def key(self) -> tuple:
@@ -79,15 +81,17 @@ def _scan(texts: dict, needle: str, match_case: bool, whole_word: bool, everywhe
     for file, text in texts.items():
         where = ""
         owner = ""
+        owner_number = page_number = 0
         for number, line in enumerate(text.split("\n"), 1):
             found = _OWNER.match(line)
             if found:
                 owner = f"{found['word']} {found['number']}" + (f" {found['name']}" if found["name"] else "")
-                where = owner
+                where, owner_number, page_number = owner, int(found["number"]), 0
                 continue
             found = _PAGE.match(line)
             if found:
                 where = f"{owner} \u00b7 page {found['number']}" if owner else f"page {found['number']}"
+                page_number = int(found["number"])
                 continue
             span = _span(line, everywhere)
             if span is None:
@@ -95,7 +99,7 @@ def _scan(texts: dict, needle: str, match_case: bool, whole_word: bool, everywhe
             low, high = span
             for hit in regex.finditer(line, low, high):
                 if hit.end() > hit.start():
-                    yield Match(file, number, hit.start(), hit.end(), line, where)
+                    yield Match(file, number, hit.start(), hit.end(), line, where, owner_number, page_number)
 
 
 def find(texts: dict, needle: str, match_case: bool = False, whole_word: bool = False,

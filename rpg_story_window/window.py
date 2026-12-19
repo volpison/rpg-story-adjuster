@@ -37,6 +37,8 @@ class MainWindow(QMainWindow):
         self.loaded = None
         self._nodes: dict = {}                              # key stored in a tree row -> its explore.Node
         self._trails: dict = {}                             # the same key -> the row's address (kept here: a tuple does not survive being stored in a Qt row)
+        self._printed = None                                # (loaded, {file: printed text}) for find and replace
+        self._last_search = None                            # the last search of that dialog, to open it again as left
         self._next_key = 0
 
         self.tree = QTreeWidget()
@@ -231,6 +233,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Cannot open this project", str(e))
             return False
         self.loaded = loaded
+        self._printed, self._last_search = None, None            # the texts and the search belong to what was read
         self.tree.clear()
         self._nodes.clear()
         self._trails.clear()
@@ -529,13 +532,21 @@ class MainWindow(QMainWindow):
             self._inform("Nothing to search", "This project has no event text yet. Open a project with events first.")
             return
         folder = self.loaded.folder
-        texts = self._run_long("Printing the text", lambda progress: viewmodel.printed_texts(self.loaded, progress))
-        request = None
+        if self._printed is None or self._printed[0] is not self.loaded:      # printed once for each reading of the project
+            printed = self._run_long("Printing the text", lambda progress: viewmodel.printed_texts(self.loaded, progress))
+            self._printed = (self.loaded, printed)
+        texts = self._printed[1]
+        request = self._last_search                              # the search as it was left, if it was
         while True:
             dialog = SearchDialog(texts, self, request=request)
             accepted = self._run_dialog(dialog)
-            request = dialog.request
+            request, place, state = dialog.request, dialog.place, dialog.state
             self._dispose(dialog)
+            if state is not None:
+                self._last_search = state
+            if place is not None:
+                self._show_place(place)
+                return
             if not accepted or request is None:
                 self.statusBar().showMessage("Nothing was changed.")
                 return
@@ -799,6 +810,27 @@ class MainWindow(QMainWindow):
             self.uses.addItem(QListWidgetItem(use.text))
         self.statusBar().showMessage("Click a row to see it in the tree." if found.uses else found.heading)
 
+    def _show_place(self, match) -> None:
+        """Select the page (or common event) of a found place in the tree."""
+        route = viewmodel.locate_place(self.loaded, match.file, match.owner, match.page)
+        if route is None:
+            self.statusBar().showMessage(f"{match.file}: {match.where} is not shown in the tree. "
+                                         "The project may have changed since the search.")
+            return
+        self._select_route(route)
+        self.statusBar().showMessage(f"Showing {match.file} · {match.where}. "
+                                     "Edit → Find and replace in the whole project… opens your search again.")
+
+    def _select_route(self, route) -> None:
+        item = self.tree.invisibleRootItem()
+        for position in route:
+            if item is not self.tree.invisibleRootItem():
+                self._expanded(item)                          # fills the commands of a page that was not opened yet
+                self.tree.expandItem(item)
+            item = item.child(position)
+        self.tree.setCurrentItem(item)
+        self.tree.scrollToItem(item)
+
     def _jump(self, row: int) -> None:
         """Show the use of row `row` in the tree: open the page, select the command."""
         if row < 0 or row >= len(self._found) or self.loaded is None:
@@ -808,11 +840,4 @@ class MainWindow(QMainWindow):
         if route is None:
             self.statusBar().showMessage(f"{use.file}: this place is not shown in the tree (it has no commands).")
             return
-        item = self.tree.invisibleRootItem()
-        for position in route:
-            if item is not self.tree.invisibleRootItem():
-                self._expanded(item)                          # fills the commands of a page that was not opened yet
-                self.tree.expandItem(item)
-            item = item.child(position)
-        self.tree.setCurrentItem(item)
-        self.tree.scrollToItem(item)
+        self._select_route(route)

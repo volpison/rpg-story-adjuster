@@ -208,6 +208,25 @@ def locate(loaded: Loaded, file: str, path: tuple):
     return None
 
 
+def locate_place(loaded: Loaded, file: str, owner: int, page: int):
+    """Where an event, common event or troop (`owner` is its number) and its page sit in the tree, as the child
+    positions to follow from the top: the page, or the common event itself (page 0). None when the tree does not show
+    it (the project changed since the text was printed, or the place has no commands)."""
+    for fi, file_node in enumerate(loaded.tree):
+        if file_node.title != file:
+            continue
+        for oi, node in enumerate(file_node.children):
+            if node.number != owner:
+                continue
+            if node.expandable:
+                return (fi, oi)
+            for pi, child in enumerate(node.children):
+                if child.number == page:
+                    return (fi, oi, pi)
+            return (fi, oi)                      # the event is there, the page is not: the nearest place
+    return None
+
+
 def _descend(loaded: Loaded, node: explore.Node, record: int) -> tuple:
     """The positions of the commands, from the page down, that hold the record (as deep as the tree goes)."""
     route = []

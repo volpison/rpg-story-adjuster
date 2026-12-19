@@ -28,6 +28,13 @@ class FindTests(unittest.TestCase):
                                                                           (9, 'event 3 "Elsie Shop" \u00b7 page 1')])
         self.assertEqual((found.total, found.files, found.truncated), (4, 1, False))
 
+    def test_a_match_knows_the_number_of_its_event_and_page(self):
+        found = ts.find({"Map001.json": TEXT}, "ask").matches[0]
+        self.assertEqual((found.owner, found.page), (3, 1))
+        common = 'file "CommonEvents.json"\ncommon event 7 "A"\n  comment\n    |ask|\nend common event\nend file\n'
+        found = ts.find({"CommonEvents.json": common}, "ask").matches[0]
+        self.assertEqual((found.owner, found.page), (7, 0))
+
     def test_never_inside_the_bars_or_the_heading_lines(self):
         for needle in ("|", "page", "file", "Shop"):
             self.assertEqual(ts.find({"Map001.json": TEXT}, needle).total, 0, needle)
