@@ -940,6 +940,15 @@ class WindowLogic(unittest.TestCase):
         self.assertEqual(len(self.FakeSearch.opened), 1, "the search came back after a failed Apply")
         self.assertIsNone(win._last_search)
 
+    def test_a_page_that_is_gone_is_not_reported_as_shown(self):
+        vm = self.window.viewmodel
+        win = self.text_project_window([None])
+        win._select_route = lambda route: None
+        win._show_place(vm.textsearch.Match("Map001.json", 1, 0, 1, "x", 'event 3 · page 9', 3, 9))
+        self.assertIn("(its page 9 is not there any more)", win.statusBar().last)
+        win._show_place(vm.textsearch.Match("Map001.json", 1, 0, 1, "x", 'event 3 · page 1', 3, 1))
+        self.assertNotIn("not there any more", win.statusBar().last)
+
     def test_a_place_that_is_no_longer_in_the_tree_says_so(self):
         vm = self.window.viewmodel
         win = self.text_project_window([None])

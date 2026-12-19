@@ -818,7 +818,10 @@ class MainWindow(QMainWindow):
                                          "The project may have changed since the search.")
             return
         self._select_route(route)
-        self.statusBar().showMessage(f"Showing {match.file} · {match.where}. "
+        exact = len(route) == (3 if match.page else 2)            # a page that is gone leaves the event selected
+        shown = f"{match.file} · {match.where}" if exact else \
+            f"{match.file} · {match.where.split(' · ')[0]} (its page {match.page} is not there any more)"
+        self.statusBar().showMessage(f"Showing {shown}. "
                                      "Edit → Find and replace in the whole project… opens your search again.")
 
     def _select_route(self, route) -> None:
