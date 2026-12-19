@@ -333,7 +333,7 @@ def apply_change(preview: Preview, confirm: bool, progress: Callable | None = No
         lines.append("The search had gaps (a file that could not be read, or commands the tool does not know), so "
                      "other uses of the old number may remain: see the notes in the preview.")
     lines.append("Backup of the originals: " + str(result["folder"]))
-    lines.append("To put everything back: Edit > Undo last change.")
+    lines.append("To put everything back: Edit > Undo and backups.")
     return Outcome(True, tuple(lines))
 
 
@@ -558,7 +558,7 @@ def apply_text_change(preview: TextPreview, progress: Callable | None = None) ->
         "Checked after writing: no other file changed, every changed list says what your text said, and the "
         "changed files print and read back.",
         "Backup of the originals: " + str(result["folder"]),
-        "To put everything back: Edit > Undo last change."))
+        "To put everything back: Edit > Undo and backups."))
 
 
 @dataclass(frozen=True)

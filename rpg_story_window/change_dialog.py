@@ -22,7 +22,7 @@ class ChangeDialog(QDialog):
         self.look = ViewController(view, on_view, self.text, numbers=False)
         self.text.setPlainText("\n".join(preview.lines))
         self.note = QLabel("Close RPG Maker MZ before applying: it could overwrite the changed files when it saves. "
-                           "A backup is made first, and Edit > Undo last change puts everything back.")
+                           "A backup is made first, and Edit > Undo and backups puts everything back.")
         self.note.setWordWrap(True)
         self.confirm = QCheckBox("I have read what stays on the old number, and want to apply anyway")
         self.confirm.setVisible(preview.needs_confirmation)
