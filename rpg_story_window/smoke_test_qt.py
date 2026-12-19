@@ -806,9 +806,25 @@ def main() -> int:
                         box.show_place()
                         assert box.place is not None and box.state is not None
                     return False
+                # the state is what is typed now; unticked places only count while the list belongs to the word
+                probe = SearchDialog(texts)
+                probe.find_edit.setText("Elsie")
+                probe.find()
+                probe.items[0][0].setCheckState(0, Qt.CheckState.Unchecked)
+                probe.find_edit.setText("Bob")                            # typed, Find not pressed
+                probe.word_box.setChecked(True)
+                state = probe._state()
+                assert (state.needle, state.whole_word, state.skip) == ("Bob", True, frozenset()), state
+                probe.find_edit.setText("")
+                probe.reject()
+                assert probe.state is not None and probe.state.needle == "", "closing with an empty word kept the old one"
+                probe.close()
                 win._run_dialog = show_then_reopen
+                win.search.setText("zzzz-no-row-has-this")              # the box above the tree hides every row
                 win.find_and_replace()
                 pump()
+                assert win.search.text() == "", "the filter still hides the place that was shown"
+                assert not win._hidden(win.tree.currentItem()), "the selected place is hidden"
                 current = win.tree.currentItem()
                 assert current is not None, "nothing selected in the tree"
                 shown = current.text(0)

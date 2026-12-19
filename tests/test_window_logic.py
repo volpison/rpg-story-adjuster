@@ -76,6 +76,12 @@ class Item:
     def setHidden(self, hidden):
         self.hidden = hidden
 
+    def isHidden(self):
+        return self.hidden
+
+    def parent(self):
+        return None
+
     def child(self, position):
         return self.kids[position]
 
@@ -913,6 +919,27 @@ class WindowLogic(unittest.TestCase):
         self.assertEqual([opened[1] for opened in self.FakeSearch.opened], [None, state])
         self.assertIs(win._printed[0], win.loaded)
 
+    def test_an_empty_word_clears_the_kept_search_and_a_failed_apply_ends_the_flow(self):
+        vm = self.window.viewmodel
+        kept = vm.SearchRequest("Elsie", "Bob")
+        win = self.text_project_window([("place", None, kept), None])
+        win._show_place = lambda match: None
+        win.find_and_replace()
+        self.assertEqual(win._last_search, kept)
+        self.FakeSearch.script = [("place", None, vm.SearchRequest(""))]      # cleared the word, then closed
+        win.find_and_replace()
+        self.assertIsNone(win._last_search)
+        # a failed Apply reads the project again: nothing of the old search may be used for another round
+        win = self.text_project_window([vm.SearchRequest("Elsie", "Bob"), vm.SearchRequest("Elsie", "Bob")])
+        real = vm.apply_text_change
+        vm.apply_text_change = lambda preview, progress=None: type("O", (), {"ok": False, "lines": ["failed"]})()
+        try:
+            win.find_and_replace()
+        finally:
+            vm.apply_text_change = real
+        self.assertEqual(len(self.FakeSearch.opened), 1, "the search came back after a failed Apply")
+        self.assertIsNone(win._last_search)
+
     def test_a_place_that_is_no_longer_in_the_tree_says_so(self):
         vm = self.window.viewmodel
         win = self.text_project_window([None])
@@ -929,6 +956,7 @@ class WindowLogic(unittest.TestCase):
         self.assertEqual(vm.locate_place(win.loaded, "Map001.json", 3, 1), (names.index("Map001.json"), 1, 0))
         self.assertEqual(vm.locate_place(win.loaded, "CommonEvents.json", 1, 0), (names.index("CommonEvents.json"), 0))
         self.assertEqual(vm.locate_place(win.loaded, "Map001.json", 3, 9), (names.index("Map001.json"), 1))   # nearest
+        self.assertIsNone(vm.locate_place(win.loaded, "Map001.json", 3, 1, twin=1))                        # no second one
         self.assertIsNone(vm.locate_place(win.loaded, "Map001.json", 77, 1))
         self.assertIsNone(vm.locate_place(win.loaded, "Nowhere.json", 1, 1))
 

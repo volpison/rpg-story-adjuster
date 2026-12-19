@@ -35,6 +35,12 @@ class FindTests(unittest.TestCase):
         found = ts.find({"CommonEvents.json": common}, "ask").matches[0]
         self.assertEqual((found.owner, found.page), (7, 0))
 
+    def test_owners_with_the_same_number_are_told_apart(self):
+        text = ('file "Map001.json"\nevent 5 "A"\n  page 1\n    |go|\n  end page\nend event\n'
+                'event 5 "B"\n  page 1\n    |go|\n  end page\nend event\nend file\n')
+        found = ts.find({"Map001.json": text}, "go").matches
+        self.assertEqual([(m.owner, m.twin) for m in found], [(5, 0), (5, 1)])
+
     def test_never_inside_the_bars_or_the_heading_lines(self):
         for needle in ("|", "page", "file", "Shop"):
             self.assertEqual(ts.find({"Map001.json": TEXT}, needle).total, 0, needle)

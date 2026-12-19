@@ -31,6 +31,7 @@ class Match:
     where: str                                   # "event 3 \"Innkeeper\" · page 1" (or "" when above any event)
     owner: int = 0                               # the number of that event, common event or troop (0: none)
     page: int = 0                                # the page number (0: a common event has no pages)
+    twin: int = 0                                # 0 for the first owner with that number in the file, 1 for the next...
 
     @property
     def key(self) -> tuple:
@@ -81,12 +82,15 @@ def _scan(texts: dict, needle: str, match_case: bool, whole_word: bool, everywhe
     for file, text in texts.items():
         where = ""
         owner = ""
-        owner_number = page_number = 0
+        owner_number = page_number = twin = 0
+        seen: dict = {}                              # owners met so far, by word and number: ids can repeat in a file
         for number, line in enumerate(text.split("\n"), 1):
             found = _OWNER.match(line)
             if found:
                 owner = f"{found['word']} {found['number']}" + (f" {found['name']}" if found["name"] else "")
                 where, owner_number, page_number = owner, int(found["number"]), 0
+                twin = seen.get((found["word"], owner_number), 0)
+                seen[(found["word"], owner_number)] = twin + 1
                 continue
             found = _PAGE.match(line)
             if found:
@@ -99,7 +103,7 @@ def _scan(texts: dict, needle: str, match_case: bool, whole_word: bool, everywhe
             low, high = span
             for hit in regex.finditer(line, low, high):
                 if hit.end() > hit.start():
-                    yield Match(file, number, hit.start(), hit.end(), line, where, owner_number, page_number)
+                    yield Match(file, number, hit.start(), hit.end(), line, where, owner_number, page_number, twin)
 
 
 def find(texts: dict, needle: str, match_case: bool = False, whole_word: bool = False,

@@ -542,8 +542,8 @@ class MainWindow(QMainWindow):
             accepted = self._run_dialog(dialog)
             request, place, state = dialog.request, dialog.place, dialog.state
             self._dispose(dialog)
-            if state is not None:
-                self._last_search = state
+            if state is not None:                                # an empty word clears what was kept
+                self._last_search = state if state.needle else None
             if place is not None:
                 self._show_place(place)
                 return
@@ -566,10 +566,10 @@ class MainWindow(QMainWindow):
             outcome = self._run_long("Changing the project",
                                      lambda progress: viewmodel.apply_text_change(preview, progress), writes=True)
             self._inform("Changed" if outcome.ok else "The change failed", "\n".join(outcome.lines))
-            self.open_project(str(folder), keep_place=True)       # what is on disk now
-            if outcome.ok:
+            self.open_project(str(folder), keep_place=True)       # what is on disk now: the texts and the search of
+            if outcome.ok:                                        # this loop belong to the reading before, so it ends
                 self.statusBar().showMessage(outcome.lines[0] if outcome.lines else "")
-                return
+            return
 
     def _run_texts_editor(self, texts, typed: dict):
         """Show the tabs; the texts to preview ({file: text}), or None when it was closed. One place to replace in tests."""
@@ -812,7 +812,7 @@ class MainWindow(QMainWindow):
 
     def _show_place(self, match) -> None:
         """Select the page (or common event) of a found place in the tree."""
-        route = viewmodel.locate_place(self.loaded, match.file, match.owner, match.page)
+        route = viewmodel.locate_place(self.loaded, match.file, match.owner, match.page, match.twin)
         if route is None:
             self.statusBar().showMessage(f"{match.file}: {match.where} is not shown in the tree. "
                                          "The project may have changed since the search.")
@@ -829,7 +829,18 @@ class MainWindow(QMainWindow):
                 self.tree.expandItem(item)
             item = item.child(position)
         self.tree.setCurrentItem(item)
+        if self._hidden(item) and self.search.text():
+            self.search.clear()                               # the box above the tree hides rows: show them all
+            self.tree.setCurrentItem(item)
         self.tree.scrollToItem(item)
+
+    @staticmethod
+    def _hidden(item) -> bool:
+        while item is not None:
+            if item.isHidden():
+                return True
+            item = item.parent()
+        return False
 
     def _jump(self, row: int) -> None:
         """Show the use of row `row` in the tree: open the page, select the command."""

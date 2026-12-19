@@ -164,13 +164,16 @@ class SearchDialog(QDialog):
         self.state = self._state()
         self.reject()
 
-    def _state(self):
-        """The search as it stands (word, options, what is unticked), or None when nothing was searched."""
-        if self.searched is None or not self.searched.needle:
-            return None
-        skip = {match.key for row, match in self.items if row.checkState(0) != Qt.CheckState.Checked}
-        return viewmodel.SearchRequest(self.searched.needle, self.replace_edit.text(), self.searched.match_case,
-                                       self.searched.whole_word, self.searched.everywhere, frozenset(skip))
+    def _state(self) -> viewmodel.SearchRequest:
+        """The search as it stands: what is typed and set now (the word may be empty) and, when the list still
+        belongs to it, what is unticked. Unticked places belong to the search that listed them: if the word or an
+        option was changed after Find, they are not carried over."""
+        request = self._request()
+        if self.searched is not None and request.criteria == self.searched.criteria:
+            skip = {match.key for row, match in self.items if row.checkState(0) != Qt.CheckState.Checked}
+            request = viewmodel.SearchRequest(request.needle, request.replacement, request.match_case,
+                                              request.whole_word, request.everywhere, frozenset(skip))
+        return request
 
     def reject(self) -> None:
         if self.state is None:
