@@ -812,7 +812,7 @@ class MainWindow(QMainWindow):
 
     def _show_place(self, match) -> None:
         """Select the page (or common event) of a found place in the tree."""
-        route = viewmodel.locate_place(self.loaded, match.file, match.owner, match.page, match.twin)
+        route = viewmodel.locate_place(self.loaded, match.file, match.owner, match.page, match.owner_slot, match.page_slot)
         if route is None:
             self.statusBar().showMessage(f"{match.file}: {match.where} is not shown in the tree. "
                                          "The project may have changed since the search.")

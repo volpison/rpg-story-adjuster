@@ -208,22 +208,23 @@ def locate(loaded: Loaded, file: str, path: tuple):
     return None
 
 
-def locate_place(loaded: Loaded, file: str, owner: int, page: int, twin: int = 0):
+def locate_place(loaded: Loaded, file: str, owner: int, page: int, owner_slot: int = 0, page_slot: int = 0):
     """Where an event, common event or troop (`owner` is its number) and its page sit in the tree, as the child
     positions to follow from the top: the page, or the common event itself (page 0). None when the tree does not show
-    it (the project changed since the text was printed, or the place has no commands). A file can hold several owners
-    with the same number: `twin` says which of them (0 for the first)."""
+    it (the project changed since the text was printed, or the place has no commands). The slots are those of the
+    match (`textsearch.Match`): the position of the row among the file's rows and of the page among its pages. They
+    are checked against the numbers, so a tree that no longer fits the text gives None, not another place."""
     for fi, file_node in enumerate(loaded.tree):
         if file_node.title != file:
             continue
-        same = [(oi, node) for oi, node in enumerate(file_node.children) if node.number == owner]
-        for oi, node in same[twin:twin + 1]:
-            if node.expandable:
-                return (fi, oi)
-            for pi, child in enumerate(node.children):
-                if child.number == page:
-                    return (fi, oi, pi)
-            return (fi, oi)                      # the event is there, the page is not: the nearest place
+        if owner_slot >= len(file_node.children) or file_node.children[owner_slot].number != owner:
+            return None
+        node = file_node.children[owner_slot]
+        if node.expandable:
+            return (fi, owner_slot)
+        if page_slot < len(node.children) and node.children[page_slot].number == page:
+            return (fi, owner_slot, page_slot)
+        return (fi, owner_slot)                      # the event is there, the page is not: the nearest place
     return None
 
 

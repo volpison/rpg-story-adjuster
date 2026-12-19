@@ -35,11 +35,14 @@ class FindTests(unittest.TestCase):
         found = ts.find({"CommonEvents.json": common}, "ask").matches[0]
         self.assertEqual((found.owner, found.page), (7, 0))
 
-    def test_owners_with_the_same_number_are_told_apart(self):
-        text = ('file "Map001.json"\nevent 5 "A"\n  page 1\n    |go|\n  end page\nend event\n'
-                'event 5 "B"\n  page 1\n    |go|\n  end page\nend event\nend file\n')
+    def test_slots_follow_the_tree_rows_that_merge_owners_with_the_same_number_and_name(self):
+        def event(number, name, pages):
+            body = "".join(f"  page {p}\n    |go|\n  end page\n" for p in range(1, pages + 1))
+            return f'event {number} "{name}"\n{body}end event\n'
+        text = 'file "Map001.json"\n' + event(4, "X", 1) + event(5, "A", 2) + event(5, "A", 1) + event(5, "B", 1) + "end file\n"
         found = ts.find({"Map001.json": text}, "go").matches
-        self.assertEqual([(m.owner, m.twin) for m in found], [(5, 0), (5, 1)])
+        self.assertEqual([(m.owner, m.page, m.owner_slot, m.page_slot) for m in found],
+                         [(4, 1, 0, 0), (5, 1, 1, 0), (5, 2, 1, 1), (5, 1, 1, 2), (5, 1, 2, 0)])
 
     def test_never_inside_the_bars_or_the_heading_lines(self):
         for needle in ("|", "page", "file", "Shop"):

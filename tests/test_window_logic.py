@@ -940,13 +940,45 @@ class WindowLogic(unittest.TestCase):
         self.assertEqual(len(self.FakeSearch.opened), 1, "the search came back after a failed Apply")
         self.assertIsNone(win._last_search)
 
+    def test_every_match_of_merged_and_repeated_owners_is_found_in_the_tree(self):
+        """The printed matches go through `locate_place` against the real tree (events 5 A, 5 A, 5 B in one map)."""
+        import copy
+        from tests import fixtures
+        vm = self.window.viewmodel
+        data = fixtures.project_data()
+        events = data["Map001.json"]["events"]
+        template = events[1]
+        made = []
+        for name in ("A", "A", "B"):
+            event = copy.deepcopy(template)
+            event["id"], event["name"] = 5, name
+            event["pages"][0]["list"] = [fixtures.command(108, [f"go {name}"]), fixtures.command(0, [])]
+            event["pages"][1]["list"] = [fixtures.command(108, [f"go {name} again"]), fixtures.command(0, [])]
+            made.append(event)
+        data["Map001.json"]["events"] = [None, events[1], events[2], None, None] + made
+        fixtures.write_project(self.folder, data)
+        win = self.change_window()
+        texts = vm.printed_texts(win.loaded)
+        found = vm.search_texts(texts, vm.SearchRequest("go ")).matches
+        self.assertEqual(len(found), 6)
+        file_node = next(n for n in win.loaded.tree if n.title == "Map001.json")
+        seen = []
+        for match in found:
+            route = vm.locate_place(win.loaded, match.file, match.owner, match.page, match.owner_slot, match.page_slot)
+            self.assertIsNotNone(route, match)
+            node = file_node.children[route[1]]
+            self.assertEqual(node.title, f"event 5 ({match.text.strip()[4]})")        # the right row (A or B)
+            self.assertEqual(len(route), 3)
+            seen.append(route[1:])
+        self.assertEqual(seen, [(2, 0), (2, 1), (2, 2), (2, 3), (3, 0), (3, 1)])        # A's four pages, then B's two
+
     def test_a_page_that_is_gone_is_not_reported_as_shown(self):
         vm = self.window.viewmodel
         win = self.text_project_window([None])
         win._select_route = lambda route: None
-        win._show_place(vm.textsearch.Match("Map001.json", 1, 0, 1, "x", 'event 3 · page 9', 3, 9))
+        win._show_place(vm.textsearch.Match("Map001.json", 1, 0, 1, "x", 'event 3 · page 9', 3, 9, 1, 9))
         self.assertIn("(its page 9 is not there any more)", win.statusBar().last)
-        win._show_place(vm.textsearch.Match("Map001.json", 1, 0, 1, "x", 'event 3 · page 1', 3, 1))
+        win._show_place(vm.textsearch.Match("Map001.json", 1, 0, 1, "x", 'event 3 · page 1', 3, 1, 1, 0))
         self.assertNotIn("not there any more", win.statusBar().last)
 
     def test_a_place_that_is_no_longer_in_the_tree_says_so(self):
@@ -962,10 +994,11 @@ class WindowLogic(unittest.TestCase):
         win = self.text_project_window([None])
         tree = win.loaded.tree
         names = [node.title for node in tree]
-        self.assertEqual(vm.locate_place(win.loaded, "Map001.json", 3, 1), (names.index("Map001.json"), 1, 0))
+        self.assertEqual(vm.locate_place(win.loaded, "Map001.json", 3, 1, 1, 0), (names.index("Map001.json"), 1, 0))
         self.assertEqual(vm.locate_place(win.loaded, "CommonEvents.json", 1, 0), (names.index("CommonEvents.json"), 0))
-        self.assertEqual(vm.locate_place(win.loaded, "Map001.json", 3, 9), (names.index("Map001.json"), 1))   # nearest
-        self.assertIsNone(vm.locate_place(win.loaded, "Map001.json", 3, 1, twin=1))                        # no second one
+        self.assertEqual(vm.locate_place(win.loaded, "Map001.json", 3, 9, 1, 0), (names.index("Map001.json"), 1))   # nearest
+        self.assertIsNone(vm.locate_place(win.loaded, "Map001.json", 3, 1, owner_slot=5))                  # no such row
+        self.assertIsNone(vm.locate_place(win.loaded, "Map001.json", 3, 1, owner_slot=0))                  # row 0 is event 1
         self.assertIsNone(vm.locate_place(win.loaded, "Map001.json", 77, 1))
         self.assertIsNone(vm.locate_place(win.loaded, "Nowhere.json", 1, 1))
 
