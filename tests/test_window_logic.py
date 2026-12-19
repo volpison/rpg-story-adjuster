@@ -934,6 +934,20 @@ class WindowLogic(unittest.TestCase):
         self.assertEqual(short([f"M{n}" for n in range(102)]), "M0, M1, M2 and 99 more")
         self.assertEqual(short(["A", "B", "C"], shown=1), "A and 2 more")
 
+    def test_a_number_change_of_many_files_is_described_short_after_apply(self):
+        vm = self.window.viewmodel
+        names = [f"Map{n:03}.json" for n in range(9)]
+        real = vm.apply_plan
+        vm.apply_plan = lambda *a, **k: {"files": names, "numbers": 9, "splits": 0, "folder": "b"}
+        try:
+            preview = type("P", (), {"folder": self.folder, "plan": type("Pl", (), {"left": (), "incomplete": ()})(),
+                                     "parts": None})()
+            outcome = vm.apply_change(preview, True)
+        finally:
+            vm.apply_plan = real
+        self.assertEqual(outcome.lines[0], "Done: 9 numbers changed in 9 files (Map000.json, Map001.json, "
+                                           "Map002.json and 6 more).")
+
     def test_a_long_change_is_described_short_in_the_backups_and_after_apply(self):
         vm = self.window.viewmodel
         names = [f"Map{n:03}.json" for n in range(102)]

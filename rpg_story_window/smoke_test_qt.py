@@ -560,6 +560,7 @@ def main() -> int:
             seen = []
             dialog.run_names = seen.append                  # do not open a real modal window here
             dialog.show_files()
+            assert dialog.names_dialog is None, "the finished small window is still held"
             names_box = seen[0]
             assert names_box.names == names and names_box.list.count() == 30, names_box.list.count()
             names_box.filter.setText("map02")

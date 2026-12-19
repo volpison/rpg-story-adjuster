@@ -301,7 +301,7 @@ def apply_change(preview: Preview, confirm: bool, progress: Callable | None = No
         return Outcome(False, (_BACKUP_TROUBLE.format(error=e),))
     files = result["files"]
     lines = [f"Done: {result['numbers']} {'number' if result['numbers'] == 1 else 'numbers'} changed in "
-             f"{len(files)} {'file' if len(files) == 1 else 'files'} ({', '.join(files)})."]
+             f"{len(files)} {'file' if len(files) == 1 else 'files'} ({short_files(files)})."]
     if result.get("splits"):
         lines.append(f"{result['splits']} {'range' if result['splits'] == 1 else 'ranges'} of IDs split into "
                      "several commands.")

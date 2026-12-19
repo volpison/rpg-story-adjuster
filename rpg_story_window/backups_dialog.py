@@ -74,7 +74,13 @@ class BackupsDialog(QDialog):
             return
         self.names_dialog = NameListDialog(
             "Files of this change", f"The change from {row.when} changed {len(row.files)} files.", row.files, self)
-        self.run_names(self.names_dialog)
+        try:
+            self.run_names(self.names_dialog)
+        finally:                                            # closing only hides it: give it back to Qt, as the window does
+            later = getattr(self.names_dialog, "deleteLater", None)
+            if callable(later):
+                later()
+            self.names_dialog = None
 
     def _accept(self) -> None:
         self.chosen = self.current_row()
