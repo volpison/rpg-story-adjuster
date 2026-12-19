@@ -4,7 +4,7 @@ that is showing) and only selects; it never changes the text. What matches is de
 `rpg_story_adjuster.textsearch` (pure, tested without a screen); this file only connects it to Qt."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut, QTextCursor
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QWidget
 
@@ -32,6 +32,12 @@ class FindBar(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.edit = None
+        self._document = None                              # the document whose changes refresh the count
+        self._escape = None                                # Esc at the level of the dialog, on while the bar is open
+        self._later = QTimer(self)
+        self._later.setSingleShot(True)
+        self._later.setInterval(150)                       # a big text is not searched at every key
+        self._later.timeout.connect(self.refresh_count)
         self.box = _Box()
         self.box.setPlaceholderText("Find in this text")
         self.box.setClearButtonEnabled(True)
@@ -67,10 +73,27 @@ class FindBar(QWidget):
             shortcut = QShortcut(QKeySequence(keys), dialog)
             shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
             shortcut.activated.connect(action)
+        self._escape = QShortcut(QKeySequence("Esc"), dialog)      # whatever has the focus: the bar closes, not the dialog
+        self._escape.setContext(Qt.ShortcutContext.WindowShortcut)
+        self._escape.activated.connect(self.close_bar)
+        self._escape.setEnabled(not self.isHidden())
+
+    def setVisible(self, visible: bool) -> None:
+        super().setVisible(visible)
+        if self._escape is not None:
+            self._escape.setEnabled(visible)               # with the bar closed, Esc leaves the dialog as usual
 
     def set_edit(self, edit) -> None:
         """The text to look in (another tab came forward): the count is worked out again for it."""
+        if self._document is not None:
+            try:
+                self._document.contentsChanged.disconnect(self._later.start)
+            except (RuntimeError, TypeError):              # the document is gone already
+                pass
         self.edit = edit
+        self._document = edit.document() if edit is not None else None
+        if self._document is not None:
+            self._document.contentsChanged.connect(self._later.start)
         self.typed()
 
     # -- opening and closing -----------------------------------------------------------------------------------
@@ -125,6 +148,19 @@ class FindBar(QWidget):
             self.count.setText("")
             return
         self._show(found, offsets)
+
+    def refresh_count(self) -> None:
+        """The text changed (typing, Undo, a reload from the own editor): count again and move nothing."""
+        if self.edit is None or self.isHidden() or not self.box.text():
+            return
+        text = self.edit.toPlainText()
+        cursor = self.edit.textCursor()
+        found = textsearch.position(text, self.box.text(), editorstyle.from_utf16(text, cursor.selectionStart()),
+                                    editorstyle.from_utf16(text, cursor.selectionEnd()), **self._options())
+        if not found.total:
+            self.count.setText("Not found")
+        else:
+            self.count.setText(f"{found.number} of {found.total}" if found.number else f"{found.total} found")
 
     def go_next(self) -> None:
         self._go(False)

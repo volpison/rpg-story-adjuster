@@ -669,6 +669,23 @@ def main() -> int:
             bar.whole_word.setChecked(True)
             pump()
             assert bar.count.text().endswith(" of 3"), bar.count.text()
+            bar.box.setText("Elsie")
+            bar.match_case.setChecked(False)
+            bar.whole_word.setChecked(False)
+            pump()
+            assert bar._escape.isEnabled(), "Esc is not taken by the open bar"
+            cursor = one.editor.textCursor()
+            cursor.removeSelectedText()
+            one.editor.setTextCursor(cursor)
+            assert bar._later.isActive(), "a change of the text does not refresh the count"
+            bar.refresh_count()
+            assert bar.count.text() == "4 found", bar.count.text()    # one place was deleted; none is selected now
+            one.editor.undo()                                         # the deleted place is back
+            bar.refresh_count()
+            assert bar.count.text() == "5 found" or bar.count.text().endswith(" of 5"), bar.count.text()
+            bar._escape.activated.emit()                              # Esc with the focus anywhere in the dialog
+            assert bar.isHidden() and not bar._escape.isEnabled(), "Esc did not close the bar"
+            bar.open_bar()
             bar.box.setText("zzz")
             assert bar.count.text() == "Not found"
             bar.box.setText("")
@@ -686,7 +703,10 @@ def main() -> int:
             pump()
             assert two.find.count.text() == "1 of 2" and two.editors["B.json"].textCursor().selectedText() == "one", \
                 "the bar did not follow the tab"
-            assert not two.changed
+            first_tab = two.editors["A.json"]
+            first_tab.setPlainText("")                              # a tab that is not showing: no count for it
+            assert two.find.count.text() == "1 of 2", two.find.count.text()
+            assert two.changed, "the emptied tab is not marked"
             two.close()
             s.note = "one text and two tabs; Next, Previous, wrapping, options, an emoji before a place"
 

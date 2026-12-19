@@ -190,3 +190,11 @@ def step(text: str, needle: str, start: int, end: int, backwards: bool = False, 
         if span[0] >= end:
             return Step(span, number, len(spans))
     return Step(spans[0], 1, len(spans))
+
+
+def position(text: str, needle: str, start: int, end: int, match_case: bool = False, whole_word: bool = False) -> Step:
+    """Where a selection `start`..`end` stands among the places, without going anywhere: the number of the place that
+    is exactly selected (0 when none is) and how many there are. For a count that must follow the text as it changes."""
+    spans = occurrences(text, needle, match_case, whole_word)
+    number = next((n for n, span in enumerate(spans, 1) if span == (start, end)), 0)
+    return Step(None, number, len(spans))

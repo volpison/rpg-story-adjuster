@@ -144,6 +144,11 @@ class FindBoxTests(unittest.TestCase):
         wrapped = ts.step(self.T, "elsie", 30, 30, stay=True)
         self.assertEqual(wrapped.span, (0, 5))
 
+    def test_position_counts_without_going_anywhere(self):
+        self.assertEqual(ts.position(self.T, "elsie", 10, 15), ts.Step(None, 2, 4))
+        self.assertEqual(ts.position(self.T, "elsie", 11, 11), ts.Step(None, 0, 4))      # a cursor, no place selected
+        self.assertEqual(ts.position("", "elsie", 0, 0), ts.Step(None, 0, 0))          # the text was emptied
+
     def test_nothing_found(self):
         self.assertEqual(ts.step(self.T, "zzz", 0, 0), ts.Step(None, 0, 0))
         self.assertEqual(ts.step(self.T, "", 0, 0), ts.Step(None, 0, 0))

@@ -972,3 +972,5 @@ Follow-up (review of the pull request): the kept search is what the controls say
 **Why.** Looking for a word in the text being edited should not need a trip through the project-wide search, which skips headings and `#` lines and works on the saved project, not on what was typed.
 
 **Left out.** Replace inside the editor (the project-wide find and replace does it, checked and undoable), highlighting every place at once, and regular expressions (nothing in a typed word is a pattern, as everywhere else). The search is over the whole text of the editor, unlike the project-wide search, because it looks at what the person sees.
+
+Follow-up (review of the pull request): Esc is a window-level shortcut that is on only while the bar is open (the box's own key handling missed the case where a button or the text had the focus, and Esc then reached the dialog's reject); the count is refreshed from the document's `contentsChanged` after 150 ms (`textsearch.position`: where the selection stands, going nowhere), and the bar disconnects the document of the tab it leaves.
