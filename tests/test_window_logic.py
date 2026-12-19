@@ -847,12 +847,42 @@ class WindowLogic(unittest.TestCase):
         after = {p.name: p.read_bytes() for p in self.folder.glob("*.json")}
         self.assertEqual({n for n in before if before[n] != after[n]}, {"CommonEvents.json", "Map001.json"})
         self.assertIn(b"Hello Bob!", after["Map001.json"])
+        top = self.FakeDialog.shown[0].lines[:3]                          # the summary above the diff
+        self.assertEqual(top[0], 'Find and replace: "Elsie" -> "Bob" (match case)')
+        self.assertEqual(top[2], "Would really change: 2 command lists in 2 files: CommonEvents.json (1), Map001.json (1).")
+        self.assertEqual(top[1], "Ticked: 2 places in 2 files: CommonEvents.json (1), Map001.json (1).")
         self.assertIn(b'"Elsie"', after["Map001.json"])                  # the speaker is not a text line: left alone
         self.assertEqual(self.messages[-1][0], "Changed")
         self.assertEqual(self.FakeSearch.deleted, [True])
         win._confirm = lambda title, text: True
         win.undo_change()
         self.assertEqual({p.name: p.read_bytes() for p in self.folder.glob("*.json")}, before)
+
+    class _Plan:
+        """What the summary reads of a plan: the changed lists, each with its file."""
+        def __init__(self, *files):
+            self.changes = tuple(type("C", (), {"file": f})() for f in files)
+
+    def test_the_summary_counts_the_ticked_places_and_takes_the_changes_from_the_plan(self):
+        vm = self.window.viewmodel
+        texts = {"A.json": "      |Elsie, Elsie|\n      |Elsie|", "B.json": "      |none|"}
+        every = vm.replace_summary(texts, vm.SearchRequest("elsie", "Bob", whole_word=True),
+                                   self._Plan("A.json", "A.json"))
+        self.assertEqual(every[:3], ('Find and replace: "elsie" -> "Bob" (whole word)',
+                                     "Ticked: 3 places in 1 file: A.json (3).",
+                                     "Would really change: 2 command lists in 1 file: A.json (2)."))
+        first = vm.search_texts(texts, vm.SearchRequest("elsie")).matches[0]
+        some = vm.replace_summary(texts, vm.SearchRequest("elsie", "", skip=frozenset({first.key})),
+                                  self._Plan("A.json"))
+        self.assertEqual(some[1:3], ("Ticked: 2 places in 1 file: A.json (2).",
+                                     "Would really change: 1 command list in 1 file: A.json (1)."))
+
+    def test_a_place_the_parser_ignores_is_not_counted_as_a_change(self):
+        vm = self.window.viewmodel
+        texts = {"A.json": "    wait 3", "B.json": "      |wait|"}
+        lines = vm.replace_summary(texts, vm.SearchRequest("wait", " wait", everywhere=True), self._Plan("B.json"))
+        self.assertEqual(lines[1:3], ("Ticked: 2 places in 2 files: A.json (1), B.json (1).",
+                                      "Would really change: 1 command list in 1 file: B.json (1)."))
 
     def test_a_replacement_equal_to_the_text_is_refused_as_nothing_to_change(self):
         vm = self.window.viewmodel
