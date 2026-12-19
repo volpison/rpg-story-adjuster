@@ -543,7 +543,7 @@ class MainWindow(QMainWindow):
                 changed = viewmodel.replaced_texts(texts, request)
                 preview = self._run_long("Checking the replacement", lambda progress, now=changed: viewmodel.preview_texts_change(
                     folder, now, progress))
-                preview = dataclasses.replace(preview, lines=viewmodel.replace_summary(texts, request) + preview.lines)
+                preview = dataclasses.replace(preview, lines=viewmodel.replace_summary(texts, request, preview.plan) + preview.lines)
             except ProjectError as e:
                 self._inform("Cannot replace", str(e))
                 continue

@@ -425,35 +425,35 @@ def replaced_texts(texts: dict, request: SearchRequest) -> dict:
     return changed
 
 
-def replace_summary(texts: dict, request: SearchRequest) -> tuple:
-    """Lines for the top of a find-and-replace preview: what was asked, and how many places in which files will be
-    changed, so the person can compare it with the diff below (which hides the lines around a change)."""
+def replace_summary(texts: dict, request: SearchRequest, plan) -> tuple:
+    """Lines for the top of a find-and-replace preview: what was asked, the places ticked, and what the checked plan
+    says would really change (command lists and files), so the person can compare it with the diff below it, which
+    hides the lines around a change. The second count comes from the plan, not from the words: the parser ignores
+    some changes (a space before a command, a replacement equal to the text), and only the plan knows."""
     options = [name for name, on in (("match case", request.match_case), ("whole word", request.whole_word),
                                      ("also names and choices", request.everywhere)) if on]
     asked = f'Find and replace: "{request.needle}" -> "{request.replacement}"' + (f" ({', '.join(options)})" if options else "")
     ticked: dict = {}
-    changing: dict = {}
     for match in textsearch.find(texts, request.needle, request.match_case, request.whole_word,
                                  request.everywhere).matches:
-        if match.key in request.skip:
-            continue
-        ticked[match.file] = ticked.get(match.file, 0) + 1
-        if match.text[match.start:match.end] != request.replacement:      # "elsie" -> "Elsie" on "Elsie" is no change
-            changing[match.file] = changing.get(match.file, 0) + 1
+        if match.key not in request.skip:
+            ticked[match.file] = ticked.get(match.file, 0) + 1
+    changing: dict = {}
+    for change in plan.changes:
+        changing[change.file] = changing.get(change.file, 0) + 1
 
     def count(n: int, word: str) -> str:
         return f"{n} {word}" if n == 1 else f"{n} {word}s"
 
     def listed(counts: dict) -> str:
         return ", ".join(f"{file} ({number})" for file, number in counts.items())
-    places, changes = sum(ticked.values()), sum(changing.values())
-    line = f"{count(places, 'place')} ticked in {count(len(ticked), 'file')}"
-    if changes == places:
-        line += f": {listed(ticked)}."
-    else:
-        line += (f"; {changes} of them would change, in {count(len(changing), 'file')}"
-                 + (f": {listed(changing)}." if changing else ".") + " The others already read as the replacement.")
-    return (asked, line, "The diff below shows each change with a few lines around it.", "")
+    lists = sum(changing.values())
+    return (asked,
+            f"Ticked: {count(sum(ticked.values()), 'place')} in {count(len(ticked), 'file')}: {listed(ticked)}.",
+            f"Would really change: {count(lists, 'command list')} in {count(len(changing), 'file')}: {listed(changing)}.",
+            "A place can leave its list as it was (the replacement is the same as the text, or only spacing that the "
+            "program ignores changes). The diff below shows each change with a few lines around it.",
+            "")
 
 
 @dataclass(frozen=True)
