@@ -495,6 +495,20 @@ class WindowLogic(unittest.TestCase):
         self.assertEqual(win.uses.rows, [])
         self.assertEqual(win.uses_heading.text, "old")                      # nothing was searched
 
+    def test_typing_in_the_search_box_searches_nothing_until_enter_or_the_button(self):
+        win = self.make()
+        calls = []
+        win._filter_tree = calls.append
+        win._search_typed("p")
+        win._search_typed("power")
+        self.assertEqual(calls, [])                                         # no search at each letter
+        win._search_typed("")
+        win._search_typed("   ")
+        self.assertEqual(calls, ["", ""])                                   # an emptied box shows everything again
+        win.search = types.SimpleNamespace(text=lambda: "power")
+        win.run_search()
+        self.assertEqual(calls[-1], "power")
+
     def test_the_tree_search_keeps_matching_rows_and_what_leads_to_them(self):
         win = self.make()
         win._filter_tree("innkeeper")
@@ -680,6 +694,25 @@ class WindowLogic(unittest.TestCase):
         win._restore_place(place)
         self.assertLess(events.index("read"), events.index("search"))
         self.assertEqual(win._trail_of(win.tree.current), trail)
+
+    def test_a_word_typed_but_not_searched_is_not_applied_when_the_tree_is_read_again(self):
+        win = self.make()
+        self.open_rows(win)
+        calls = []
+        win._filter_tree = calls.append
+        boxes = []                                                        # what is written back into the search box
+        win.search = types.SimpleNamespace(text=lambda: "zzzz-no-match", setText=boxes.append, clear=lambda: None)
+        place = win._place()                                              # a draft in the box, nothing searched
+        self.assertEqual((place[2], place[4]), ("zzzz-no-match", ""))
+        win._restore_place(place)
+        self.assertEqual(calls, [], "a draft was searched after Apply or Undo")
+        self.assertEqual(boxes, ["zzzz-no-match"])                        # ... but the box gets the draft back
+        win._applied_search = "innkeeper"                                 # searched earlier, and a new word started
+        place = win._place()
+        self.assertEqual((place[2], place[4]), ("zzzz-no-match", "innkeeper"))
+        win._restore_place(place)
+        self.assertEqual(calls, ["innkeeper"])                            # the box keeps the draft, the tree the search
+        self.assertEqual(boxes, ["zzzz-no-match", "zzzz-no-match"])
 
     def test_the_edit_button_names_what_will_be_edited(self):
         win = self.make()

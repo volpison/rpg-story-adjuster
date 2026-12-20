@@ -206,16 +206,54 @@ def main() -> int:
             pump()
             names = win.pick.count()
             first = win.tree.topLevelItem(0).text(0)
-            win.search.setText(first[:4].lower())
-            pump()
-            assert not win.tree.topLevelItem(0).isHidden()
+            tops = lambda: [win.tree.topLevelItem(i) for i in range(win.tree.topLevelItemCount())]    # noqa: E731
+            before_place = win._place()                      # this step opens and closes rows: the next steps get theirs back
             win.search.setText("zzzz-nothing-matches")
             pump()
-            assert all(win.tree.topLevelItem(i).isHidden() for i in range(win.tree.topLevelItemCount()))
+            assert not any(item.isHidden() for item in tops()), "typing alone searched"      # only Enter or the button search
+            win.search.returnPressed.emit()                                                 # Enter in the box, by itself
+            pump()
+            assert all(item.isHidden() for item in tops()), "Enter did not search"
+            win.search.setText("")                                                          # an emptied box shows everything
+            pump()
+            assert not any(item.isHidden() for item in tops())
+            win.search.setText("zzzz-nothing-matches")
+            win.search_button.click()                                                       # the Search button, by itself
+            pump()
+            assert all(item.isHidden() for item in tops()), "the Search button did not search"
             win.search.setText("")
             pump()
-            assert not any(win.tree.topLevelItem(i).isHidden() for i in range(win.tree.topLevelItemCount()))
-            s.note = f"{names} named switches"
+            assert not any(item.isHidden() for item in tops())
+            query = first[:4].lower()
+            win.search.setText(query)
+            win.search.returnPressed.emit()
+            pump()
+            top = win.tree.topLevelItem(0)
+            assert not top.isHidden(), "the search hid the row it was made from"
+            win.tree.expandItem(top)                                                        # two levels open, a row selected
+            assert top.childCount() > 0
+            child = None
+            for position in range(top.childCount()):                                        # an event with no commands (an empty
+                win.tree.expandItem(top.child(position))                                    # common event) has nothing to close
+                if top.child(position).childCount() > 0:
+                    child = top.child(position)
+                    break
+            assert child is not None and child.isExpanded(), "no nested row to close"
+            win.tree.setCurrentItem(child)
+            pump()
+            selected_trail = win._trail_of(win.tree.currentItem())
+            win.collapse_all()                                                              # View, Collapse all rows
+            still = [i.text(0) for i in walk_items(win.tree.invisibleRootItem()) if i.isExpanded()]
+            assert not still, still
+            assert win.tree.currentItem() is not None and win._trail_of(win.tree.currentItem()) == selected_trail, \
+                "Collapse all changed the selected row"
+            assert win.search.text() == query, "Collapse all touched the search box"
+            win.search.setText("")
+            pump()
+            win.collapse_all()
+            win._restore_place(before_place)                                                # the rows the next steps use
+            pump()
+            s.note = f"{names} named switches; Enter and the button search, an emptied box shows all, Collapse all"
 
         with step("the preview dialog: enabled only when the plan can be applied (and confirmed)") as s:
             from rpg_story_window.change_dialog import ChangeDialog
@@ -296,6 +334,7 @@ def main() -> int:
                 kept = next((item for item in walk_items(win.tree.invisibleRootItem())
                              if win._node_of(item) is not None and win._node_of(item).kind not in ("file", "owner", "page")
                              and item.parent() is not None and item.parent().isExpanded()), None)
+                assert kept is not None, "no open command row to keep: the checks below would be skipped"
                 role = 0x0100
                 kept_trail = win._trail_of(kept) if kept is not None else None
                 opened_before = sorted((win._trail_of(i) for i in walk_items(win.tree.invisibleRootItem()) if i.isExpanded()), key=repr)
@@ -823,10 +862,12 @@ def main() -> int:
                 rows = {win.tree.topLevelItem(i).text(0): win.tree.topLevelItem(i) for i in range(win.tree.topLevelItemCount())}
                 assert "Map001.json  —  Campus" in rows and "Map002.json  —  Campus › Campus_Night" in rows, list(rows)
                 win.search.setText("campus_night")                              # the name of a map finds its row
+                win.run_search()
                 pump()
                 shown = [t for t, item in rows.items() if not item.isHidden()]
                 assert shown == ["Map002.json  —  Campus › Campus_Night"], shown
                 win.search.setText("campus")                                    # the name of a folder finds all below it
+                win.run_search()
                 pump()
                 assert not any(item.isHidden() for t, item in rows.items() if t.startswith("Map00")), "a map under Campus is hidden"
                 win.search.setText("")
@@ -961,6 +1002,7 @@ def main() -> int:
                 probe.close()
                 win._run_dialog = show_then_reopen
                 win.search.setText("zzzz-no-row-has-this")              # the box above the tree hides every row
+                win.run_search()
                 win.find_and_replace()
                 pump()
                 assert win.search.text() == "", "the filter still hides the place that was shown"
