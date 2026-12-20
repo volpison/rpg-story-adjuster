@@ -61,7 +61,7 @@ class MainWindow(QMainWindow):
         self.pick.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)   # a list to choose from
         self.pick.setPlaceholderText("a number or a name")
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search the tree (names of files, events, pages)")
+        self.search.setPlaceholderText("Search the tree (names of files, maps, events, pages)")
         self.search.setClearButtonEnabled(True)
         self.find_button = QPushButton("Find where used")
         self.new_number = QLineEdit()                        # the number to give it
@@ -260,7 +260,7 @@ class MainWindow(QMainWindow):
     def _fill(self, parent: QTreeWidgetItem, nodes, trail: tuple = ()) -> None:
         twins: dict = {}
         for node in nodes:
-            item = QTreeWidgetItem([viewmodel.title_of(node), node.summary])
+            item = QTreeWidgetItem([viewmodel.title_of(node, self.loaded.maps if self.loaded else None), node.summary])
             key = self._next_key
             self._next_key += 1
             self._nodes[key] = node

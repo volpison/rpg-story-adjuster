@@ -232,6 +232,53 @@ def system_names(folder: Path) -> dict:
     return out
 
 
+@dataclass(frozen=True)
+class MapName:
+    """What MapInfos.json says about one map: its name and where it sits in the editor's map tree."""
+    name: str                                            # as the editor shows it ("" when it has none)
+    path: tuple                                          # the names from the top map down to this one
+    parent: int = 0                                      # the id of the map it sits under (0: the top level)
+    order: int = 0                                       # its place in the editor's list (editor only)
+
+
+def map_names(folder: Path) -> dict:
+    """{"Map028.json": MapName} from MapInfos.json, for display only. Empty for a file that is missing or cannot be
+    read; an entry that is not a map is left out; a parent that is missing, or a loop of parents, ends the path
+    there. Reads only, never raises. (`expanded`, `scrollX` and `scrollY` are the editor's own state: not read.)"""
+    try:
+        data = json.loads((Path(folder) / "MapInfos.json").read_bytes().decode("utf-8-sig"))
+    except (OSError, ValueError, RecursionError):
+        return {}
+    if not isinstance(data, list):
+        return {}
+    entries: dict = {}
+    for entry in data:
+        number = entry.get("id") if isinstance(entry, dict) else None
+        if isinstance(number, int) and not isinstance(number, bool) and number > 0:
+            entries[number] = entry
+
+    def label(number: int, entry: dict) -> str:
+        name = entry.get("name")
+        return name.strip() if isinstance(name, str) and name.strip() else f"Map{number:03d}"
+
+    out: dict = {}
+    for number, entry in entries.items():
+        path, seen, here = [], set(), number
+        while here in entries and here not in seen:        # up through the parents, never in a loop
+            seen.add(here)
+            path.append(label(here, entries[here]))
+            parent = entries[here].get("parentId")
+            here = parent if isinstance(parent, int) and not isinstance(parent, bool) else 0
+        parent_id = entry.get("parentId")
+        order = entry.get("order")
+        name = entry.get("name")
+        out[f"Map{number:03d}.json"] = MapName(
+            name.strip() if isinstance(name, str) else "", tuple(reversed(path)),
+            parent_id if isinstance(parent_id, int) and not isinstance(parent_id, bool) else 0,
+            order if isinstance(order, int) and not isinstance(order, bool) else 0)
+    return out
+
+
 def _system(folder: Path) -> tuple:
     """(limits, sha256 of the System.json bytes that were read, or "" when it could not be read)."""
     try:

@@ -686,6 +686,70 @@ class ViewModelTests(unittest.TestCase):
         self.assertEqual(viewmodel.title_of(raw), "raw 999 []  [raw]")
         self.assertEqual(viewmodel.title_of(explore.Node(explore.COMMAND, "wait 3")), "wait 3")
 
+    def test_load_reads_the_map_names_and_the_picker_says_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = write_project(Path(tmp) / "data")
+            self.assertEqual(viewmodel.load(folder).maps, {})                         # no MapInfos.json: nothing changes
+            self.assertEqual(viewmodel.files_with_text(viewmodel.load(folder))[1][0], "Map001.json")
+            (folder / "MapInfos.json").write_text(json.dumps(
+                [None, {"id": 1, "name": "Hall", "parentId": 0}]), encoding="utf-8")
+            loaded = viewmodel.load(folder)
+            self.assertEqual(loaded.maps["Map001.json"].path, ("Hall",))
+            picks = dict(viewmodel.files_with_text(loaded))
+            self.assertTrue(picks["Map001.json"].startswith("Hall — "), picks["Map001.json"])
+            self.assertFalse(picks["CommonEvents.json"].startswith("Hall"))
+
+    def test_map_properties_name_the_parent_and_the_maps_inside(self):
+        from rpg_story_adjuster.project import MapName
+        maps = {"Map019.json": MapName("Campus", ("Campus",), 0, 1),
+                "Map028.json": MapName("Campus_Night", ("Campus", "Campus_Night"), 19, 149),
+                "Map030.json": MapName("Room", ("Campus", "Campus_Night", "Room"), 28, 150),
+                "Map031.json": MapName("", ("Map031",), 99, 3)}
+        props = lambda name: dict(viewmodel.map_properties(maps, name))             # noqa: E731
+        self.assertEqual(props("Map028.json"), {"map name": "Campus_Night", "map path": "Campus › Campus_Night",
+                                                "parent map": "Map019.json (Campus)",
+                                                "maps inside it": "1: Map030.json (Room)"})
+        self.assertEqual(props("Map019.json")["parent map"], "none (a top-level map)")
+        self.assertNotIn("maps inside it", props("Map030.json"))
+        self.assertEqual(props("Map031.json")["map name"], "(none)")
+        self.assertEqual(props("Map031.json")["parent map"], "Map099.json (not listed in MapInfos.json)")
+        many = dict(maps)
+        for n in range(40, 47):
+            many[f"Map{n:03}.json"] = MapName(f"Kid{n}", ("Campus", f"Kid{n}"), 19, n)
+        self.assertEqual(dict(viewmodel.map_properties(many, "Map019.json"))["maps inside it"],
+                         "8: Map040.json (Kid40), Map041.json (Kid41), Map042.json (Kid42), "
+                         "Map043.json (Kid43) and 4 more")            # in the editor's order, then the rest
+
+    def test_details_of_a_map_file_carry_the_map_lines_only_when_known(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = write_project(Path(tmp) / "data")
+            node = next(n for n in viewmodel.load(folder).tree if n.file == "Map001.json")
+            self.assertNotIn("parent map", dict(viewmodel.details(viewmodel.load(folder), node).properties))
+            (folder / "MapInfos.json").write_text(json.dumps([None, {"id": 1, "name": "Hall", "parentId": 0}]),
+                                                  encoding="utf-8")
+            loaded = viewmodel.load(folder)
+            node = next(n for n in loaded.tree if n.file == "Map001.json")
+            self.assertEqual(dict(viewmodel.details(loaded, node).properties)["map name"], "Hall")
+            common = next(n for n in loaded.tree if n.file == "CommonEvents.json")
+            self.assertNotIn("map name", dict(viewmodel.details(loaded, common).properties))
+
+    def test_a_map_row_says_the_name_and_the_place_from_mapinfos(self):
+        from rpg_story_adjuster.project import MapName
+        maps = {"Map028.json": MapName("Campus_Night", ("Campus", "Campus_Night"), 19, 149),
+                "Map030.json": MapName("", ("Map030",)),
+                "Map032.json": MapName("", ("Campus", "Campus_Night", "Map032"), 28)}
+        file_row = explore.Node(explore.FILE, "Map028.json", file="Map028.json")
+        self.assertEqual(viewmodel.title_of(file_row, maps), "Map028.json  —  Campus › Campus_Night")
+        self.assertEqual(viewmodel.title_of(explore.Node(explore.FILE, "Map032.json", file="Map032.json"), maps),
+                         "Map032.json  —  Campus › Campus_Night › Map032")                  # unnamed, but under other maps
+        self.assertEqual(viewmodel.title_of(file_row), "Map028.json")                        # no MapInfos: as before
+        self.assertEqual(viewmodel.title_of(explore.Node(explore.FILE, "Map030.json", file="Map030.json"), maps),
+                         "Map030.json")                                                      # a map with no name says nothing
+        self.assertEqual(viewmodel.title_of(explore.Node(explore.FILE, "Map031.json", file="Map031.json"), maps),
+                         "Map031.json")                                                      # MapInfos does not know it
+        event = explore.Node(explore.OWNER, "event 1", file="Map028.json")
+        self.assertEqual(viewmodel.title_of(event, maps), "event 1")                         # only file rows
+
 
 if __name__ == "__main__":
     unittest.main()

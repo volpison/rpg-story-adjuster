@@ -986,3 +986,13 @@ Second follow-up: the same delayed recount also runs when the cursor or the sele
 **Left out.** A second button "Undo the last change" in the list (the selected row already is that), and a shortcut (it writes to the project). `viewmodel.last_change` stays, tested, as the answer to "what would Undo pick"; the window no longer calls it, because "the newest row that can be put back" is what the list shows.
 
 Follow-up (review of the pull request): the first version selected the newest row that *can* be put back, which could skip a blocked newer change and offer an older one, a different default from the old Undo (which refused and said why). The selection is now the newest `undoable` row, blocked or not; when it is blocked its button is off and the reason is shown, and the confirmation still names the change. Nothing is ever chosen for the person beyond what the old Undo would have taken.
+
+## 2026-12-19: map names from MapInfos.json, shown only
+
+**What.** `project.map_names` reads `MapInfos.json` (the editor's list of maps) and the window shows, on the row of each map file, its name and the path of names down from the top map (`Campus › Campus_Night`). The tree search matches this text, so a map is found by its name or by the name of a map above it; the picker of several files shows it as well. `MapName` keeps the name, the path, `parentId` and `order`.
+
+**Why.** `Map028.json` says nothing about the map; the game's own names and tree are in `MapInfos.json` and are what a person remembers.
+
+**Left out.** (1) Writing to `MapInfos.json` (renaming a map, moving it): that is a change to a game file, so it would go through `apply` with its own plan, signature check and backup, in a later pull request. (2) A tree arranged like the editor's map tree (the rows stay sorted by file name). (3) `expanded`, `scrollX`, `scrollY` (the editor's own view state, not read; `order` is the map's place in the editor's list and is kept but not shown). (4) Anything that depends on the file in a plan: it is not in a snapshot's signatures, because nothing is written from it.
+
+Added in the same pull request (on the author's request): the Properties box of a map file also says its map name and path, its parent map as a file name (`Map019.json (Campus)`, or "none (a top-level map)", or "not listed in MapInfos.json") and the maps inside it in the editor's `order` (`viewmodel.map_properties`). A click-to-jump from the parent line is left for a later pull request.

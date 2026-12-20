@@ -807,6 +807,43 @@ def main() -> int:
                 s.note = "scratch file outside the game, CRLF read back, folder removed"
 
         if not args.project:
+            with step("map names from MapInfos.json: on the rows of the tree, found by the search, in the file picker") as s:
+                import json as _json
+                named = Path(tmp.name) / "named"
+                named_data = project_data()
+                named_data["Map002.json"] = named_data["Map001.json"]            # a second map file
+                named_folder = write_project(named, named_data)
+                (named_folder / "MapInfos.json").write_text(_json.dumps([
+                    None, {"id": 1, "name": "Campus", "parentId": 0, "order": 1, "expanded": True},
+                    {"id": 2, "name": "Campus_Night", "parentId": 1, "order": 2, "scrollX": 5, "scrollY": 6}]),
+                    encoding="utf-8")
+                before_bytes = (named_folder / "Map001.json").read_bytes()
+                assert win.open_project(str(named_folder)) is True
+                pump()
+                rows = {win.tree.topLevelItem(i).text(0): win.tree.topLevelItem(i) for i in range(win.tree.topLevelItemCount())}
+                assert "Map001.json  —  Campus" in rows and "Map002.json  —  Campus › Campus_Night" in rows, list(rows)
+                win.search.setText("campus_night")                              # the name of a map finds its row
+                pump()
+                shown = [t for t, item in rows.items() if not item.isHidden()]
+                assert shown == ["Map002.json  —  Campus › Campus_Night"], shown
+                win.search.setText("campus")                                    # the name of a folder finds all below it
+                pump()
+                assert not any(item.isHidden() for t, item in rows.items() if t.startswith("Map00")), "a map under Campus is hidden"
+                win.search.setText("")
+                pump()
+                win.tree.setCurrentItem(rows["Map002.json  —  Campus › Campus_Night"])
+                pump()
+                shown = win.properties.toPlainText()
+                assert "map name: Campus_Night" in shown and "parent map: Map001.json (Campus)" in shown, shown
+                win.tree.setCurrentItem(rows["Map001.json  —  Campus"])
+                pump()
+                shown = win.properties.toPlainText()
+                assert "parent map: none" in shown and "maps inside it: 1: Map002.json (Campus_Night)" in shown, shown
+                picks = dict(viewmodel.files_with_text(win.loaded))
+                assert picks["Map002.json"].startswith("Campus › Campus_Night — "), picks["Map002.json"]
+                assert (named_folder / "Map001.json").read_bytes() == before_bytes, "reading MapInfos.json changed a file"
+                s.note = "2 map rows with names and places, the search finds by name, the picker says it too, the Properties box names the parent map"
+
             with step("find and replace in the whole project: the list, the ticks, one preview, one Apply, one Undo") as s:
                 from rpg_story_window.search_dialog import SearchDialog
                 from tests.fixtures import command
