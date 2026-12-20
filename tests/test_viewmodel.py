@@ -786,13 +786,27 @@ class ViewModelTests(unittest.TestCase):
                              [n.title for n in loaded.tree if n.kind == explore.FILE], "the picker lists real files only")
             self.assertFalse(loaded.empty)
 
-    def test_has_events_is_true_unless_the_map_is_known_to_have_none(self):
-        self.assertFalse(viewmodel.has_events({"events": [None], "data": [0]}))
-        self.assertFalse(viewmodel.has_events({"data": [0]}))
-        self.assertFalse(viewmodel.has_events({"events": []}))
-        self.assertTrue(viewmodel.has_events({"events": [None, {"id": 1}]}))
-        self.assertTrue(viewmodel.has_events({"events": {"1": {}}}))                 # a shape that is not a map's: unknown
-        self.assertTrue(viewmodel.has_events([1, 2]))
+    def test_events_of_tells_none_some_and_unknown(self):
+        self.assertEqual(viewmodel.events_of({"events": [None], "data": [0]}), viewmodel.NO_EVENTS)
+        self.assertEqual(viewmodel.events_of({"events": []}), viewmodel.NO_EVENTS)
+        self.assertEqual(viewmodel.events_of({"events": [None, {"id": 1}]}), viewmodel.SOME_EVENTS)
+        self.assertEqual(viewmodel.events_of({"events": {"1": {}}}), viewmodel.SOME_EVENTS)   # not a map's list
+        self.assertEqual(viewmodel.events_of({"data": [0]}), viewmodel.EVENTS_UNKNOWN)         # no list at all
+        self.assertEqual(viewmodel.events_of({"events": None}), viewmodel.EVENTS_UNKNOWN)
+        self.assertEqual(viewmodel.events_of([1, 2]), viewmodel.EVENTS_UNKNOWN)
+
+    def test_map_without_a_list_of_events_is_not_called_empty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = write_project(Path(tmp) / "data")
+            (folder / "Map009.json").write_text(json.dumps({"data": [0]}), encoding="utf-8")
+            (folder / "MapInfos.json").write_text(json.dumps([None, {"id": 9, "name": "Odd", "parentId": 0}]),
+                                                  encoding="utf-8")
+            loaded = viewmodel.load(folder)
+            row = {n.title: n for n in loaded.tree}["Map009.json"]
+            self.assertEqual(row.summary, "no list of events in the file")
+            note = dict(viewmodel.details(loaded, row).properties)["note"]
+            self.assertIn("cannot tell", note)
+            self.assertNotIn("no events", note.lower())
 
     def test_the_folder_counts_are_made_once_for_many_maps(self):
         maps = {f"Map{n:03}.json": MapName(f"M{n}", (f"M{n}",), 1 if n > 1 else 0, n) for n in range(1, 3001)}

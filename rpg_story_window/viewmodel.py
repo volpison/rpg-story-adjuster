@@ -103,7 +103,9 @@ def with_map_rows(tree: tuple, maps: dict, files: dict, parts: dict) -> tuple:
         inside = inside_of[int(name[3:-5])]
         if name not in parts:
             summary = "not in the data folder"
-        elif has_events(files[name]):                                   # events whose commands could not be read
+        elif (state := events_of(files[name])) == EVENTS_UNKNOWN:       # no list of events to go by
+            summary = "no list of events in the file"
+        elif state == SOME_EVENTS:                                      # events whose commands could not be read
             summary = "events, but no commands to show"
         elif inside:
             summary = "no events, a folder for " + (f"{inside} maps" if inside != 1 else "1 map")
@@ -129,20 +131,32 @@ def details(loaded: Loaded, node: explore.Node) -> explore.Inspection:
     return info
 
 
-def has_events(data) -> bool:
-    """Whether a map file holds any event at all, whether or not its commands could be read. A shape that is not a
-    map's counts as having events: nothing may be called "no events" when that is not known to be true."""
+NO_EVENTS, SOME_EVENTS, EVENTS_UNKNOWN = "none", "some", "unknown"
+
+
+def events_of(data) -> str:
+    """What a map file says about its events: `NO_EVENTS` only when it has an `events` list with nothing in it,
+    `SOME_EVENTS` when that list holds an event or is not shaped like a map's list, and `EVENTS_UNKNOWN` when the
+    file has no `events` list at all (missing or null) or is not a map's shape: nothing may be called "no events"
+    or "has events" when that is not known."""
     if not isinstance(data, dict):
-        return True
+        return EVENTS_UNKNOWN
     events = data.get("events")
-    return events is not None and not (isinstance(events, list) and not any(e is not None for e in events))
+    if events is None:
+        return EVENTS_UNKNOWN
+    if isinstance(events, list) and not any(e is not None for e in events):
+        return NO_EVENTS
+    return SOME_EVENTS
 
 
 def map_only_note(loaded: Loaded, node: explore.Node) -> str:
     """What to tell about a row of a map that has no events."""
     if node.file not in loaded.parts:
         return "MapInfos.json lists this map, but its file is not in the data folder."
-    if has_events(loaded.files.get(node.file)):
+    state = events_of(loaded.files.get(node.file))
+    if state == EVENTS_UNKNOWN:
+        return "This map file has no list of events, so the program cannot tell whether the map has any."
+    if state == SOME_EVENTS:
         if any(node.file in sentence for sentence in loaded.problems):
             return ("This map has events, but the tree shows no commands for them. "
                     "The problems listed for the project say why.")
