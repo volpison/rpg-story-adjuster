@@ -206,16 +206,28 @@ def main() -> int:
             pump()
             names = win.pick.count()
             first = win.tree.topLevelItem(0).text(0)
-            win.search.setText(first[:4].lower())
-            pump()
-            assert not win.tree.topLevelItem(0).isHidden()
+            tops = lambda: [win.tree.topLevelItem(i) for i in range(win.tree.topLevelItemCount())]    # noqa: E731
             win.search.setText("zzzz-nothing-matches")
             pump()
-            assert all(win.tree.topLevelItem(i).isHidden() for i in range(win.tree.topLevelItemCount()))
+            assert not any(item.isHidden() for item in tops()), "typing alone searched"      # only Enter or the button search
+            win.search_button.click()
+            pump()
+            assert all(item.isHidden() for item in tops())
+            win.search.setText("")                                                          # an emptied box shows everything
+            pump()
+            assert not any(item.isHidden() for item in tops())
+            win.search.setText(first[:4].lower())
+            win.search.returnPressed.emit()                                                 # Enter in the box
+            pump()
+            assert not win.tree.topLevelItem(0).isHidden()
+            win.tree.expandItem(win.tree.topLevelItem(0))
+            assert win.tree.topLevelItem(0).isExpanded()
+            win.collapse_all()                                                              # View, Collapse all rows
+            assert not any(item.isExpanded() for item in tops()), [(i.text(0), i.isExpanded()) for i in tops()]
+            assert win.search.text() == first[:4].lower(), "Collapse all touched the search box"
             win.search.setText("")
             pump()
-            assert not any(win.tree.topLevelItem(i).isHidden() for i in range(win.tree.topLevelItemCount()))
-            s.note = f"{names} named switches"
+            s.note = f"{names} named switches; Enter and the button search, an emptied box shows all, Collapse all"
 
         with step("the preview dialog: enabled only when the plan can be applied (and confirmed)") as s:
             from rpg_story_window.change_dialog import ChangeDialog
@@ -823,10 +835,12 @@ def main() -> int:
                 rows = {win.tree.topLevelItem(i).text(0): win.tree.topLevelItem(i) for i in range(win.tree.topLevelItemCount())}
                 assert "Map001.json  —  Campus" in rows and "Map002.json  —  Campus › Campus_Night" in rows, list(rows)
                 win.search.setText("campus_night")                              # the name of a map finds its row
+                win.run_search()
                 pump()
                 shown = [t for t, item in rows.items() if not item.isHidden()]
                 assert shown == ["Map002.json  —  Campus › Campus_Night"], shown
                 win.search.setText("campus")                                    # the name of a folder finds all below it
+                win.run_search()
                 pump()
                 assert not any(item.isHidden() for t, item in rows.items() if t.startswith("Map00")), "a map under Campus is hidden"
                 win.search.setText("")
@@ -961,6 +975,7 @@ def main() -> int:
                 probe.close()
                 win._run_dialog = show_then_reopen
                 win.search.setText("zzzz-no-row-has-this")              # the box above the tree hides every row
+                win.run_search()
                 win.find_and_replace()
                 pump()
                 assert win.search.text() == "", "the filter still hides the place that was shown"

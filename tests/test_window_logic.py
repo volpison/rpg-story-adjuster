@@ -495,6 +495,20 @@ class WindowLogic(unittest.TestCase):
         self.assertEqual(win.uses.rows, [])
         self.assertEqual(win.uses_heading.text, "old")                      # nothing was searched
 
+    def test_typing_in_the_search_box_searches_nothing_until_enter_or_the_button(self):
+        win = self.make()
+        calls = []
+        win._filter_tree = calls.append
+        win._search_typed("p")
+        win._search_typed("power")
+        self.assertEqual(calls, [])                                         # no search at each letter
+        win._search_typed("")
+        win._search_typed("   ")
+        self.assertEqual(calls, ["", ""])                                   # an emptied box shows everything again
+        win.search = types.SimpleNamespace(text=lambda: "power")
+        win.run_search()
+        self.assertEqual(calls[-1], "power")
+
     def test_the_tree_search_keeps_matching_rows_and_what_leads_to_them(self):
         win = self.make()
         win._filter_tree("innkeeper")

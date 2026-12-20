@@ -61,8 +61,10 @@ class MainWindow(QMainWindow):
         self.pick.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)   # a list to choose from
         self.pick.setPlaceholderText("a number or a name")
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search the tree (names of files, maps, events, pages)")
+        self.search.setPlaceholderText("Search the tree: type a word, then press Enter or Search (files, maps, events, pages)")
         self.search.setClearButtonEnabled(True)
+        self.search_button = QPushButton("Search")
+        self.search_button.setAutoDefault(False)
         self.find_button = QPushButton("Find where used")
         self.new_number = QLineEdit()                        # the number to give it
         self.new_number.setPlaceholderText("new number")
@@ -114,7 +116,11 @@ class MainWindow(QMainWindow):
         top = QWidget()
         top_layout = QVBoxLayout(top)
         top_layout.setContentsMargins(0, 0, 0, 0)
-        top_layout.addWidget(self.search)
+        search_row = QHBoxLayout()
+        search_row.setContentsMargins(0, 0, 0, 0)
+        search_row.addWidget(self.search, 1)
+        search_row.addWidget(self.search_button)
+        top_layout.addLayout(search_row)
         top_layout.addWidget(self.tree)
         left.addWidget(top)
         left.addWidget(finder)
@@ -154,6 +160,10 @@ class MainWindow(QMainWindow):
         replace_action.triggered.connect(self.find_and_replace)
         edit_menu.addAction(replace_action)
         view_menu = self.menuBar().addMenu("View")
+        collapse_action = QAction("Collapse all rows of the tree", self)     # what a search opened stays open otherwise
+        collapse_action.triggered.connect(self.collapse_all)
+        view_menu.addAction(collapse_action)
+        view_menu.addSeparator()
         colours = view_menu.addMenu("Colours of the text")
         self.theme_actions = {}
         group = QActionGroup(self)
@@ -202,7 +212,9 @@ class MainWindow(QMainWindow):
         self.new_number.returnPressed.connect(self.change_number)
         self.pick.lineEdit().returnPressed.connect(self.find_uses)
         self.kind.currentIndexChanged.connect(self._fill_choices)
-        self.search.textChanged.connect(self._filter_tree)
+        self.search.textChanged.connect(self._search_typed)      # an emptied box shows everything again
+        self.search.returnPressed.connect(self.run_search)       # a word is searched when asked, not at each letter
+        self.search_button.clicked.connect(self.run_search)
         self.uses.currentRowChanged.connect(self._jump)
         self.uses.itemClicked.connect(lambda item: self._jump(self.uses.row(item)))     # also the row already chosen
 
@@ -355,6 +367,7 @@ class MainWindow(QMainWindow):
         item, found = self._row_at(selected) if selected else (None, 0)    # reads the page of the selected row first,
         if typed:
             self.search.setText(typed)                        # so that the search sees its commands, and opens what matches
+            self._filter_tree(typed)
         if found:
             self.tree.setCurrentItem(item)
             self.tree.scrollToItem(item)                      # ... and Qt opens every row above the selected one,
@@ -753,6 +766,27 @@ class MainWindow(QMainWindow):
             self.pick.addItems(viewmodel.choices(self.loaded, viewmodel.KINDS[self.kind.currentIndex()]))
         self.pick.setCurrentIndex(-1)
         self.pick.clearEditText()
+
+    def _search_typed(self, text: str) -> None:
+        """The box changed: nothing is searched while the person types (a word such as "power" would show half the
+        project at "p"), but an emptied box, or the box's own × button, shows every row again."""
+        if not text.strip():
+            self._filter_tree("")
+
+    def collapse_all(self) -> None:
+        """View, Collapse all rows of the tree: every file and event closed again. Nothing is lost: the selected row
+        stays selected (it shows again when its rows are opened) and the search box is left as it is."""
+        def close(item) -> None:                              # row by row: QTreeView.collapseAll only knows the rows laid out
+            for position in range(item.childCount()):
+                child = item.child(position)
+                if child.isExpanded():
+                    child.setExpanded(False)
+                close(child)
+        close(self.tree.invisibleRootItem())                  # (no scrolling to the selected row: that would open its rows)
+
+    def run_search(self) -> None:
+        """Enter in the box, or the Search button."""
+        self._filter_tree(self.search.text())
 
     def _filter_tree(self, text: str) -> None:
         """Show only the rows whose title has `text` in it, and the rows above them. Commands count once their

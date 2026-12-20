@@ -996,3 +996,11 @@ Follow-up (review of the pull request): the first version selected the newest ro
 **Left out.** (1) Writing to `MapInfos.json` (renaming a map, moving it): that is a change to a game file, so it would go through `apply` with its own plan, signature check and backup, in a later pull request. (2) A tree arranged like the editor's map tree (the rows stay sorted by file name). (3) `expanded`, `scrollX`, `scrollY` (the editor's own view state, not read; `order` is the map's place in the editor's list and is kept but not shown). (4) Anything that depends on the file in a plan: it is not in a snapshot's signatures, because nothing is written from it.
 
 Added in the same pull request (on the author's request): the Properties box of a map file also says its map name and path, its parent map as a file name (`Map019.json (Campus)`, or "none (a top-level map)", or "not listed in MapInfos.json") and the maps inside it in the editor's `order` (`viewmodel.map_properties`). A click-to-jump from the parent line is left for a later pull request.
+
+## 2026-12-19: the tree search runs on Enter or a button; Collapse all
+
+**What.** The box above the tree no longer filters at every letter: Enter, or the new Search button, runs `_filter_tree`; an emptied box (backspacing, or the box's × button) still shows every row at once (`_search_typed`). **View → Collapse all rows of the tree** closes every open row, row by row, leaving the selection and the search box alone.
+
+**Why.** On a project of this size one letter ("p") matches half the tree, opens it and costs time on a slow disk; and after a search the opened rows stayed open, each to be closed by hand.
+
+**Left out.** Closing the rows a search opened automatically when the box is emptied (the person may have opened some of them on purpose), an Expand all (a thousand events, each read when opened), and a keyboard shortcut. Two details worth knowing: `QTreeView.collapseAll` only reaches rows that were laid out, so the collapse walks the items; and scrolling to the selected row would reopen its rows, so it does not scroll.
