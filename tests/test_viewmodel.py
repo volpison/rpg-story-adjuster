@@ -733,6 +733,24 @@ class ViewModelTests(unittest.TestCase):
             common = next(n for n in loaded.tree if n.file == "CommonEvents.json")
             self.assertNotIn("map name", dict(viewmodel.details(loaded, common).properties))
 
+    def test_self_parent_and_empty_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = write_project(Path(tmp) / "data")
+            (folder / "Map005.json").write_text(json.dumps({"events": [None], "data": [0]}), encoding="utf-8")
+            (folder / "Map008.json").write_text(json.dumps(
+                {"events": [None, {"id": 1, "name": "E", "pages": []}], "data": [0]}), encoding="utf-8")
+            (folder / "MapInfos.json").write_text(json.dumps([
+                None, {"id": 5, "name": "Loop", "parentId": 5}, {"id": 8, "name": "Bare", "parentId": 0}]), encoding="utf-8")
+            loaded = viewmodel.load(folder)
+            rows = {node.title: node for node in loaded.tree}
+            self.assertEqual(rows["Map005.json"].summary, "no events")
+            note = dict(viewmodel.details(loaded, rows["Map005.json"]).properties)
+            self.assertEqual(note["note"], "This map has no events.")
+            self.assertNotIn("maps inside it", note)
+            bare = dict(viewmodel.details(loaded, rows["Map008.json"]).properties)["note"]
+            self.assertNotIn("problems", bare)
+            self.assertIn("none of them has an event page", bare)
+
     def test_maps_without_events_get_a_row_of_their_own(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = write_project(Path(tmp) / "data")
