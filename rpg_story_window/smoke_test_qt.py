@@ -232,9 +232,13 @@ def main() -> int:
             assert not top.isHidden(), "the search hid the row it was made from"
             win.tree.expandItem(top)                                                        # two levels open, a row selected
             assert top.childCount() > 0
-            child = top.child(0)
-            win.tree.expandItem(child)
-            assert child.isExpanded() and child.childCount() > 0, "no nested row to close"
+            child = None
+            for position in range(top.childCount()):                                        # an event with no commands (an empty
+                win.tree.expandItem(top.child(position))                                    # common event) has nothing to close
+                if top.child(position).childCount() > 0:
+                    child = top.child(position)
+                    break
+            assert child is not None and child.isExpanded(), "no nested row to close"
             win.tree.setCurrentItem(child)
             pump()
             selected_trail = win._trail_of(win.tree.currentItem())
