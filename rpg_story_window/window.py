@@ -30,6 +30,8 @@ USES_HELP = "Choose a switch or variable and its number, then Find where used."
 
 
 class MainWindow(QMainWindow):
+    _applied_search = ""                                      # the word the tree is filtered by (the box may hold another)
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("RPG Story Adjuster")
@@ -328,7 +330,7 @@ class MainWindow(QMainWindow):
         current = self.tree.currentItem()
         selected = self._trail_of(current) if current is not None else None
         typed = self.search.text()
-        return opened, selected, typed if isinstance(typed, str) else "", read
+        return opened, selected, typed if isinstance(typed, str) else "", read, self._applied_search
 
     def _close_rows_except(self, keep: set) -> None:
         def walk(item):
@@ -354,7 +356,8 @@ class MainWindow(QMainWindow):
         return item, found
 
     def _restore_place(self, place) -> None:
-        opened, selected, typed, read = place
+        opened, selected, typed, read, *rest = place
+        applied = rest[0] if rest else ""                     # the word that was searched, which may differ from the box
         for trail in sorted(read, key=len):                   # the search looks at the commands that were read:
             item, found = self._row_at(trail)                 # read those pages again before it runs
             if found == len(trail):
@@ -367,7 +370,8 @@ class MainWindow(QMainWindow):
         item, found = self._row_at(selected) if selected else (None, 0)    # reads the page of the selected row first,
         if typed:
             self.search.setText(typed)                        # so that the search sees its commands, and opens what matches
-            self._filter_tree(typed)
+            if applied:
+                self._filter_tree(applied)                    # what was typed after the last search is not searched
         if found:
             self.tree.setCurrentItem(item)
             self.tree.scrollToItem(item)                      # ... and Qt opens every row above the selected one,
@@ -791,6 +795,7 @@ class MainWindow(QMainWindow):
     def _filter_tree(self, text: str) -> None:
         """Show only the rows whose title has `text` in it, and the rows above them. Commands count once their
         page has been opened."""
+        self._applied_search = text                           # kept apart from the box: the box may hold a word not yet searched
         needle = text.strip().lower()
         root = self.tree.invisibleRootItem()
         for i in range(root.childCount()):

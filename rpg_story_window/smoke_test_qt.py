@@ -207,25 +207,47 @@ def main() -> int:
             names = win.pick.count()
             first = win.tree.topLevelItem(0).text(0)
             tops = lambda: [win.tree.topLevelItem(i) for i in range(win.tree.topLevelItemCount())]    # noqa: E731
+            before_place = win._place()                      # this step opens and closes rows: the next steps get theirs back
             win.search.setText("zzzz-nothing-matches")
             pump()
             assert not any(item.isHidden() for item in tops()), "typing alone searched"      # only Enter or the button search
-            win.search_button.click()
+            win.search.returnPressed.emit()                                                 # Enter in the box, by itself
             pump()
-            assert all(item.isHidden() for item in tops())
+            assert all(item.isHidden() for item in tops()), "Enter did not search"
             win.search.setText("")                                                          # an emptied box shows everything
             pump()
             assert not any(item.isHidden() for item in tops())
-            win.search.setText(first[:4].lower())
-            win.search.returnPressed.emit()                                                 # Enter in the box
+            win.search.setText("zzzz-nothing-matches")
+            win.search_button.click()                                                       # the Search button, by itself
             pump()
-            assert not win.tree.topLevelItem(0).isHidden()
-            win.tree.expandItem(win.tree.topLevelItem(0))
-            assert win.tree.topLevelItem(0).isExpanded()
-            win.collapse_all()                                                              # View, Collapse all rows
-            assert not any(item.isExpanded() for item in tops()), [(i.text(0), i.isExpanded()) for i in tops()]
-            assert win.search.text() == first[:4].lower(), "Collapse all touched the search box"
+            assert all(item.isHidden() for item in tops()), "the Search button did not search"
             win.search.setText("")
+            pump()
+            assert not any(item.isHidden() for item in tops())
+            query = first[:4].lower()
+            win.search.setText(query)
+            win.search.returnPressed.emit()
+            pump()
+            top = win.tree.topLevelItem(0)
+            assert not top.isHidden(), "the search hid the row it was made from"
+            win.tree.expandItem(top)                                                        # two levels open, a row selected
+            assert top.childCount() > 0
+            child = top.child(0)
+            win.tree.expandItem(child)
+            assert child.isExpanded() and child.childCount() > 0, "no nested row to close"
+            win.tree.setCurrentItem(child)
+            pump()
+            selected_trail = win._trail_of(win.tree.currentItem())
+            win.collapse_all()                                                              # View, Collapse all rows
+            still = [i.text(0) for i in walk_items(win.tree.invisibleRootItem()) if i.isExpanded()]
+            assert not still, still
+            assert win.tree.currentItem() is not None and win._trail_of(win.tree.currentItem()) == selected_trail, \
+                "Collapse all changed the selected row"
+            assert win.search.text() == query, "Collapse all touched the search box"
+            win.search.setText("")
+            pump()
+            win.collapse_all()
+            win._restore_place(before_place)                                                # the rows the next steps use
             pump()
             s.note = f"{names} named switches; Enter and the button search, an emptied box shows all, Collapse all"
 
@@ -308,6 +330,7 @@ def main() -> int:
                 kept = next((item for item in walk_items(win.tree.invisibleRootItem())
                              if win._node_of(item) is not None and win._node_of(item).kind not in ("file", "owner", "page")
                              and item.parent() is not None and item.parent().isExpanded()), None)
+                assert kept is not None, "no open command row to keep: the checks below would be skipped"
                 role = 0x0100
                 kept_trail = win._trail_of(kept) if kept is not None else None
                 opened_before = sorted((win._trail_of(i) for i in walk_items(win.tree.invisibleRootItem()) if i.isExpanded()), key=repr)

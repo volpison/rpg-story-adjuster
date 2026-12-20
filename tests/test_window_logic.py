@@ -695,6 +695,22 @@ class WindowLogic(unittest.TestCase):
         self.assertLess(events.index("read"), events.index("search"))
         self.assertEqual(win._trail_of(win.tree.current), trail)
 
+    def test_a_word_typed_but_not_searched_is_not_applied_when_the_tree_is_read_again(self):
+        win = self.make()
+        self.open_rows(win)
+        calls = []
+        win._filter_tree = calls.append
+        win.search = types.SimpleNamespace(text=lambda: "zzzz-no-match", setText=lambda text: None, clear=lambda: None)
+        place = win._place()                                              # a draft in the box, nothing searched
+        self.assertEqual((place[2], place[4]), ("zzzz-no-match", ""))
+        win._restore_place(place)
+        self.assertEqual(calls, [], "a draft was searched after Apply or Undo")
+        win._applied_search = "innkeeper"                                 # searched earlier, and a new word started
+        place = win._place()
+        self.assertEqual((place[2], place[4]), ("zzzz-no-match", "innkeeper"))
+        win._restore_place(place)
+        self.assertEqual(calls, ["innkeeper"])                            # the box keeps the draft, the tree the search
+
     def test_the_edit_button_names_what_will_be_edited(self):
         win = self.make()
         map_file = self.find(win.tree.root, "Map001")
