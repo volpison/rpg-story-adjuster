@@ -1006,3 +1006,15 @@ Added in the same pull request (on the author's request): the Properties box of 
 **Left out.** Closing the rows a search opened automatically when the box is emptied (the person may have opened some of them on purpose), an Expand all (a thousand events, each read when opened), and a keyboard shortcut. Two details worth knowing: `QTreeView.collapseAll` only reaches rows that were laid out, so the collapse walks the items; and scrolling to the selected row would reopen its rows, so it does not scroll.
 
 Follow-up (review of the pull request): after Apply or Undo the tree is filtered again by the word that was *searched* (`MainWindow._applied_search`, set by `_filter_tree`), not by whatever is in the box, which may be a word typed after the last search and never submitted; the box still gets its text back. The smoke test now checks Enter and the Search button each on their own, closes two levels of rows with a selected row, and gives the next steps the rows they use (`_place` / `_restore_place`).
+
+## 2026-12-20: rows for maps without events
+
+**What.** `viewmodel.with_map_rows` adds to the window's tree a row for every map that `MapInfos.json` lists and that has no row of its own: a file with no events (often a map that only serves as a folder for other maps, the top of a branch in the editor's tree), or a file that is not in the data folder. Kind `map without events`; summary "no events, a folder for N maps", "no events" or "not in the data folder"; the Properties box adds the usual map lines and a note. A file that could not be read gets no row (its problem is already told).
+
+**Why.** The parent of a branch was missing from the tree, so a person following the map names (`Campus › Campus_Night`) could not find the map at the top of the path.
+
+**How it stays safe.** A different kind, so nothing that works on files treats it as one: there is no text to edit (`text_to_edit` gives None), the picker of several files and find and replace look only at `explore.FILE` rows, and `Loaded.empty` ignores these rows (a project with no events at all still shows the help text). The rows are made in the window layer; the core `build_tree` and the command line are unchanged.
+
+**Left out.** Showing the folder maps as a real tree (children under their parent), and anything that writes.
+
+Follow-up (review of the pull request): "no events" is said only when the map's own `events` list is empty (`viewmodel.has_events`; `viewmodel.events_of` tells three states: an empty `events` list is "none"; a list with an event, or one not shaped like a map's, is "some"; a file with no `events` list at all (missing or null) or not a map's shape is "unknown", with its own wording, "no list of events in the file"), because a map whose events all have unreadable lists also has no row of its own: it says "events, but no commands to show", and its read problem stays reported. The count of maps under each map is made once (`Counter` of the parent ids), not by a scan for every row, which was quadratic in the number of listed maps.

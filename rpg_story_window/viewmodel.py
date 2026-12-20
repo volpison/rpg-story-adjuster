@@ -7,6 +7,7 @@ command, so the window and the command line cannot disagree."""
 from __future__ import annotations
 
 import tempfile
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -30,6 +31,8 @@ from rpg_story_adjuster.textplan import make_text_plan
 
 KINDS = (SWITCH, VARIABLE)
 
+MAP_ONLY = "map without events"            # a row for a map that MapInfos.json lists and the tree has no events for
+
 
 @dataclass(frozen=True)
 class Loaded:
@@ -45,7 +48,7 @@ class Loaded:
 
     @property
     def empty(self) -> bool:
-        return not self.tree
+        return not any(node.kind == explore.FILE for node in self.tree)      # rows of maps without events do not count
 
 
 @dataclass(frozen=True)
@@ -76,8 +79,40 @@ def load(path, previous: Loaded | None = None, progress: Callable | None = None)
                    + [f"{name} holds a number too large to show (such as 1e400), so it was not read. "
                       f"Fix or remove that number in the file and open the project again." for name in unprintable])
     sentences = unread + tuple(f"{p}." for p in walk.problems)
-    return Loaded(folder, files, walk, explore.build_tree(files, walk), sentences, unread, system_names(folder),
-                  parts, map_names(folder))
+    maps = map_names(folder)
+    tree = with_map_rows(explore.build_tree(files, walk), maps, files, parts)
+    return Loaded(folder, files, walk, tree, sentences, unread, system_names(folder), parts, maps)
+
+
+def inside_counts(maps: dict) -> Counter:
+    """How many maps sit directly under each map id. A map listed as its own parent does not count for itself."""
+    return Counter(info.parent for name, info in maps.items() if info.parent != int(name[3:-5]))
+
+
+def with_map_rows(tree: tuple, maps: dict, files: dict, parts: dict) -> tuple:
+    """The tree plus a row for every map that MapInfos.json lists and that has no events (so no row of its own): often
+    a map that is only a folder for other maps in the editor. The rows come in file-name order among the others.
+    A map whose file could not be read gets none (the problem is already told); one whose file is not in the data
+    folder gets a row that says so. Display only: these rows have no text to edit and no commands."""
+    have = {node.file for node in tree if node.kind == explore.FILE}
+    inside_of = inside_counts(maps)                                     # counted once: how many maps sit under each map
+    extra = []
+    for name in maps:
+        if name in have or (name in parts and name not in files):
+            continue
+        inside = inside_of[int(name[3:-5])]
+        if name not in parts:
+            summary = "not in the data folder"
+        elif (state := events_of(files[name])) == EVENTS_UNKNOWN:       # no list of events to go by
+            summary = "no list of events in the file"
+        elif state == SOME_EVENTS:                                      # events whose commands could not be read
+            summary = "events, but no commands to show"
+        elif inside:
+            summary = "no events, a folder for " + (f"{inside} maps" if inside != 1 else "1 map")
+        else:
+            summary = "no events"
+        extra.append(explore.Node(MAP_ONLY, name, summary, file=name))
+    return tuple(sorted(tree + tuple(extra), key=lambda node: node.title))
 
 
 def children(loaded: Loaded, node: explore.Node) -> tuple:
@@ -90,9 +125,45 @@ def children(loaded: Loaded, node: explore.Node) -> tuple:
 
 def details(loaded: Loaded, node: explore.Node) -> explore.Inspection:
     info = explore.inspect(loaded.files, loaded.walk, node)
-    if node.kind == explore.FILE and node.file in loaded.maps:
-        info = replace(info, properties=tuple(info.properties) + map_properties(loaded.maps, node.file))
+    if node.kind in (explore.FILE, MAP_ONLY) and node.file in loaded.maps:
+        info = replace(info, properties=tuple(info.properties) + map_properties(loaded.maps, node.file)
+                       + ((("note", map_only_note(loaded, node)),) if node.kind == MAP_ONLY else ()))
     return info
+
+
+NO_EVENTS, SOME_EVENTS, EVENTS_UNKNOWN = "none", "some", "unknown"
+
+
+def events_of(data) -> str:
+    """What a map file says about its events: `NO_EVENTS` only when it has an `events` list with nothing in it,
+    `SOME_EVENTS` when that list holds an event or is not shaped like a map's list, and `EVENTS_UNKNOWN` when the
+    file has no `events` list at all (missing or null) or is not a map's shape: nothing may be called "no events"
+    or "has events" when that is not known."""
+    if not isinstance(data, dict):
+        return EVENTS_UNKNOWN
+    events = data.get("events")
+    if events is None:
+        return EVENTS_UNKNOWN
+    if isinstance(events, list) and not any(e is not None for e in events):
+        return NO_EVENTS
+    return SOME_EVENTS
+
+
+def map_only_note(loaded: Loaded, node: explore.Node) -> str:
+    """What to tell about a row of a map that has no events."""
+    if node.file not in loaded.parts:
+        return "MapInfos.json lists this map, but its file is not in the data folder."
+    state = events_of(loaded.files.get(node.file))
+    if state == EVENTS_UNKNOWN:
+        return "This map file has no list of events, so the program cannot tell whether the map has any."
+    if state == SOME_EVENTS:
+        if any(node.file in sentence for sentence in loaded.problems):
+            return ("This map has events, but the tree shows no commands for them. "
+                    "The problems listed for the project say why.")
+        return "This map has events, but none of them has an event page with commands to show."
+    inside = inside_counts(loaded.maps)[int(node.file[3:-5])] > 0
+    return ("This map has no events. It only serves as a folder for other maps (they are the maps inside it)."
+            if inside else "This map has no events.")
 
 
 def map_properties(maps: dict, file: str) -> tuple:
@@ -107,7 +178,7 @@ def map_properties(maps: dict, file: str) -> tuple:
     lines = [("map name", info.name or "(none)"), ("map path", " › ".join(info.path))]
     lines.append(("parent map", named(f"Map{info.parent:03d}.json") if info.parent else "none (a top-level map)"))
     own = int(file[3:-5])
-    inside = sorted((other for other, found in maps.items() if found.parent == own),
+    inside = sorted((other for other, found in maps.items() if found.parent == own and other != file),
                     key=lambda other: (maps[other].order, other))
     if inside:
         lines.append(("maps inside it", f"{len(inside)}: " + short_files([named(other) for other in inside], shown=4)))
@@ -145,7 +216,7 @@ def title_of(node: explore.Node, maps: dict | None = None) -> str:
     """The text of a tree row: the title, marked when the tool only keeps the node exactly as it is. The row of a
     map file also says the map's name and where it sits (from MapInfos.json), which the tree search finds too."""
     title = node.title + ("  [raw]" if node.raw else "")
-    where = map_label(maps, node.file) if node.kind == explore.FILE else ""
+    where = map_label(maps, node.file) if node.kind in (explore.FILE, MAP_ONLY) else ""
     return f"{title}  —  {where}" if where else title
 
 
