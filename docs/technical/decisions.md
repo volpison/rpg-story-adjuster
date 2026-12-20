@@ -1016,3 +1016,5 @@ Follow-up (review of the pull request): after Apply or Undo the tree is filtered
 **How it stays safe.** A different kind, so nothing that works on files treats it as one: there is no text to edit (`text_to_edit` gives None), the picker of several files and find and replace look only at `explore.FILE` rows, and `Loaded.empty` ignores these rows (a project with no events at all still shows the help text). The rows are made in the window layer; the core `build_tree` and the command line are unchanged.
 
 **Left out.** Showing the folder maps as a real tree (children under their parent), and anything that writes.
+
+Follow-up (review of the pull request): "no events" is said only when the map's own `events` list is empty (`viewmodel.has_events`; a shape that is not a map's counts as having events), because a map whose events all have unreadable lists also has no row of its own: it says "events, but no commands to show", and its read problem stays reported. The count of maps under each map is made once (`Counter` of the parent ids), not by a scan for every row, which was quadratic in the number of listed maps.

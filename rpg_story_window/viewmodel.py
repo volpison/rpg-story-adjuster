@@ -7,6 +7,7 @@ command, so the window and the command line cannot disagree."""
 from __future__ import annotations
 
 import tempfile
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -89,13 +90,16 @@ def with_map_rows(tree: tuple, maps: dict, files: dict, parts: dict) -> tuple:
     A map whose file could not be read gets none (the problem is already told); one whose file is not in the data
     folder gets a row that says so. Display only: these rows have no text to edit and no commands."""
     have = {node.file for node in tree if node.kind == explore.FILE}
+    inside_of = Counter(info.parent for info in maps.values())          # counted once: how many maps sit under each map
     extra = []
-    for name, info in maps.items():
+    for name in maps:
         if name in have or (name in parts and name not in files):
             continue
-        inside = sum(1 for other in maps.values() if other.parent == int(name[3:-5]))
+        inside = inside_of[int(name[3:-5])]
         if name not in parts:
             summary = "not in the data folder"
+        elif has_events(files[name]):                                   # events whose commands could not be read
+            summary = "events, but no commands to show"
         elif inside:
             summary = "no events, a folder for " + (f"{inside} maps" if inside != 1 else "1 map")
         else:
@@ -120,10 +124,22 @@ def details(loaded: Loaded, node: explore.Node) -> explore.Inspection:
     return info
 
 
+def has_events(data) -> bool:
+    """Whether a map file holds any event at all, whether or not its commands could be read. A shape that is not a
+    map's counts as having events: nothing may be called "no events" when that is not known to be true."""
+    if not isinstance(data, dict):
+        return True
+    events = data.get("events")
+    return events is not None and not (isinstance(events, list) and not any(e is not None for e in events))
+
+
 def map_only_note(loaded: Loaded, node: explore.Node) -> str:
     """What to tell about a row of a map that has no events."""
     if node.file not in loaded.parts:
         return "MapInfos.json lists this map, but its file is not in the data folder."
+    if has_events(loaded.files.get(node.file)):
+        return ("This map has events, but the tree shows no commands for them. "
+                "The problems listed for the project say why.")
     inside = any(other.parent == int(node.file[3:-5]) for other in loaded.maps.values())
     return ("This map has no events. It only serves as a folder for other maps (they are the maps inside it)."
             if inside else "This map has no events.")

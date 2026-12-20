@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from rpg_story_adjuster import explore  # noqa: E402
-from rpg_story_adjuster.project import ProjectError  # noqa: E402
+from rpg_story_adjuster.project import MapName, ProjectError  # noqa: E402
 from rpg_story_window import viewmodel  # noqa: E402
 from tests.fixtures import command, project_data, write_project  # noqa: E402
 
@@ -738,10 +738,12 @@ class ViewModelTests(unittest.TestCase):
             folder = write_project(Path(tmp) / "data")
             (folder / "Map003.json").write_text(json.dumps({"events": [None], "data": [0]}), encoding="utf-8")   # no events
             (folder / "Map004.json").write_text("{not json", encoding="utf-8")                                   # unreadable
+            (folder / "Map007.json").write_text(json.dumps(                                                      # events, bad list
+                {"events": [None, {"id": 1, "name": "E", "pages": [{"list": "bad"}]}], "data": [0]}), encoding="utf-8")
             (folder / "MapInfos.json").write_text(json.dumps([
                 None, {"id": 1, "name": "Hall", "parentId": 3}, {"id": 3, "name": "\\goodies", "parentId": 0},
                 {"id": 4, "name": "Broken", "parentId": 0}, {"id": 5, "name": "Ghost", "parentId": 3},
-                {"id": 6, "name": "", "parentId": 0}]), encoding="utf-8")
+                {"id": 6, "name": "", "parentId": 0}, {"id": 7, "name": "Odd", "parentId": 0}]), encoding="utf-8")
             loaded = viewmodel.load(folder)
             rows = {node.title: node for node in loaded.tree}
             self.assertEqual([n.title for n in loaded.tree],
@@ -751,6 +753,9 @@ class ViewModelTests(unittest.TestCase):
             self.assertEqual(rows["Map005.json"].summary, "not in the data folder")            # listed, but no file
             self.assertEqual(rows["Map006.json"].summary, "not in the data folder")
             self.assertNotIn("Map004.json", rows, "an unreadable file is told as a problem, not as an empty map")
+            self.assertEqual(rows["Map007.json"].summary, "events, but no commands to show")      # not "no events"
+            self.assertIn("has events", dict(viewmodel.details(loaded, rows["Map007.json"]).properties)["note"])
+            self.assertTrue(any("Map007.json" in p for p in loaded.problems), "the read problem is still told")
             self.assertEqual(rows["Map001.json"].kind, explore.FILE)                            # a map with events: as before
             self.assertEqual(viewmodel.title_of(folder_row, loaded.maps), "Map003.json  —  \\goodies")
             self.assertEqual(viewmodel.title_of(rows["Map006.json"], loaded.maps), "Map006.json")
@@ -762,6 +767,25 @@ class ViewModelTests(unittest.TestCase):
             self.assertEqual([f for f, _ in viewmodel.files_with_text(loaded)],
                              [n.title for n in loaded.tree if n.kind == explore.FILE], "the picker lists real files only")
             self.assertFalse(loaded.empty)
+
+    def test_has_events_is_true_unless_the_map_is_known_to_have_none(self):
+        self.assertFalse(viewmodel.has_events({"events": [None], "data": [0]}))
+        self.assertFalse(viewmodel.has_events({"data": [0]}))
+        self.assertFalse(viewmodel.has_events({"events": []}))
+        self.assertTrue(viewmodel.has_events({"events": [None, {"id": 1}]}))
+        self.assertTrue(viewmodel.has_events({"events": {"1": {}}}))                 # a shape that is not a map's: unknown
+        self.assertTrue(viewmodel.has_events([1, 2]))
+
+    def test_the_folder_counts_are_made_once_for_many_maps(self):
+        maps = {f"Map{n:03}.json": MapName(f"M{n}", (f"M{n}",), 1 if n > 1 else 0, n) for n in range(1, 3001)}
+        parts = {name: object() for name in maps}
+        files = {name: {"events": [None]} for name in maps}
+        import time
+        start = time.perf_counter()
+        tree = viewmodel.with_map_rows((), maps, files, parts)
+        self.assertEqual(len(tree), 3000)
+        self.assertEqual(tree[0].summary, "no events, a folder for 2999 maps")
+        self.assertLess(time.perf_counter() - start, 2.0, "building the rows got slow (a scan for every row?)")
 
     def test_a_project_with_only_listed_maps_and_no_events_is_still_empty(self):
         with tempfile.TemporaryDirectory() as tmp:
