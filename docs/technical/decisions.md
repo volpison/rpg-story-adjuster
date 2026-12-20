@@ -1018,3 +1018,13 @@ Follow-up (review of the pull request): after Apply or Undo the tree is filtered
 **Left out.** Showing the folder maps as a real tree (children under their parent), and anything that writes.
 
 Follow-up (review of the pull request): "no events" is said only when the map's own `events` list is empty (`viewmodel.has_events`; `viewmodel.events_of` tells three states: an empty `events` list is "none"; a list with an event, or one not shaped like a map's, is "some"; a file with no `events` list at all (missing or null) or not a map's shape is "unknown", with its own wording, "no list of events in the file"), because a map whose events all have unreadable lists also has no row of its own: it says "events, but no commands to show", and its read problem stays reported. The count of maps under each map is made once (`Counter` of the parent ids), not by a scan for every row, which was quadratic in the number of listed maps.
+
+## 2026-12-20: `viewmodel.py` becomes the package `viewmodel/` (a pure move)
+
+**What.** The 770-line `rpg_story_window/viewmodel.py` is now a package of the same name: `tree.py`, `usage.py`, `change.py`, `texts.py`, `backups.py` and `outcome.py` (what the others share), and `__init__.py`, which only re-exports the names. `viewmodel.load`, `viewmodel.preview_change` and every other name work as before, so `window.py` and the dialogs did not change. No behaviour changed: every function and class has the same syntax tree as before the move (checked by comparing them), and the unit tests and the smoke test pass as they were.
+
+**Why.** One file held seven jobs (the tree, uses of a number, changing a number, editing text, find and replace, backups, Undo). A review of one of them meant reading all of them, and the reviews of the map rows kept finding small edge cases in a file that was too long to see whole. One reason to change per file (CONVENTIONS).
+
+**How it stays safe.** The parts form a line, not a circle: `outcome` imports nothing of the package, `tree` only `outcome`, and `usage`, `change`, `texts` and `backups` import from `tree` and `outcome`. Moving `Outcome` and `short_files` to `outcome.py` was the one choice that was not just cutting along the old section banners: `change` and `backups` each used a name of the other.
+
+**Left out.** Any change of behaviour, and the same split for `window.py` and `smoke_test_qt.py` (separate pull requests). Three tests that reached a name through the old module now say where it lives: `viewmodel.texts.print_file` and `viewmodel.change.apply_plan` (patched where they are used), and `textsearch` and `explore.Node` imported from the core instead of through `viewmodel`.

@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from rpg_story_adjuster import textsearch  # noqa: E402
 from tests.fixtures import project_data, write_project  # noqa: E402
 
 
@@ -650,7 +651,7 @@ class WindowLogic(unittest.TestCase):
 
     def test_rows_of_one_parent_that_look_alike_get_different_addresses(self):
         win = self.make()
-        node = self.window.viewmodel.explore.Node
+        from rpg_story_adjuster.explore import Node as node
         twins = [node("when", "Map001.json", number=0), node("when", "Map001.json", number=0)]
         parent = self.window.QTreeWidgetItem(["p", ""])
         win._fill(parent, twins, ())
@@ -1023,18 +1024,16 @@ class WindowLogic(unittest.TestCase):
         self.assertEqual(seen, [(2, 0), (2, 1), (2, 2), (2, 3), (3, 0), (3, 1)])        # A's four pages, then B's two
 
     def test_a_page_that_is_gone_is_not_reported_as_shown(self):
-        vm = self.window.viewmodel
         win = self.text_project_window([None])
         win._select_route = lambda route: None
-        win._show_place(vm.textsearch.Match("Map001.json", 1, 0, 1, "x", 'event 3 · page 9', 3, 9, 1, 9))
+        win._show_place(textsearch.Match("Map001.json", 1, 0, 1, "x", 'event 3 · page 9', 3, 9, 1, 9))
         self.assertIn("(its page 9 is not there any more)", win.statusBar().last)
-        win._show_place(vm.textsearch.Match("Map001.json", 1, 0, 1, "x", 'event 3 · page 1', 3, 1, 1, 0))
+        win._show_place(textsearch.Match("Map001.json", 1, 0, 1, "x", 'event 3 · page 1', 3, 1, 1, 0))
         self.assertNotIn("not there any more", win.statusBar().last)
 
     def test_a_place_that_is_no_longer_in_the_tree_says_so(self):
-        vm = self.window.viewmodel
         win = self.text_project_window([None])
-        match = vm.textsearch.Match("Map001.json", 1, 0, 1, "x", "event 99 · page 1", 99, 1)
+        match = textsearch.Match("Map001.json", 1, 0, 1, "x", "event 99 · page 1", 99, 1)
         win._select_route = lambda route: self.fail("selected a place that is not there")
         win._show_place(match)
         self.assertIn("is not shown in the tree", win.statusBar().last)
@@ -1097,14 +1096,14 @@ class WindowLogic(unittest.TestCase):
     def test_a_number_change_of_many_files_is_described_short_after_apply(self):
         vm = self.window.viewmodel
         names = [f"Map{n:03}.json" for n in range(9)]
-        real = vm.apply_plan
-        vm.apply_plan = lambda *a, **k: {"files": names, "numbers": 9, "splits": 0, "folder": "b"}
+        real = vm.change.apply_plan
+        vm.change.apply_plan = lambda *a, **k: {"files": names, "numbers": 9, "splits": 0, "folder": "b"}
         try:
             preview = type("P", (), {"folder": self.folder, "plan": type("Pl", (), {"left": (), "incomplete": ()})(),
                                      "parts": None})()
             outcome = vm.apply_change(preview, True)
         finally:
-            vm.apply_plan = real
+            vm.change.apply_plan = real
         self.assertEqual(outcome.lines[0], "Done: 9 numbers changed in 9 files (Map000.json, Map001.json, "
                                            "Map002.json and 6 more).")
 
