@@ -733,6 +733,44 @@ class ViewModelTests(unittest.TestCase):
             common = next(n for n in loaded.tree if n.file == "CommonEvents.json")
             self.assertNotIn("map name", dict(viewmodel.details(loaded, common).properties))
 
+    def test_maps_without_events_get_a_row_of_their_own(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = write_project(Path(tmp) / "data")
+            (folder / "Map003.json").write_text(json.dumps({"events": [None], "data": [0]}), encoding="utf-8")   # no events
+            (folder / "Map004.json").write_text("{not json", encoding="utf-8")                                   # unreadable
+            (folder / "MapInfos.json").write_text(json.dumps([
+                None, {"id": 1, "name": "Hall", "parentId": 3}, {"id": 3, "name": "\\goodies", "parentId": 0},
+                {"id": 4, "name": "Broken", "parentId": 0}, {"id": 5, "name": "Ghost", "parentId": 3},
+                {"id": 6, "name": "", "parentId": 0}]), encoding="utf-8")
+            loaded = viewmodel.load(folder)
+            rows = {node.title: node for node in loaded.tree}
+            self.assertEqual([n.title for n in loaded.tree],
+                             sorted(n.title for n in loaded.tree), "the rows are in file-name order")
+            folder_row = rows["Map003.json"]
+            self.assertEqual((folder_row.kind, folder_row.summary), (viewmodel.MAP_ONLY, "no events, a folder for 2 maps"))
+            self.assertEqual(rows["Map005.json"].summary, "not in the data folder")            # listed, but no file
+            self.assertEqual(rows["Map006.json"].summary, "not in the data folder")
+            self.assertNotIn("Map004.json", rows, "an unreadable file is told as a problem, not as an empty map")
+            self.assertEqual(rows["Map001.json"].kind, explore.FILE)                            # a map with events: as before
+            self.assertEqual(viewmodel.title_of(folder_row, loaded.maps), "Map003.json  —  \\goodies")
+            self.assertEqual(viewmodel.title_of(rows["Map006.json"], loaded.maps), "Map006.json")
+            props = dict(viewmodel.details(loaded, folder_row).properties)
+            self.assertEqual(props["map name"], "\\goodies")
+            self.assertIn("only serves as a folder for other maps", props["note"])
+            self.assertIn("not in the data folder", dict(viewmodel.details(loaded, rows["Map005.json"]).properties)["note"])
+            self.assertIsNone(viewmodel.text_to_edit(loaded, folder_row), "a map without events has no text to edit")
+            self.assertEqual([f for f, _ in viewmodel.files_with_text(loaded)],
+                             [n.title for n in loaded.tree if n.kind == explore.FILE], "the picker lists real files only")
+            self.assertFalse(loaded.empty)
+
+    def test_a_project_with_only_listed_maps_and_no_events_is_still_empty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = write_project(Path(tmp) / "data", {"Map001.json": {"events": [None], "data": [0]}})
+            (folder / "MapInfos.json").write_text(json.dumps([None, {"id": 1, "name": "Hall"}]), encoding="utf-8")
+            loaded = viewmodel.load(folder)
+            self.assertEqual([n.kind for n in loaded.tree], [viewmodel.MAP_ONLY])
+            self.assertTrue(loaded.empty)
+
     def test_a_map_row_says_the_name_and_the_place_from_mapinfos(self):
         from rpg_story_adjuster.project import MapName
         maps = {"Map028.json": MapName("Campus_Night", ("Campus", "Campus_Night"), 19, 149),

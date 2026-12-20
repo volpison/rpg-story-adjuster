@@ -851,10 +851,13 @@ def main() -> int:
                 named = Path(tmp.name) / "named"
                 named_data = project_data()
                 named_data["Map002.json"] = named_data["Map001.json"]            # a second map file
+                named_data["Map003.json"] = {"events": [None], "data": [0]}          # a map with no events: only a folder
                 named_folder = write_project(named, named_data)
                 (named_folder / "MapInfos.json").write_text(_json.dumps([
                     None, {"id": 1, "name": "Campus", "parentId": 0, "order": 1, "expanded": True},
-                    {"id": 2, "name": "Campus_Night", "parentId": 1, "order": 2, "scrollX": 5, "scrollY": 6}]),
+                    {"id": 2, "name": "Campus_Night", "parentId": 1, "order": 2, "scrollX": 5, "scrollY": 6},
+                    {"id": 3, "name": "Lobby", "parentId": 0, "order": 3},
+                    {"id": 4, "name": "Annex", "parentId": 3, "order": 4}]),                # listed, its file is not there
                     encoding="utf-8")
                 before_bytes = (named_folder / "Map001.json").read_bytes()
                 assert win.open_project(str(named_folder)) is True
@@ -869,9 +872,19 @@ def main() -> int:
                 win.search.setText("campus")                                    # the name of a folder finds all below it
                 win.run_search()
                 pump()
-                assert not any(item.isHidden() for t, item in rows.items() if t.startswith("Map00")), "a map under Campus is hidden"
+                assert not any(rows[t].isHidden() for t in rows if "Campus" in t), "a map under Campus is hidden"
+                assert rows["Map003.json  —  Lobby"].isHidden(), "the search kept a map that does not match"
                 win.search.setText("")
                 pump()
+                folder_row = rows["Map003.json  —  Lobby"]                      # a map that is only a folder has a row too
+                assert folder_row.text(1) == "no events, a folder for 1 map", folder_row.text(1)
+                assert rows["Map004.json  —  Lobby › Annex"].text(1) == "not in the data folder"
+                win.tree.setCurrentItem(folder_row)
+                pump()
+                shown = win.properties.toPlainText()
+                assert "map name: Lobby" in shown and "only serves as a folder for other maps" in shown, shown
+                assert not win.edit_text_button.isEnabled(), "a map without events offers text to edit"
+                assert folder_row.childCount() == 0
                 win.tree.setCurrentItem(rows["Map002.json  —  Campus › Campus_Night"])
                 pump()
                 shown = win.properties.toPlainText()
@@ -882,8 +895,9 @@ def main() -> int:
                 assert "parent map: none" in shown and "maps inside it: 1: Map002.json (Campus_Night)" in shown, shown
                 picks = dict(viewmodel.files_with_text(win.loaded))
                 assert picks["Map002.json"].startswith("Campus › Campus_Night — "), picks["Map002.json"]
+                assert "Map003.json" not in picks and "Map004.json" not in picks, "the picker offers a map without events"
                 assert (named_folder / "Map001.json").read_bytes() == before_bytes, "reading MapInfos.json changed a file"
-                s.note = "2 map rows with names and places, the search finds by name, the picker says it too, the Properties box names the parent map"
+                s.note = "2 map rows with names and places, the search finds by name, the picker says it too, the Properties box names the parent map, a folder map and a missing map have rows"
 
             with step("find and replace in the whole project: the list, the ticks, one preview, one Apply, one Undo") as s:
                 from rpg_story_window.search_dialog import SearchDialog

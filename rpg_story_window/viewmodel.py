@@ -30,6 +30,8 @@ from rpg_story_adjuster.textplan import make_text_plan
 
 KINDS = (SWITCH, VARIABLE)
 
+MAP_ONLY = "map without events"            # a row for a map that MapInfos.json lists and the tree has no events for
+
 
 @dataclass(frozen=True)
 class Loaded:
@@ -45,7 +47,7 @@ class Loaded:
 
     @property
     def empty(self) -> bool:
-        return not self.tree
+        return not any(node.kind == explore.FILE for node in self.tree)      # rows of maps without events do not count
 
 
 @dataclass(frozen=True)
@@ -76,8 +78,30 @@ def load(path, previous: Loaded | None = None, progress: Callable | None = None)
                    + [f"{name} holds a number too large to show (such as 1e400), so it was not read. "
                       f"Fix or remove that number in the file and open the project again." for name in unprintable])
     sentences = unread + tuple(f"{p}." for p in walk.problems)
-    return Loaded(folder, files, walk, explore.build_tree(files, walk), sentences, unread, system_names(folder),
-                  parts, map_names(folder))
+    maps = map_names(folder)
+    tree = with_map_rows(explore.build_tree(files, walk), maps, files, parts)
+    return Loaded(folder, files, walk, tree, sentences, unread, system_names(folder), parts, maps)
+
+
+def with_map_rows(tree: tuple, maps: dict, files: dict, parts: dict) -> tuple:
+    """The tree plus a row for every map that MapInfos.json lists and that has no events (so no row of its own): often
+    a map that is only a folder for other maps in the editor. The rows come in file-name order among the others.
+    A map whose file could not be read gets none (the problem is already told); one whose file is not in the data
+    folder gets a row that says so. Display only: these rows have no text to edit and no commands."""
+    have = {node.file for node in tree if node.kind == explore.FILE}
+    extra = []
+    for name, info in maps.items():
+        if name in have or (name in parts and name not in files):
+            continue
+        inside = sum(1 for other in maps.values() if other.parent == int(name[3:-5]))
+        if name not in parts:
+            summary = "not in the data folder"
+        elif inside:
+            summary = "no events, a folder for " + (f"{inside} maps" if inside != 1 else "1 map")
+        else:
+            summary = "no events"
+        extra.append(explore.Node(MAP_ONLY, name, summary, file=name))
+    return tuple(sorted(tree + tuple(extra), key=lambda node: node.title))
 
 
 def children(loaded: Loaded, node: explore.Node) -> tuple:
@@ -90,9 +114,19 @@ def children(loaded: Loaded, node: explore.Node) -> tuple:
 
 def details(loaded: Loaded, node: explore.Node) -> explore.Inspection:
     info = explore.inspect(loaded.files, loaded.walk, node)
-    if node.kind == explore.FILE and node.file in loaded.maps:
-        info = replace(info, properties=tuple(info.properties) + map_properties(loaded.maps, node.file))
+    if node.kind in (explore.FILE, MAP_ONLY) and node.file in loaded.maps:
+        info = replace(info, properties=tuple(info.properties) + map_properties(loaded.maps, node.file)
+                       + ((("note", map_only_note(loaded, node)),) if node.kind == MAP_ONLY else ()))
     return info
+
+
+def map_only_note(loaded: Loaded, node: explore.Node) -> str:
+    """What to tell about a row of a map that has no events."""
+    if node.file not in loaded.parts:
+        return "MapInfos.json lists this map, but its file is not in the data folder."
+    inside = any(other.parent == int(node.file[3:-5]) for other in loaded.maps.values())
+    return ("This map has no events. It only serves as a folder for other maps (they are the maps inside it)."
+            if inside else "This map has no events.")
 
 
 def map_properties(maps: dict, file: str) -> tuple:
@@ -145,7 +179,7 @@ def title_of(node: explore.Node, maps: dict | None = None) -> str:
     """The text of a tree row: the title, marked when the tool only keeps the node exactly as it is. The row of a
     map file also says the map's name and where it sits (from MapInfos.json), which the tree search finds too."""
     title = node.title + ("  [raw]" if node.raw else "")
-    where = map_label(maps, node.file) if node.kind == explore.FILE else ""
+    where = map_label(maps, node.file) if node.kind in (explore.FILE, MAP_ONLY) else ""
     return f"{title}  —  {where}" if where else title
 
 
