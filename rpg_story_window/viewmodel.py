@@ -133,10 +133,12 @@ def place_key(node: explore.Node) -> tuple:
 
 
 def map_label(maps: dict | None, file: str) -> str:
-    """Where a map file sits in the editor's map tree, in words: "Campus › Campus_Night". Empty when MapInfos.json
-    does not know the file (or has no name for it)."""
+    """Where a map file sits in the editor's map tree, in words: "Campus › Campus_Night". An unnamed map under other
+    maps ends its path with its file stem ("Campus › Map030"), so that a search for a map above it finds it. Empty
+    when MapInfos.json does not know the file, or when the map has no name and no parent (the label would only repeat
+    the file name)."""
     info = (maps or {}).get(file)
-    return " › ".join(info.path) if info is not None and info.name else ""
+    return " › ".join(info.path) if info is not None and (info.name or len(info.path) > 1) else ""
 
 
 def title_of(node: explore.Node, maps: dict | None = None) -> str:

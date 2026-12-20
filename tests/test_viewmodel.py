@@ -736,9 +736,12 @@ class ViewModelTests(unittest.TestCase):
     def test_a_map_row_says_the_name_and_the_place_from_mapinfos(self):
         from rpg_story_adjuster.project import MapName
         maps = {"Map028.json": MapName("Campus_Night", ("Campus", "Campus_Night"), 19, 149),
-                "Map030.json": MapName("", ("Map030",))}
+                "Map030.json": MapName("", ("Map030",)),
+                "Map032.json": MapName("", ("Campus", "Campus_Night", "Map032"), 28)}
         file_row = explore.Node(explore.FILE, "Map028.json", file="Map028.json")
         self.assertEqual(viewmodel.title_of(file_row, maps), "Map028.json  —  Campus › Campus_Night")
+        self.assertEqual(viewmodel.title_of(explore.Node(explore.FILE, "Map032.json", file="Map032.json"), maps),
+                         "Map032.json  —  Campus › Campus_Night › Map032")                  # unnamed, but under other maps
         self.assertEqual(viewmodel.title_of(file_row), "Map028.json")                        # no MapInfos: as before
         self.assertEqual(viewmodel.title_of(explore.Node(explore.FILE, "Map030.json", file="Map030.json"), maps),
                          "Map030.json")                                                      # a map with no name says nothing
