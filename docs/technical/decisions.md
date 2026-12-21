@@ -1066,3 +1066,8 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 **Honest limit.** Checked here on three real maps from the author's game and on invented projects, not on the whole game. The window and a run on the whole game are for the author to try.
 
+**Follow-up, the same day: the first run on the whole game.** The author ran `lint` on all 23,762 command lists: 118 `pictures-partly-erased`, 112 `autorun-never-ends`, 19 `switch-left-on`, no `picture-never-erased`. Too many to read, so the rules were narrowed before they were trusted:
+* `pictures-partly-erased` now needs the list to **end with an erase** and to leave **no more pictures than it erases**. The 118 were mostly "show the GUI" lists (they show many pictures and erase a few while replacing them); the real case (a cleanup that is one short) still matches.
+* `autorun-never-ends` now counts what the page can reach: the common events it calls (each once, transitively) and scripts that write switches, variables or self switches. A page with plugin commands says how many, since one may end it. How many of the 112 this removes is not known here: the game's data was not available, so the author is asked for one or two of the remaining pages.
+* Findings with the same message are shown once with their places: the 19 `switch-left-on` are one template copied into 19 maps (the same switch and variable), so they are one cause.
+

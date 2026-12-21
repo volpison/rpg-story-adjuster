@@ -72,6 +72,7 @@ class _Page:
     extra: tuple                # (key, words) for every condition: the key to compare, the words for the message
     event_key: tuple            # (file, event position); common events have their own key each
     order: int                  # page number within the event (0-based)
+    records: tuple = ()         # what the page can do: its own records and those of the common events it calls
 
     @property
     def keys(self) -> frozenset:
@@ -91,7 +92,7 @@ def lint(files: dict, walk: Walk) -> LintReport:
     findings: list = []
     findings.extend(_pictures_partly_erased(lists, erases))
     findings.extend(_pictures_never_erased(lists, erases))
-    pages = _pages(files, by_path)
+    pages = _pages(files, by_path, common)
     findings.extend(_autorun_never_ends(pages))
     findings.extend(_switch_left_on(pages))
     findings.sort(key=lambda f: (f.rule, f.file, tuple(str(step) for step in f.path)))
@@ -161,6 +162,19 @@ def _numbers(items) -> str:
     return ", ".join(str(n) for n in sorted(items))
 
 
+def _ends_with_erase(cl: CommandList) -> bool:
+    """Is the last picture command of the list an Erase Picture (or a call that may clear)? A list that ends by
+    showing pictures is a setup, and not having erased them is its job."""
+    for record in reversed(cl.records):
+        if record.code == ERASE_PICTURE:
+            return True
+        if record.code == SHOW_PICTURE:
+            return False
+        if record.code == COMMON_EVENT:
+            return True                          # a call at the end may be the cleanup: do not judge
+    return False
+
+
 def _pictures_partly_erased(lists: list, erases: _Erases) -> list:
     out = []
     for cl in lists:
@@ -170,7 +184,7 @@ def _pictures_partly_erased(lists: list, erases: _Erases) -> list:
         erased = erases.of(cl)
         done = sorted(set(shown) & erased)
         left = sorted(set(shown) - erased)
-        if done and left:
+        if done and left and len(left) <= len(done) and _ends_with_erase(cl):
             first = shown[left[0]]
             out.append(Finding(
                 "pictures-partly-erased", cl.file, cl.label, cl.path,
@@ -201,7 +215,7 @@ def _pictures_never_erased(lists: list, erases: _Erases) -> list:
 # Pages that run by themselves
 # --------------------------------------------------------------------------------------------
 
-def _pages(files: dict, by_path: dict) -> list:
+def _pages(files: dict, by_path: dict, common: dict) -> list:
     pages: list = []
     for name in sorted(files):
         data = files[name]
@@ -209,7 +223,26 @@ def _pages(files: dict, by_path: dict) -> list:
             pages.extend(_common_pages(name, data, by_path))
         elif name.startswith("Map") and isinstance(data, dict) and isinstance(data.get("events"), list):
             pages.extend(_map_pages(name, data["events"], by_path))
+    for page in pages:
+        page.records = _reachable(page.cl, common)
     return pages
+
+
+def _reachable(cl: CommandList, common: dict) -> tuple:
+    """The records of a list and of every common event it calls, however deep (each common event once)."""
+    out: list = []
+    seen = {(cl.file, cl.path)}
+    todo = [cl]
+    while todo:
+        current = todo.pop()
+        for record in current.records:
+            out.append(record)
+            if record.code == COMMON_EVENT and record.params and type(record.params[0]) is int:
+                called = common.get(record.params[0])
+                if called is not None and (called.file, called.path) not in seen:
+                    seen.add((called.file, called.path))
+                    todo.append(called)
+    return tuple(out)
 
 
 def _common_pages(name: str, data: list, by_path: dict):
@@ -263,7 +296,7 @@ def _page_of(cl: CommandList, trigger: int, c: dict, event_key: tuple, number: i
 
 def _turns_off(page: _Page, switch: int) -> bool:
     """Does a Control Switches command of the page turn this switch off (OFF is value 1)?"""
-    for record in page.cl.records:
+    for record in page.records:
         if record.code == CONTROL_SWITCHES and len(record.params) >= 3:
             start, end, value = record.params[0], record.params[1], record.params[2]
             if type(start) is int and type(end) is int and value == 1 and start <= switch <= end:
@@ -274,10 +307,17 @@ def _turns_off(page: _Page, switch: int) -> bool:
 _EXITS = (ERASE_EVENT, TRANSFER_PLAYER, GAME_OVER, RETURN_TO_TITLE)
 
 
+_STATE_SCRIPT = re.compile(r"\$game(Switches|Variables|SelfSwitches)|setValue|\$gameMap\.(erase|event)", re.IGNORECASE)
+
+
 def _can_end(page: _Page) -> bool:
-    """Is there anything in the page that can make its own conditions false, or take it out of the way?"""
-    for record in page.cl.records:
+    """Is there anything in the page (or in a common event it calls) that can make its own conditions false, or
+    take it out of the way? A script that writes switches, variables or self switches may do it, so it counts."""
+    for record in page.records:
         if record.code in _EXITS or record.code == CONTROL_SELF_SWITCH:
+            return True
+        if record.code in (SCRIPT, SCRIPT_MORE) and record.params and isinstance(record.params[0], str) \
+                and _STATE_SCRIPT.search(record.params[0]):
             return True
         if record.code == CONTROL_VARIABLES and page.variable is not None and len(record.params) >= 2:
             start, end = record.params[0], record.params[1]
@@ -296,11 +336,14 @@ def _autorun_never_ends(pages: list) -> list:
         if not page.extra:
             why = "it has no condition, so it starts again as soon as it ends"
         else:
-            why = f"it needs {' and '.join(page.words)}, and nothing in it turns that off"
+            why = f"it runs while {' and '.join(page.words)}, and nothing in it turns that off"
+        plugins = sum(1 for record in page.records if record.code == PLUGIN_COMMAND)
+        hint = (f" It has {plugins} plugin command{'s' if plugins != 1 else ''}, which the tool cannot read and "
+                "which may end it.") if plugins else ""
         out.append(Finding(
             "autorun-never-ends", page.cl.file, page.cl.label, page.cl.path,
             f"is an autorun page and {why}: once it starts, the game cannot get past it (autorun stops the "
-            "player and every other event until the page ends, and this one runs again and again)."))
+            f"player and every other event until the page ends, and this one runs again and again).{hint}"))
     return out
 
 
@@ -309,7 +352,7 @@ def _writes(page: _Page, key: tuple) -> str:
     the variable from something not known here) or "" (does not touch it)."""
     kind = key[0]
     result = ""
-    for record in page.cl.records:
+    for record in page.records:
         p = record.params
         if kind == "switch" and record.code == CONTROL_SWITCHES and len(p) >= 3 and type(p[0]) is int \
                 and type(p[1]) is int and p[2] == 0 and p[0] <= key[1] <= p[1]:
@@ -396,23 +439,33 @@ def _not_checked(lists: list) -> tuple:
 # --------------------------------------------------------------------------------------------
 
 def render(report: LintReport, limit: int = 15) -> list:
-    """The report as lines for the console. Each rule shows its first `limit` findings and counts the rest."""
+    """The report as lines for the console. Findings with the same message are shown once, with their places; each
+    rule shows its first `limit` messages and counts the rest."""
     lists = "1 command list" if report.pages == 1 else f"{report.pages} command lists"
-    lines = [f"Looked at {lists}. These are places to look at, not proven bugs; "
-             "nothing was changed."]
+    lines = [f"Looked at {lists}. These are places to look at, not proven bugs; nothing was changed."]
     if not report.findings:
         lines.append("Nothing to look at: no rule found anything.")
     for rule, meaning in RULES.items():
         found = [f for f in report.findings if f.rule == rule]
         if not found:
             continue
+        groups: dict = {}
+        for finding in found:
+            groups.setdefault(finding.message, []).append(finding)
         lines.append("")
         lines.append(f"{rule}: {meaning} ({len(found)})")
-        for finding in found[:limit]:
-            lines.append(f"  {finding.where}")
-            lines.append(f"    {finding.message}")
-        if len(found) > limit:
-            lines.append(f"  ... and {len(found) - limit} more")
+        for message, same in list(groups.items())[:limit]:
+            if len(same) == 1:
+                lines.append(f"  {same[0].where}")
+                lines.append(f"    {message}")
+            else:
+                lines.append(f"  The same finding in {len(same)} places:")
+                lines.append(f"    {message}")
+                lines.extend(f"    - {f.where}" for f in same[:limit])
+                if len(same) > limit:
+                    lines.append(f"    - ... and {len(same) - limit} more")
+        if len(groups) > limit:
+            lines.append(f"  ... and {len(groups) - limit} more different findings")
     if report.not_checked:
         lines.append("")
         lines.append("Not looked at:")

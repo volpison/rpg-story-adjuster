@@ -90,6 +90,20 @@ class PicturesPartlyErasedTests(unittest.TestCase):
         self.assertEqual(rules(run(files), "pictures-partly-erased"), [])
 
 
+class PartlyErasedNoiseTests(unittest.TestCase):
+    def test_a_setup_list_that_ends_by_showing_is_not_a_cleanup(self):
+        files = {"Map001.json": game_map([page([erase(1), show(1), show(2), show(3)])])}
+        self.assertEqual(rules(run(files), "pictures-partly-erased"), [])
+
+    def test_a_list_that_erases_only_a_few_of_many_is_not_a_cleanup(self):
+        files = {"Map001.json": game_map([page([show(1), show(2), show(3), show(4), erase(1)])])}
+        self.assertEqual(rules(run(files), "pictures-partly-erased"), [])
+
+    def test_a_cleanup_that_misses_one_of_many_is_reported(self):
+        files = {"Map001.json": game_map([page([show(1), show(2), show(3), show(4), erase(1), erase(2), erase(3)])])}
+        self.assertEqual(len(rules(run(files), "pictures-partly-erased")), 1)
+
+
 class PicturesNeverErasedTests(unittest.TestCase):
     def test_a_picture_nothing_erases(self):
         files = {"Map001.json": game_map([page([show(7)])])}
@@ -162,6 +176,32 @@ class AutorunTests(unittest.TestCase):
         self.assertIn("switch 4 is on", found[0].message)
 
 
+class AutorunReachTests(unittest.TestCase):
+    def test_a_common_event_it_calls_may_turn_the_switch_off(self):
+        files = {"Map001.json": game_map([page([cmd(117, [1])], trigger=3, switch1Valid=True, switch1Id=5)]),
+                 "CommonEvents.json": [None, {"id": 1, "name": "Off", "switchId": 1, "trigger": 0,
+                                              "list": [switch(5, False), END]}]}
+        self.assertEqual(rules(run(files), "autorun-never-ends"), [])
+
+    def test_a_common_event_it_calls_that_does_nothing_does_not_help(self):
+        files = {"Map001.json": game_map([page([cmd(117, [1])], trigger=3, switch1Valid=True, switch1Id=5)]),
+                 "CommonEvents.json": [None, {"id": 1, "name": "Nothing", "switchId": 1, "trigger": 0,
+                                              "list": [cmd(108, ["x"]), END]}]}
+        self.assertEqual(len(rules(run(files), "autorun-never-ends")), 1)
+
+    def test_a_script_that_writes_switches_may_end_it(self):
+        script = cmd(355, ["$gameSwitches.setValue(5, false);"])
+        files = {"Map001.json": game_map([page([script], trigger=3, switch1Valid=True, switch1Id=5)])}
+        self.assertEqual(rules(run(files), "autorun-never-ends"), [])
+
+    def test_plugin_commands_in_the_page_are_named_in_the_message(self):
+        plugin = cmd(357, ["Plugin", "Cmd", "Label", {}])
+        files = {"Map001.json": game_map([page([plugin, plugin], trigger=3, switch1Valid=True, switch1Id=5)])}
+        found = rules(run(files), "autorun-never-ends")
+        self.assertEqual(len(found), 1)
+        self.assertIn("2 plugin commands", found[0].message)
+
+
 class SwitchLeftOnTests(unittest.TestCase):
     def pages(self, first_commands, later_commands=None, later_conditions=None):
         later_commands = later_commands if later_commands is not None else [switch(5, False)]
@@ -229,9 +269,17 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Looked at 1 command list.", text)
 
     def test_a_long_list_is_cut_and_counted(self):
-        events = [[page([show(1), show(2), erase(1)])] for _ in range(5)]
+        events = [[page([show(n), show(n + 100), erase(n)])] for n in range(1, 6)]
         text = "\n".join(lint.render(run({"Map001.json": game_map(*events)}), limit=2))
-        self.assertIn("... and 3 more", text)
+        self.assertIn("... and 3 more different findings", text)
+
+    def test_findings_with_the_same_message_are_shown_once_with_their_places(self):
+        events = [[page([show(1), show(2), erase(1)])] for _ in range(3)]
+        text = "\n".join(lint.render(run({"Map001.json": game_map(*events)})))
+        self.assertIn("The same finding in 3 places:", text)
+        self.assertEqual(text.count("shows pictures 1, 2 and erases 1"), 1)
+        for number in (1, 2, 3):
+            self.assertIn(f"event {number} (EV{number})", text)
 
     def test_the_lint_reads_without_changing_the_data(self):
         files = {"Map001.json": game_map([page([show(1), show(2), erase(1)])])}

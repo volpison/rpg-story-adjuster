@@ -24,9 +24,9 @@ Map314.json · event 5 (PirateNinja_GrabScenes) · page 2
   shown at command 100). If this list is meant to clear the screen, it stops short.
 ```
 
-A picture that a common event called from the page erases counts as erased.
+A picture that a common event called from the page erases counts as erased. To keep the list short, only a list that **ends with an erase** and leaves **no more pictures than it erases** is reported: a list that ends by showing pictures is a setup (hiding them is another list's job), and a list that erases only a few of many is not a cleanup.
 
-**`autorun-never-ends`**: an autorun page, or an autorun common event, with nothing in it that can make its own conditions false (it does not turn off its switch, set its variable, change its self switch, erase the event or move the player). An autorun page stops the player and every other event until it ends, so a page like this makes the game stop at it. A page with an empty command list is never started by the engine and is not reported.
+**`autorun-never-ends`**: an autorun page, or an autorun common event, with nothing in it that can make its own conditions false (it does not turn off its switch, set its variable, change its self switch, erase the event or move the player; a common event it calls counts as part of it, and so does a script that writes switches or variables). If the page has plugin commands, the message says how many: the tool cannot read them and one may end the page. An autorun page stops the player and every other event until it ends, so a page like this makes the game stop at it. A page with an empty command list is never started by the engine and is not reported.
 
 **`switch-left-on`**: a parallel or autorun page needs a switch and never turns it off, while a *later* page of the same event does turn that switch off, but only under a stricter condition, for example "variable 97 is at least 1". While the stricter condition is not met, the first page keeps running and the switch stays on:
 
@@ -39,6 +39,8 @@ Map278.json · event 11 (PunkRookie_GrabScenes) · page 1
 ```
 
 Whether that really stops the game depends on whoever waits for the switch, which may be in another event or in a plugin. Check it in the playtest: press F9 and look at the switch and the variable at the moment the game stops.
+
+Findings that have exactly the same message, such as one scene template copied into many maps, are shown once with the list of places, so that one cause is not read twice.
 
 ## What it could not look at
 
