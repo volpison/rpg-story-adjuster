@@ -275,7 +275,7 @@ class ViewModelTests(unittest.TestCase):
     def test_the_text_of_a_file_is_only_printed_when_it_is_asked_for(self):
         from unittest import mock
         node = next(n for n in self.loaded.tree if n.title == "Map001.json")
-        with mock.patch("rpg_story_window.viewmodel.print_file", wraps=viewmodel.print_file) as printed:
+        with mock.patch("rpg_story_window.viewmodel.texts.print_file", wraps=viewmodel.texts.print_file) as printed:
             whole = viewmodel.text_to_edit(self.loaded, node)
             event = viewmodel.text_to_edit(self.loaded, node.children[0])
             self.assertEqual((whole.title, event.scope, whole.scope), ("Map001.json \u00b7 all of the file", "event", "file"))
