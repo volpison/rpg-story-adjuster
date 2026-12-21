@@ -1,0 +1,420 @@
+"""Story lint: things in the event logic that are probably forgotten, found without running the game.
+
+Read-only and pure: it takes the parsed files and their walk (as `explore` does) and returns findings. It never
+changes anything and never claims a bug: a finding is "look here", and the report says what it could not look at
+(plugin commands, scripts that compute a picture number), so that "no finding" never means "not looked at".
+
+Four rules, two about pictures and two about pages that keep running:
+
+* `picture-never-erased`   a picture number is shown somewhere and nothing in the project erases it.
+* `pictures-partly-erased` one list shows several pictures and erases some of them, but not all: the classic
+                           "delete all pictures" list that stops one short. A picture erased by a common event the
+                           list calls counts as erased.
+* `autorun-never-ends`     an autorun page (or autorun common event) with nothing in it that can make its own
+                           conditions false: the game stops at it.
+* `switch-left-on`         a parallel or autorun page needs a switch that it never turns off, while a later page of
+                           the same event turns that switch off, but only under a stricter condition (for example a
+                           variable value): while that condition is not met, the switch stays on.
+
+The rules read the command codes of the standard engine (Show Picture 231, Erase Picture 235, Control Switches 121,
+Control Self Switch 123, Control Variables 122, Erase Event 214, Transfer Player 201, Game Over 353, Return to Title
+354, Common Event 117 and the script lines 355 / 655). Nothing here is guessed from names.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from rpg_story_adjuster.model import COMMANDS, CommandList, Record, Walk
+
+SHOW_PICTURE, ERASE_PICTURE = 231, 235
+CONTROL_SWITCHES, CONTROL_VARIABLES, CONTROL_SELF_SWITCH = 121, 122, 123
+ERASE_EVENT, TRANSFER_PLAYER, GAME_OVER, RETURN_TO_TITLE = 214, 201, 353, 354
+COMMON_EVENT, SCRIPT, SCRIPT_MORE, PLUGIN_COMMAND = 117, 355, 655, 357
+AUTORUN, PARALLEL = 3, 4                                  # the trigger numbers of an event page
+COMMON_AUTORUN, COMMON_PARALLEL = 1, 2                    # the trigger numbers of a common event
+
+RULES = {
+    "picture-never-erased": "a picture is shown, and nothing in the project erases it",
+    "pictures-partly-erased": "a list shows several pictures and erases some of them, but not all",
+    "autorun-never-ends": "an autorun page with nothing that can end it",
+    "switch-left-on": "a page keeps a switch on that only a later, stricter page turns off",
+}
+
+_ERASE_CALL = re.compile(r"erasePicture\s*\(\s*([^)]*?)\s*\)")
+
+
+@dataclass(frozen=True)
+class Finding:
+    rule: str
+    file: str
+    where: str                  # for people: "Map001.json · event 3 (Innkeeper) · page 1"
+    path: tuple                 # where the list (or the page) sits in its file
+    message: str                # plain words: what was found and why it may matter
+
+
+@dataclass(frozen=True)
+class LintReport:
+    findings: tuple = ()
+    pages: int = 0              # command lists looked at
+    not_checked: tuple = ()     # plain sentences: what the rules could not look at
+
+
+@dataclass
+class _Page:
+    """A page (or common event) that the engine may run by itself, with what it needs and what it does."""
+    cl: CommandList
+    trigger: int                # AUTORUN or PARALLEL
+    switches: tuple             # the switch numbers its conditions need
+    variable: int | None        # the variable its condition reads, if any
+    self_switch: bool
+    has_item_or_actor: bool
+    extra: tuple                # (key, words) for every condition: the key to compare, the words for the message
+    event_key: tuple            # (file, event position); common events have their own key each
+    order: int                  # page number within the event (0-based)
+
+    @property
+    def keys(self) -> frozenset:
+        return frozenset(key for key, _ in self.extra)
+
+    @property
+    def words(self) -> list:
+        return [text for _, text in self.extra]
+
+
+def lint(files: dict, walk: Walk) -> LintReport:
+    """Run every rule. `files` is {name: parsed JSON} and `walk` is the walk of the same files."""
+    lists = [cl for cl in walk.lists if cl.kind == COMMANDS]
+    by_path = {(cl.file, cl.path): cl for cl in lists}
+    common = _common_events(files, by_path)
+    erases = _Erases(common)
+    findings: list = []
+    findings.extend(_pictures_partly_erased(lists, erases))
+    findings.extend(_pictures_never_erased(lists, erases))
+    pages = _pages(files, by_path)
+    findings.extend(_autorun_never_ends(pages))
+    findings.extend(_switch_left_on(pages))
+    findings.sort(key=lambda f: (f.rule, f.file, tuple(str(step) for step in f.path)))
+    return LintReport(tuple(findings), len(lists), _not_checked(lists))
+
+
+# --------------------------------------------------------------------------------------------
+# Pictures
+# --------------------------------------------------------------------------------------------
+
+def _common_events(files: dict, by_path: dict) -> dict:
+    """{common event id: its command list}, for the lists the walker could read."""
+    out: dict = {}
+    data = files.get("CommonEvents.json")
+    if isinstance(data, list):
+        for position, entry in enumerate(data):
+            if isinstance(entry, dict):
+                cl = by_path.get(("CommonEvents.json", (position, "list")))
+                if cl is not None:
+                    out[position] = cl
+    return out
+
+
+class _Erases:
+    """Which picture numbers a list erases, counting the common events it calls (each worked out once)."""
+
+    def __init__(self, common: dict):
+        self.common = common
+        self._memo: dict = {}
+
+    def of(self, cl: CommandList, _active: frozenset = frozenset()) -> frozenset:
+        key = (cl.file, cl.path)
+        if key in self._memo:
+            return self._memo[key]
+        numbers: set = set()
+        for record in cl.records:
+            if record.code == ERASE_PICTURE and record.params and type(record.params[0]) is int:
+                numbers.add(record.params[0])
+            elif record.code in (SCRIPT, SCRIPT_MORE):
+                numbers |= _script_erases(record)
+            elif record.code == COMMON_EVENT and record.params and type(record.params[0]) is int:
+                called = self.common.get(record.params[0])
+                if called is not None and (called.file, called.path) not in _active:
+                    numbers |= self.of(called, _active | {key})
+        result = frozenset(numbers)
+        if not _active:                         # a result worked out inside a cycle may be incomplete: keep the top one
+            self._memo[key] = result
+        return result
+
+
+def _script_erases(record: Record) -> set:
+    """The picture numbers a script line erases by a number written in it (`$gameScreen.erasePicture(3)`)."""
+    text = record.params[0] if record.params and isinstance(record.params[0], str) else ""
+    return {int(m.group(1)) for m in _ERASE_CALL.finditer(text) if m.group(1).isdigit()}
+
+
+def _shown(cl: CommandList) -> dict:
+    """{picture number: the first Show Picture record} for one list."""
+    out: dict = {}
+    for record in cl.records:
+        if record.code == SHOW_PICTURE and record.params and type(record.params[0]) is int:
+            out.setdefault(record.params[0], record)
+    return out
+
+
+def _numbers(items) -> str:
+    return ", ".join(str(n) for n in sorted(items))
+
+
+def _pictures_partly_erased(lists: list, erases: _Erases) -> list:
+    out = []
+    for cl in lists:
+        shown = _shown(cl)
+        if len(shown) < 2:
+            continue
+        erased = erases.of(cl)
+        done = sorted(set(shown) & erased)
+        left = sorted(set(shown) - erased)
+        if done and left:
+            first = shown[left[0]]
+            out.append(Finding(
+                "pictures-partly-erased", cl.file, cl.label, cl.path,
+                f"shows pictures {_numbers(shown)} and erases {_numbers(done)}, but nothing erases "
+                f"{_numbers(left)} (picture {left[0]} is first shown at command {first.index + 1}). "
+                "If this list is meant to clear the screen, it stops short."))
+    return out
+
+
+def _pictures_never_erased(lists: list, erases: _Erases) -> list:
+    shown_at: dict = {}                         # picture number -> (list, record) of the first Show Picture
+    erased_anywhere: set = set()
+    for cl in lists:
+        for number, record in _shown(cl).items():
+            shown_at.setdefault(number, (cl, record))
+        erased_anywhere |= erases.of(cl)
+    out = []
+    for number in sorted(set(shown_at) - erased_anywhere):
+        cl, record = shown_at[number]
+        out.append(Finding(
+            "picture-never-erased", cl.file, cl.label, cl.path,
+            f"picture {number} is shown (first at command {record.index + 1}) and no command in the project "
+            "erases it, so it stays on the screen once it is shown."))
+    return out
+
+
+# --------------------------------------------------------------------------------------------
+# Pages that run by themselves
+# --------------------------------------------------------------------------------------------
+
+def _pages(files: dict, by_path: dict) -> list:
+    pages: list = []
+    for name in sorted(files):
+        data = files[name]
+        if name == "CommonEvents.json" and isinstance(data, list):
+            pages.extend(_common_pages(name, data, by_path))
+        elif name.startswith("Map") and isinstance(data, dict) and isinstance(data.get("events"), list):
+            pages.extend(_map_pages(name, data["events"], by_path))
+    return pages
+
+
+def _common_pages(name: str, data: list, by_path: dict):
+    for position, entry in enumerate(data):
+        if not isinstance(entry, dict) or entry.get("trigger") not in (COMMON_AUTORUN, COMMON_PARALLEL):
+            continue
+        cl = by_path.get((name, (position, "list")))
+        switch = entry.get("switchId")
+        if cl is None or type(switch) is not int:
+            continue
+        kind = AUTORUN if entry["trigger"] == COMMON_AUTORUN else PARALLEL
+        yield _Page(cl, kind, (switch,), None, False, False, ((("switch", switch), f"switch {switch} is on"),),
+                    (name, position), 0)
+
+
+def _map_pages(name: str, events: list, by_path: dict):
+    for position, event in enumerate(events):
+        if not isinstance(event, dict) or not isinstance(event.get("pages"), list):
+            continue
+        for number, page in enumerate(event["pages"]):
+            if not isinstance(page, dict) or page.get("trigger") not in (AUTORUN, PARALLEL):
+                continue
+            cl = by_path.get((name, ("events", position, "pages", number, "list")))
+            conditions = page.get("conditions")
+            if cl is None or not isinstance(conditions, dict):
+                continue
+            yield _page_of(cl, page["trigger"], conditions, (name, position), number)
+
+
+def _page_of(cl: CommandList, trigger: int, c: dict, event_key: tuple, number: int) -> _Page:
+    switches, extra = [], []
+    for flag, field_name in (("switch1Valid", "switch1Id"), ("switch2Valid", "switch2Id")):
+        if c.get(flag) is True and type(c.get(field_name)) is int:
+            switches.append(c[field_name])
+            extra.append((("switch", c[field_name]), f"switch {c[field_name]} is on"))
+    variable = None
+    if c.get("variableValid") is True and type(c.get("variableId")) is int:
+        variable = c["variableId"]
+        extra.append((("variable", variable, c.get("variableValue")),
+                      f"variable {variable} is at least {c.get('variableValue')}"))
+    self_switch = c.get("selfSwitchValid") is True
+    if self_switch:
+        extra.append((("self", c.get("selfSwitchCh")), f"self switch {c.get('selfSwitchCh', '?')} is on"))
+    item_or_actor = c.get("itemValid") is True or c.get("actorValid") is True
+    if c.get("itemValid") is True:
+        extra.append((("item", c.get("itemId")), "the party has an item"))
+    if c.get("actorValid") is True:
+        extra.append((("actor", c.get("actorId")), "an actor is in the party"))
+    return _Page(cl, trigger, tuple(switches), variable, self_switch, item_or_actor, tuple(extra), event_key, number)
+
+
+def _turns_off(page: _Page, switch: int) -> bool:
+    """Does a Control Switches command of the page turn this switch off (OFF is value 1)?"""
+    for record in page.cl.records:
+        if record.code == CONTROL_SWITCHES and len(record.params) >= 3:
+            start, end, value = record.params[0], record.params[1], record.params[2]
+            if type(start) is int and type(end) is int and value == 1 and start <= switch <= end:
+                return True
+    return False
+
+
+_EXITS = (ERASE_EVENT, TRANSFER_PLAYER, GAME_OVER, RETURN_TO_TITLE)
+
+
+def _can_end(page: _Page) -> bool:
+    """Is there anything in the page that can make its own conditions false, or take it out of the way?"""
+    for record in page.cl.records:
+        if record.code in _EXITS or record.code == CONTROL_SELF_SWITCH:
+            return True
+        if record.code == CONTROL_VARIABLES and page.variable is not None and len(record.params) >= 2:
+            start, end = record.params[0], record.params[1]
+            if type(start) is int and type(end) is int and start <= page.variable <= end:
+                return True
+    return any(_turns_off(page, s) for s in page.switches)
+
+
+def _autorun_never_ends(pages: list) -> list:
+    out = []
+    for page in pages:
+        if page.trigger != AUTORUN or page.has_item_or_actor or _can_end(page):
+            continue
+        if not any(record.code != 0 for record in page.cl.records):
+            continue                             # an empty page (only the end marker): the engine never starts it
+        if not page.extra:
+            why = "it has no condition, so it starts again as soon as it ends"
+        else:
+            why = f"it needs {' and '.join(page.words)}, and nothing in it turns that off"
+        out.append(Finding(
+            "autorun-never-ends", page.cl.file, page.cl.label, page.cl.path,
+            f"is an autorun page and {why}: once it starts, the game cannot get past it (autorun stops the "
+            "player and every other event until the page ends, and this one runs again and again)."))
+    return out
+
+
+def _writes(page: _Page, key: tuple) -> str:
+    """How the page works towards a condition of another page: "sets" (surely makes it true), "computes" (writes
+    the variable from something not known here) or "" (does not touch it)."""
+    kind = key[0]
+    result = ""
+    for record in page.cl.records:
+        p = record.params
+        if kind == "switch" and record.code == CONTROL_SWITCHES and len(p) >= 3 and type(p[0]) is int \
+                and type(p[1]) is int and p[2] == 0 and p[0] <= key[1] <= p[1]:
+            return "sets"
+        if kind == "self" and record.code == CONTROL_SELF_SWITCH and len(p) >= 2 and p[0] == key[1] and p[1] == 0:
+            return "sets"
+        if kind == "variable" and record.code == CONTROL_VARIABLES and len(p) >= 5 and type(p[0]) is int \
+                and type(p[1]) is int and p[0] <= key[1] <= p[1]:
+            if p[2] == 0 and p[3] == 0 and type(p[4]) is int and p[4] >= (key[2] or 0):
+                return "sets"                    # Set, a constant, at least the value the other page needs
+            result = "computes"
+    return result
+
+
+def _switch_left_on(pages: list) -> list:
+    by_event: dict = {}
+    for page in pages:
+        if page.event_key[0].startswith("Map"):
+            by_event.setdefault(page.event_key, []).append(page)
+    out = []
+    for group in by_event.values():
+        group.sort(key=lambda p: p.order)
+        for index, page in enumerate(group):
+            found = _left_on(page, group[index + 1:])
+            if found is not None:
+                out.append(found)
+    return out
+
+
+def _left_on(page: _Page, later_pages: list):
+    for switch in page.switches:
+        if _turns_off(page, switch):
+            continue
+        for later in later_pages:
+            if switch not in later.switches or not _turns_off(later, switch):
+                continue
+            stricter = [(k, w) for k, w in later.extra if k not in page.keys]
+            if not stricter or any(k[0] in ("item", "actor") for k, _ in stricter):
+                continue                         # no stricter condition, or one this rule cannot judge
+            how = [_writes(page, k) for k, _ in stricter]
+            if all(h == "sets" for h in how):
+                continue                         # the page itself makes the later page's conditions true: a sequence
+            needs = " and ".join(w for _, w in stricter)
+            hint = ""
+            if "computes" in how:
+                hint = (" This page writes that variable from a value that is not known here; if it ends up too low, "
+                        "nothing turns the switch off.")
+            return Finding(
+                "switch-left-on", page.cl.file, page.cl.label, page.cl.path,
+                f"runs while switch {switch} is on and never turns it off. Page {later.order + 1} does turn it "
+                f"off, but only when {needs}. While that is not so, this page keeps running and the switch "
+                f"stays on.{hint}")
+    return None
+
+
+# --------------------------------------------------------------------------------------------
+# What was not looked at
+# --------------------------------------------------------------------------------------------
+
+def _not_checked(lists: list) -> tuple:
+    plugin = 0
+    computed = 0
+    for cl in lists:
+        for record in cl.records:
+            if record.code == PLUGIN_COMMAND:
+                plugin += 1
+            elif record.code in (SCRIPT, SCRIPT_MORE):
+                text = record.params[0] if record.params and isinstance(record.params[0], str) else ""
+                computed += sum(1 for m in _ERASE_CALL.finditer(text) if not m.group(1).isdigit())
+    notes = []
+    if plugin:
+        notes.append(f"{plugin} plugin commands were not read: one of them might erase a picture or turn a switch "
+                     "off, and the rules cannot see that.")
+    if computed:
+        notes.append(f"{computed} script lines erase a picture by a number that is worked out when the game runs, "
+                     "so which picture they erase is not known.")
+    notes.append("Only the events of the files given were looked at, and only the engine's own commands: "
+                 "a page that another page starts, or a switch that a plugin sets, is not followed.")
+    return tuple(notes)
+
+
+# --------------------------------------------------------------------------------------------
+# The text of a report
+# --------------------------------------------------------------------------------------------
+
+def render(report: LintReport, limit: int = 15) -> list:
+    """The report as lines for the console. Each rule shows its first `limit` findings and counts the rest."""
+    lists = "1 command list" if report.pages == 1 else f"{report.pages} command lists"
+    lines = [f"Looked at {lists}. These are places to look at, not proven bugs; "
+             "nothing was changed."]
+    if not report.findings:
+        lines.append("Nothing to look at: no rule found anything.")
+    for rule, meaning in RULES.items():
+        found = [f for f in report.findings if f.rule == rule]
+        if not found:
+            continue
+        lines.append("")
+        lines.append(f"{rule}: {meaning} ({len(found)})")
+        for finding in found[:limit]:
+            lines.append(f"  {finding.where}")
+            lines.append(f"    {finding.message}")
+        if len(found) > limit:
+            lines.append(f"  ... and {len(found) - limit} more")
+    if report.not_checked:
+        lines.append("")
+        lines.append("Not looked at:")
+        lines.extend(f"  {note}" for note in report.not_checked)
+    return lines

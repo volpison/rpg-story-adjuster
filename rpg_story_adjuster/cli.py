@@ -16,7 +16,7 @@ from rpg_story_adjuster.check import GATES, check_project
 from rpg_story_adjuster.checktext import TextCheckError, check_text
 from rpg_story_adjuster.plan import make_plan
 from rpg_story_adjuster.printout import print_one, print_project
-from rpg_story_adjuster import explore
+from rpg_story_adjuster import explore, lint
 from rpg_story_adjuster.project import ProjectError, data_folder, load_files, read_snapshot, walk_project
 from rpg_story_adjuster.report import render, render_plan, render_text_plan
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
@@ -76,6 +76,11 @@ def build_parser() -> argparse.ArgumentParser:
     explore_parser.add_argument("--page", type=int, metavar="N", help="only this page (counted from 1) of --event")
     explore_parser.add_argument("--commands", action="store_true", help="also list the commands of the chosen pages "
                                 "(choose a file, an event or a page: a whole project is long)")
+    lint_parser = sub.add_parser("lint", help="look for forgotten things in the events: pictures that are never erased, "
+                                 "pages that cannot end (read-only)")
+    lint_parser.add_argument("project", help="the project folder (or its data folder)")
+    lint_parser.add_argument("--file", metavar="NAME", help="only the findings in this data file, for example "
+                             "Map014.json (every file is still read, so that a common event can be followed)")
     text_parser = sub.add_parser("check-text", help="check that edited .rpgsa text files can be read back, and say "
                                  "where the first mistake of each is (read-only, needs no project)")
     text_parser.add_argument("path", nargs="+", help="a .rpgsa file, or a folder with .rpgsa files in it")
@@ -133,6 +138,8 @@ def main(argv: list | None = None) -> int:
         return _print(args)
     if args.command == "explore":
         return _explore(args)
+    if args.command == "lint":
+        return _lint(args)
     if args.command == "check-text":
         return _check_text(args)
     if args.command == "plan-text":
@@ -192,6 +199,25 @@ def _explore(args) -> int:
         print("There are no events with commands here yet. Add an event with at least one command in RPG Maker MZ, "
               "save the project, and run explore again.")
     for line in explore.render_tree(files, walk, tree, expand=args.commands):
+        print(line)
+    problems = [f"{p}." for p in walk.problems] + [f"{p.file} {p.message}." for p in problems]
+    for problem in problems[:10]:
+        print(f"Problem: {problem}", file=sys.stderr)
+    return 1 if problems else 0
+
+
+def _lint(args) -> int:
+    try:
+        files, problems = load_files(data_folder(Path(args.project)))
+        walk = walk_files(files)
+    except ProjectError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    report = lint.lint(files, walk)
+    if args.file:
+        report = lint.LintReport(tuple(f for f in report.findings if f.file == args.file), report.pages,
+                                 report.not_checked)
+    for line in lint.render(report):
         print(line)
     problems = [f"{p}." for p in walk.problems] + [f"{p.file} {p.message}." for p in problems]
     for problem in problems[:10]:

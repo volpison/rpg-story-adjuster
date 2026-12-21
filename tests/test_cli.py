@@ -321,5 +321,40 @@ class QuoteTests(unittest.TestCase):
             self.assertEqual(code, 0)
 
 
+class LintCommandTests(unittest.TestCase):
+    def project_with_a_leak(self, tmp):
+        data = project_data()
+        data["Map001.json"]["events"][1]["pages"][1]["list"] = [
+            command(231, [5, "Pic", 0, 0, 0, 0, 100, 100, 255, 0]),
+            command(231, [6, "Pic", 0, 0, 0, 0, 100, 100, 255, 0]),
+            command(235, [5]), command(0, [])]
+        return write_project(Path(tmp) / "data", data)
+
+    def test_lint_lists_what_to_look_at_and_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.project_with_a_leak(tmp)
+            before = {p.name: p.read_bytes() for p in folder.iterdir()}
+            code, out, err = run("lint", str(folder))
+            self.assertEqual((code, err), (0, ""))
+            self.assertIn("pictures-partly-erased", out)
+            self.assertIn("picture-never-erased", out)
+            self.assertIn("nothing was changed", out)
+            self.assertEqual({p.name: p.read_bytes() for p in folder.iterdir()}, before)
+
+    def test_lint_can_be_narrowed_to_one_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.project_with_a_leak(tmp)
+            code, out, err = run("lint", str(folder), "--file", "Map001.json")
+            self.assertIn("Map001.json", out)
+            code, out, err = run("lint", str(folder), "--file", "CommonEvents.json")
+            self.assertIn("Nothing to look at", out)
+
+    def test_lint_of_a_folder_that_is_no_project_says_what_to_do(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, err = run("lint", tmp)
+            self.assertEqual(code, 2)
+            self.assertIn("does not look like an RPG Maker MZ project", err)
+
+
 if __name__ == "__main__":
     unittest.main()

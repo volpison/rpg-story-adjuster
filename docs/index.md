@@ -11,6 +11,7 @@ Every page of the documentation. The docs check fails if a page is missing here.
 | [Preview giving a switch or variable a new number](user-guide/preview-new-numbers.md) | See what would change if switch 10 became switch 47, and why a plan is refused |
 | [Give a switch or variable a new number, and undo it](user-guide/apply-and-undo.md) | Apply a plan with a backup, check the result, and undo it |
 | [Check that your project survives the tool](user-guide/check-your-project.md) | Run the read-only `check` before you trust the tool with a big project |
+| [Look for forgotten things in your events](user-guide/find-story-bugs.md) | Run the read-only `lint`: pictures that are never erased, pages that cannot end, and how to read a finding |
 | [Read your events as text](user-guide/read-your-events-as-text.md) | Print a map, an event or the whole project as readable text, and how to read it |
 | [Explore a project as a tree](user-guide/explore-your-project.md) | Show files, events, pages and the commands of a page with the records and text lines each one is made of |
 | [Explore a project in a window](user-guide/window.md) | Open the same tree in a read-only window (needs PySide6), with records and text side by side |

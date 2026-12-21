@@ -1049,3 +1049,20 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 **Left out.** Any change of a check, and any other test file. A step that fails still lets the next ones run. Two failure paths are kept as they were (a review found both): if the window cannot be made, `win` stays `None` and every step fails and is reported by itself, instead of the run stopping; and the first snapshot of the files is taken after the probe of a folder that is no project, so a file that cannot be read does not hide the probe's line.
 
+## 2026-12-21: the story lint, first four rules
+
+**What.** A read-only `lint` command (`lint.py`) with four rules: `picture-never-erased`, `pictures-partly-erased`, `autorun-never-ends` and `switch-left-on`. It reports places to look at and ends every report with what it could not look at (plugin commands, picture numbers computed in scripts).
+
+**Why these four.** They are what the author's own game showed: portraits left on the screen after a battle (a "delete all pictures" list one number short, and pictures never erased) and a softlock in a scene whose switch only a stricter page turns off. They use only standard commands, which the tool already reads; no plugin knowledge is needed.
+
+**Decisions.**
+* *Not part of the core data path.* A new module that reads records and page conditions. The command table, parser and `apply` are untouched, and nothing in a project is written.
+* *Findings, not verdicts.* A game may leave a picture on screen on purpose. Each message says what was found and why it may matter; none says "bug".
+* *Two levels for pictures.* "Never erased anywhere in the project" is general but also lists pictures meant to stay; "shown and partly erased in one list" is rarer and points at a cleanup list that is too short. Both are kept, in separate rules, so the second is not drowned by the first. A common event called by a list counts as erasing what it erases (each worked out once, so that a common event that calls itself ends).
+* *A sequence is not a gap.* In `switch-left-on`, a page that sets the later page's conditions itself (a constant written to the variable, the switch turned on, the self switch set) is a staged sequence and is not reported. A page that writes the variable from another variable is reported, with a sentence saying so: this is the real case, where the value decides.
+* *An empty autorun page is never started by the engine* (a list that has only the end marker); a first run on a real map reported one, so the rule skips it and a test says why.
+
+**Left out.** A jump to a label that does not exist (the engine just continues), loops with no exit, showing findings in the window, rules that read a per-game file (they belong with the plugin schemas: the file that says which plugin command shows or erases something). Following a page that another page starts.
+
+**Honest limit.** Checked here on three real maps from the author's game and on invented projects, not on the whole game. The window and a run on the whole game are for the author to try.
+

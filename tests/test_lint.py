@@ -1,0 +1,245 @@
+"""Story lint: each rule on a small invented project, with the real shapes of MZ's parameters
+(Show Picture [number, name, origin, designation, x, y, scale x, scale y, opacity, blend], Erase Picture [number],
+Control Switches [first, last, 0 on / 1 off], Control Self Switch [letter, 0 on / 1 off], Control Variables
+[first, last, operation, operand type, operand], Common Event [id], script [text])."""
+import unittest
+
+from rpg_story_adjuster import lint
+from rpg_story_adjuster.walker import walk_files
+
+
+def cmd(code, params, indent=0):
+    return {"code": code, "indent": indent, "parameters": params}
+
+
+END = cmd(0, [])
+
+
+def show(number):
+    return cmd(231, [number, "Pic", 0, 0, 0, 0, 100, 100, 255, 0])
+
+
+def erase(number):
+    return cmd(235, [number])
+
+
+def switch(number, on):
+    return cmd(121, [number, number, 0 if on else 1])
+
+
+def var_const(number, value):
+    return cmd(122, [number, number, 0, 0, value])
+
+
+def var_from(number, other):
+    return cmd(122, [number, number, 0, 1, other])
+
+
+def page(commands, trigger=0, **conditions):
+    base = {"actorId": 1, "actorValid": False, "itemId": 1, "itemValid": False, "selfSwitchCh": "A",
+            "selfSwitchValid": False, "switch1Id": 1, "switch1Valid": False, "switch2Id": 1, "switch2Valid": False,
+            "variableId": 1, "variableValid": False, "variableValue": 0}
+    base.update(conditions)
+    return {"conditions": base, "list": list(commands) + [END], "trigger": trigger,
+            "moveRoute": {"list": [{"code": 0, "parameters": []}]}}
+
+
+def game_map(*events):
+    return {"data": [0], "events": [None] + [
+        {"id": i + 1, "name": f"EV{i + 1}", "pages": pages} for i, pages in enumerate(events)]}
+
+
+def run(files):
+    return lint.lint(files, walk_files(files))
+
+
+def rules(report, rule):
+    return [f for f in report.findings if f.rule == rule]
+
+
+class PicturesPartlyErasedTests(unittest.TestCase):
+    def test_a_list_that_erases_only_some_of_what_it_shows(self):
+        files = {"Map001.json": game_map([page([show(1), show(2), erase(1)])])}
+        found = rules(run(files), "pictures-partly-erased")
+        self.assertEqual(len(found), 1)
+        self.assertIn("nothing erases 2", found[0].message)
+        self.assertIn("event 1", found[0].where)
+
+    def test_a_list_that_erases_everything_it_shows_is_fine(self):
+        files = {"Map001.json": game_map([page([show(1), show(2), erase(2), erase(1)])])}
+        self.assertEqual(rules(run(files), "pictures-partly-erased"), [])
+
+    def test_a_list_that_erases_nothing_is_left_to_the_other_rule(self):
+        files = {"Map001.json": game_map([page([show(1), show(2)])])}
+        self.assertEqual(rules(run(files), "pictures-partly-erased"), [])
+
+    def test_a_picture_erased_by_a_common_event_it_calls_counts(self):
+        files = {"Map001.json": game_map([page([show(1), show(2), erase(1), cmd(117, [1])])]),
+                 "CommonEvents.json": [None, {"id": 1, "name": "Clear", "switchId": 1, "trigger": 0,
+                                              "list": [erase(2), END]}]}
+        self.assertEqual(rules(run(files), "pictures-partly-erased"), [])
+
+    def test_a_common_event_that_calls_itself_does_not_hang(self):
+        files = {"Map001.json": game_map([page([show(1), show(2), erase(1), cmd(117, [1])])]),
+                 "CommonEvents.json": [None, {"id": 1, "name": "Loop", "switchId": 1, "trigger": 0,
+                                              "list": [cmd(117, [1]), erase(2), END]}]}
+        self.assertEqual(rules(run(files), "pictures-partly-erased"), [])
+
+    def test_a_script_that_erases_by_a_written_number_counts(self):
+        files = {"Map001.json": game_map([page([show(1), show(2), erase(1), cmd(355, ["$gameScreen.erasePicture(2);"])])])}
+        self.assertEqual(rules(run(files), "pictures-partly-erased"), [])
+
+
+class PicturesNeverErasedTests(unittest.TestCase):
+    def test_a_picture_nothing_erases(self):
+        files = {"Map001.json": game_map([page([show(7)])])}
+        found = rules(run(files), "picture-never-erased")
+        self.assertEqual(len(found), 1)
+        self.assertIn("picture 7", found[0].message)
+
+    def test_erased_in_another_file_is_fine(self):
+        files = {"Map001.json": game_map([page([show(7)])]), "Map002.json": game_map([page([erase(7)])])}
+        self.assertEqual(rules(run(files), "picture-never-erased"), [])
+
+    def test_a_computed_script_erase_is_reported_as_not_looked_at(self):
+        files = {"Map001.json": game_map([page([show(7), cmd(355, ["$gameScreen.erasePicture(n);"])])])}
+        report = run(files)
+        self.assertTrue(any("worked out when the game runs" in note for note in report.not_checked))
+
+    def test_plugin_commands_are_counted_as_not_looked_at(self):
+        files = {"Map001.json": game_map([page([cmd(357, ["Plugin", "Cmd", "Label", {}]), show(7)])])}
+        self.assertTrue(any("1 plugin commands" in note for note in run(files).not_checked))
+
+
+class AutorunTests(unittest.TestCase):
+    def test_an_autorun_page_with_nothing_that_ends_it(self):
+        files = {"Map001.json": game_map([page([switch(9, True)], trigger=3)])}
+        found = rules(run(files), "autorun-never-ends")
+        self.assertEqual(len(found), 1)
+        self.assertIn("no condition", found[0].message)
+
+    def test_an_autorun_page_that_turns_its_own_switch_off(self):
+        files = {"Map001.json": game_map([page([switch(5, False)], trigger=3, switch1Valid=True, switch1Id=5)])}
+        self.assertEqual(rules(run(files), "autorun-never-ends"), [])
+
+    def test_an_autorun_page_that_keeps_its_switch_on(self):
+        files = {"Map001.json": game_map([page([switch(6, True)], trigger=3, switch1Valid=True, switch1Id=5)])}
+        found = rules(run(files), "autorun-never-ends")
+        self.assertEqual(len(found), 1)
+        self.assertIn("switch 5 is on", found[0].message)
+
+    def test_a_range_of_switches_that_includes_it_turns_it_off(self):
+        files = {"Map001.json": game_map([page([cmd(121, [1, 9, 1])], trigger=3, switch1Valid=True, switch1Id=5)])}
+        self.assertEqual(rules(run(files), "autorun-never-ends"), [])
+
+    def test_erase_event_and_self_switch_and_transfer_end_it(self):
+        for ending in (cmd(214, []), cmd(123, ["A", 0]), cmd(201, [0, 2, 0, 0, 0, 0, 0])):
+            files = {"Map001.json": game_map([page([ending], trigger=3)])}
+            self.assertEqual(rules(run(files), "autorun-never-ends"), [], ending)
+
+    def test_a_variable_condition_ended_by_writing_the_variable(self):
+        files = {"Map001.json": game_map([page([var_const(3, 0)], trigger=3, variableValid=True, variableId=3,
+                                               variableValue=1)])}
+        self.assertEqual(rules(run(files), "autorun-never-ends"), [])
+
+    def test_an_empty_page_is_never_started_by_the_engine(self):
+        files = {"Map001.json": game_map([page([], trigger=3)])}
+        self.assertEqual(rules(run(files), "autorun-never-ends"), [])
+
+    def test_a_parallel_page_is_not_an_autorun(self):
+        files = {"Map001.json": game_map([page([switch(9, True)], trigger=4)])}
+        self.assertEqual(rules(run(files), "autorun-never-ends"), [])
+
+    def test_a_page_that_needs_an_actor_is_not_judged(self):
+        files = {"Map001.json": game_map([page([switch(9, True)], trigger=3, actorValid=True, actorId=2)])}
+        self.assertEqual(rules(run(files), "autorun-never-ends"), [])
+
+    def test_an_autorun_common_event(self):
+        files = {"CommonEvents.json": [None, {"id": 1, "name": "Stuck", "switchId": 4, "trigger": 1,
+                                              "list": [switch(8, True), END]}]}
+        found = rules(run(files), "autorun-never-ends")
+        self.assertEqual(len(found), 1)
+        self.assertIn("switch 4 is on", found[0].message)
+
+
+class SwitchLeftOnTests(unittest.TestCase):
+    def pages(self, first_commands, later_commands=None, later_conditions=None):
+        later_commands = later_commands if later_commands is not None else [switch(5, False)]
+        later_conditions = later_conditions if later_conditions is not None else {
+            "variableValid": True, "variableId": 97, "variableValue": 1}
+        return game_map([
+            page(first_commands, trigger=4, switch1Valid=True, switch1Id=5),
+            page(later_commands, trigger=4, switch1Valid=True, switch1Id=5, **later_conditions)])
+
+    def test_the_first_page_never_turns_the_switch_off(self):
+        files = {"Map001.json": self.pages([cmd(108, ["wait"])])}
+        found = rules(run(files), "switch-left-on")
+        self.assertEqual(len(found), 1)
+        self.assertIn("variable 97 is at least 1", found[0].message)
+        self.assertIn("page 1", found[0].where)
+        self.assertNotIn("not known here", found[0].message)
+
+    def test_it_says_so_when_the_page_writes_that_variable_from_something_else(self):
+        files = {"Map001.json": self.pages([var_from(97, 2715)])}
+        found = rules(run(files), "switch-left-on")
+        self.assertEqual(len(found), 1)
+        self.assertIn("not known here", found[0].message)
+
+    def test_a_page_that_sets_the_variable_itself_is_a_sequence(self):
+        files = {"Map001.json": self.pages([var_const(97, 2)])}
+        self.assertEqual(rules(run(files), "switch-left-on"), [])
+
+    def test_a_page_that_turns_the_switch_off_is_fine(self):
+        files = {"Map001.json": self.pages([switch(5, False)])}
+        self.assertEqual(rules(run(files), "switch-left-on"), [])
+
+    def test_a_later_page_without_a_stricter_condition_is_not_a_gap(self):
+        files = {"Map001.json": self.pages([cmd(108, ["x"])], later_conditions={})}
+        self.assertEqual(rules(run(files), "switch-left-on"), [])
+
+    def test_a_later_page_that_does_not_turn_it_off_is_not_a_finding(self):
+        files = {"Map001.json": self.pages([cmd(108, ["x"])], later_commands=[cmd(108, ["y"])])}
+        self.assertEqual(rules(run(files), "switch-left-on"), [])
+
+    def test_a_page_that_turns_the_later_switch_on_is_a_sequence(self):
+        game = game_map([page([switch(8, True)], trigger=4, switch1Valid=True, switch1Id=5),
+                         page([switch(5, False)], trigger=4, switch1Valid=True, switch1Id=5,
+                              switch2Valid=True, switch2Id=8)])
+        self.assertEqual(rules(run({"Map001.json": game}), "switch-left-on"), [])
+
+    def test_pages_that_are_not_parallel_or_autorun_are_not_looked_at(self):
+        game = game_map([page([cmd(108, ["x"])], trigger=0, switch1Valid=True, switch1Id=5),
+                         page([switch(5, False)], trigger=0, switch1Valid=True, switch1Id=5,
+                              variableValid=True, variableId=97, variableValue=1)])
+        self.assertEqual(rules(run({"Map001.json": game}), "switch-left-on"), [])
+
+
+class ReportTests(unittest.TestCase):
+    def test_an_empty_project_says_nothing_was_found(self):
+        lines = lint.render(run({}))
+        self.assertIn("Nothing to look at", "\n".join(lines))
+        self.assertIn("Not looked at:", "\n".join(lines))
+
+    def test_the_text_names_the_rule_the_place_and_how_many_there_are(self):
+        files = {"Map001.json": game_map([page([show(1), show(2), erase(1)])])}
+        text = "\n".join(lint.render(run(files)))
+        self.assertIn("pictures-partly-erased", text)
+        self.assertIn("Map001.json · event 1 (EV1) · page 1", text)
+        self.assertIn("nothing was changed", text)
+        self.assertIn("Looked at 1 command list.", text)
+
+    def test_a_long_list_is_cut_and_counted(self):
+        events = [[page([show(1), show(2), erase(1)])] for _ in range(5)]
+        text = "\n".join(lint.render(run({"Map001.json": game_map(*events)}), limit=2))
+        self.assertIn("... and 3 more", text)
+
+    def test_the_lint_reads_without_changing_the_data(self):
+        files = {"Map001.json": game_map([page([show(1), show(2), erase(1)])])}
+        import copy
+        before = copy.deepcopy(files)
+        run(files)
+        self.assertEqual(files, before)
+
+
+if __name__ == "__main__":
+    unittest.main()

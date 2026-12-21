@@ -1,0 +1,49 @@
+# Look for forgotten things in your events
+
+The **lint** command reads your events and points at places that look forgotten: a portrait that is shown and never hidden, a page that can never end. It is the kind of bug that shows up in play as "the portrait stays on the screen after the fight" or "the game froze after the scene".
+
+**It never changes your project, and it never says "this is a bug".** It says "look here". A game can do things on purpose that look forgotten (a picture that is meant to stay), and the tool reads only the engine's own commands, so every list ends with what it could not look at.
+
+## Run it
+
+```
+python -m rpg_story_adjuster lint "C:\Games\MyProject"
+```
+
+Give the folder that contains `data`, or the `data` folder itself. To see only one file, add `--file Map014.json` (every file is still read, so that a common event can be followed).
+
+## What it looks for
+
+**`picture-never-erased`**: a picture number is shown with Show Picture, and no command in the whole project erases that number (neither Erase Picture, nor a script line `$gameScreen.erasePicture(3)`). Once shown, it stays on the screen until the game is closed. This is the most general finding, so it also lists pictures that are meant to stay, such as a status panel.
+
+**`pictures-partly-erased`**: one event page (or common event) shows several pictures and erases some of them, but not all. This is what a "delete all pictures" list looks like when it stops one short:
+
+```
+Map314.json · event 5 (Annice_GrabScenes) · page 2
+  shows pictures 64, 71, 73 and erases 64, 71, but nothing erases 73 (picture 73 is first
+  shown at command 100). If this list is meant to clear the screen, it stops short.
+```
+
+A picture that a common event called from the page erases counts as erased.
+
+**`autorun-never-ends`**: an autorun page, or an autorun common event, with nothing in it that can make its own conditions false (it does not turn off its switch, set its variable, change its self switch, erase the event or move the player). An autorun page stops the player and every other event until it ends, so a page like this makes the game stop at it. A page with an empty command list is never started by the engine and is not reported.
+
+**`switch-left-on`**: a parallel or autorun page needs a switch and never turns it off, while a *later* page of the same event does turn that switch off, but only under a stricter condition, for example "variable 97 is at least 1". While the stricter condition is not met, the first page keeps running and the switch stays on:
+
+```
+Map278.json · event 11 (SkullgirlRookie_GrabScenes) · page 1
+  runs while switch 2698 is on and never turns it off. Page 2 does turn it off, but only
+  when variable 97 is at least 1. While that is not so, this page keeps running and the
+  switch stays on. This page writes that variable from a value that is not known here; if
+  it ends up too low, nothing turns the switch off.
+```
+
+Whether that really stops the game depends on whoever waits for the switch, which may be in another event or in a plugin. Check it in the playtest: press F9 and look at the switch and the variable at the moment the game stops.
+
+## What it could not look at
+
+The report ends with "Not looked at". It counts the **plugin commands** (one of them might erase a picture, and the tool cannot tell which) and the **scripts that erase a picture by a number worked out while the game runs**. A finding that you can explain by one of those is not a bug. It also does not follow a page that another page starts.
+
+## What to do with a finding
+
+Open the place in the window (the window shows the tree, and its search finds an event by name) and read the page. If it is a real mistake, fix it in RPG Maker MZ, or edit the page's text with **Edit text of this page…** in the window (see [Explore a project in a window](window.md)). Nothing is changed for you.
