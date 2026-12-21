@@ -282,13 +282,16 @@ class WindowLogic(unittest.TestCase):
                                                       "rpg_story_window.files_dialog", "rpg_story_window.multi_text_dialog", "rpg_story_window.search_dialog",
                                                       "rpg_story_window.text_dialog",
                                                       "rpg_story_window.code_edit", "rpg_story_window.view_bar",
-                                                      "rpg_story_window.find_bar")}
+                                                      "rpg_story_window.find_bar", "rpg_story_window.window_tree",
+                                                      "rpg_story_window.window_editing", "rpg_story_window.window_look",
+                                                      "rpg_story_window.window_search")}
         import os
         self.config = tempfile.TemporaryDirectory()                    # the window remembers settings: not the real ones
         self._config_before = os.environ.get("RPGSA_CONFIG")
         os.environ["RPGSA_CONFIG"] = self.config.name
         sys.modules.update(_fake_pyside())
-        sys.modules.pop("rpg_story_window.window", None)
+        for part in ("window", "window_tree", "window_editing", "window_look", "window_search"):
+            sys.modules.pop("rpg_story_window." + part, None)
         sys.modules.pop("rpg_story_window.change_dialog", None)
         sys.modules.pop("rpg_story_window.backups_dialog", None)
         sys.modules.pop("rpg_story_window.name_list_dialog", None)
@@ -296,8 +299,10 @@ class WindowLogic(unittest.TestCase):
         sys.modules.pop("rpg_story_window.search_dialog", None)
         sys.modules.pop("rpg_story_window.multi_text_dialog", None)
         sys.modules.pop("rpg_story_window.text_dialog", None)
-        from rpg_story_window import window
+        from rpg_story_window import window, window_editing, window_tree
         self.window = window
+        self.editing = window_editing                       # where the dialogs are opened: patch them there
+        self.tree_part = window_tree
         self.long_jobs, self.steps, self.writing_jobs = [], [], []
 
         def direct(win, title, work, writes=False):                   # no thread here: the work runs at once, its steps noted
@@ -536,7 +541,7 @@ class WindowLogic(unittest.TestCase):
     def change_window(self, answer=True, confirmed=False):
         win = self.make()
         self.FakeDialog.answer, self.FakeDialog.confirmed, self.FakeDialog.shown = answer, confirmed, []
-        self.window.ChangeDialog = self.FakeDialog
+        self.editing.ChangeDialog = self.FakeDialog
         win._run_dialog = lambda dialog: dialog.answer
         self.messages = []
         win._inform = lambda title, text: self.messages.append((title, text))
@@ -653,7 +658,7 @@ class WindowLogic(unittest.TestCase):
         win = self.make()
         from rpg_story_adjuster.explore import Node as node
         twins = [node("when", "Map001.json", number=0), node("when", "Map001.json", number=0)]
-        parent = self.window.QTreeWidgetItem(["p", ""])
+        parent = self.tree_part.QTreeWidgetItem(["p", ""])
         win._fill(parent, twins, ())
         trails = [win._trail_of(kid) for kid in parent.kids]
         self.assertEqual(len(set(trails)), 2)
@@ -780,7 +785,7 @@ class WindowLogic(unittest.TestCase):
 
     def undo_newest(self, win):
         """What the person does to undo the last change: Edit, Undo and backups, then the button."""
-        self.window.BackupsDialog = self.FakeBackups
+        self.editing.BackupsDialog = self.FakeBackups
         self.FakeBackups.pick, self.FakeBackups.shown = "newest", []
         win.undo_and_backups()
 
@@ -799,7 +804,7 @@ class WindowLogic(unittest.TestCase):
 
     def several_window(self, pick):
         win = self.change_window()
-        self.window.FilesDialog = self.FakeFiles
+        self.editing.FilesDialog = self.FakeFiles
         self.FakeFiles.pick, self.FakeFiles.shown = pick, []
         return win
 
@@ -895,7 +900,7 @@ class WindowLogic(unittest.TestCase):
         data["CommonEvents.json"][1]["list"] = [fixtures.command(108, ["ask Elsie"]), fixtures.command(0, [])]
         fixtures.write_project(self.folder, data)
         win = self.change_window()
-        self.window.SearchDialog = self.FakeSearch
+        self.editing.SearchDialog = self.FakeSearch
         self.FakeSearch.script, self.FakeSearch.opened, self.FakeSearch.deleted = list(script), [], []
         return win
 
@@ -949,7 +954,7 @@ class WindowLogic(unittest.TestCase):
     def test_a_replacement_equal_to_the_text_is_refused_as_nothing_to_change(self):
         vm = self.window.viewmodel
         texts = {"A.json": "      |Elsie|"}
-        with self.assertRaises(self.window.ProjectError):
+        with self.assertRaises(self.tree_part.ProjectError):
             vm.replaced_texts(texts, vm.SearchRequest("Elsie", "Elsie"))
         self.assertEqual(vm.replaced_texts(texts, vm.SearchRequest("Elsie", "Bob")), {"A.json": "      |Bob|"})
 
@@ -1121,7 +1126,7 @@ class WindowLogic(unittest.TestCase):
         self._typed = "900"
         win = self.change_window()
         before = (self.folder / "Map001.json").read_bytes()
-        self.window.BackupsDialog = self.FakeBackups
+        self.editing.BackupsDialog = self.FakeBackups
         self.FakeBackups.shown = []
         win.change_number()
         self.messages.clear()
@@ -1143,7 +1148,7 @@ class WindowLogic(unittest.TestCase):
 
     def test_the_list_of_backups_says_so_when_there_is_nothing_or_it_cannot_be_read(self):
         win = self.change_window()
-        self.window.BackupsDialog = self.FakeBackups
+        self.editing.BackupsDialog = self.FakeBackups
         win.undo_and_backups()
         self.assertEqual(self.messages[-1][0], "No backups yet")
         real = self.window.viewmodel.backup_rows
