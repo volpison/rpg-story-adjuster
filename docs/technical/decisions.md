@@ -1071,3 +1071,12 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 * `autorun-never-ends` now counts what the page can reach: the common events it calls (each once, transitively) and scripts that write switches, variables or self switches. A page with plugin commands says how many, since one may end it. How many of the 112 this removes is not known here: the game's data was not available, so the author is asked for one or two of the remaining pages.
 * Findings with the same message are shown once with their places: the 19 `switch-left-on` are one template copied into 19 maps (the same switch and variable), so they are one cause.
 
+**Follow-up, review of the pull request.** Valid findings, all fixed with a test each:
+* *Walking the common events.* The recursive walk could overflow the stack on a long chain of calls and repeated work on a common event reached by many paths (two calls at each of 16 levels took 0.17 s and four times more for every two levels). Replaced by `_Reach`: an explicit stack and a visited set, once per list; the same walk now also feeds the autorun rules.
+* *`erasePicture(²)`*: `str.isdigit()` accepts characters that `int()` rejects; only ASCII digits are read as a number, anything else is "worked out when the game runs".
+* *Self switch and Erase Event do nothing in a common event* (the engine ignores event 0), and on a map page a self-switch write ends the page only when this page or a later one uses a self switch as its condition. An unconditional page that only sets a self switch is now reported.
+* *An empty autorun common event is started by the engine*, unlike an empty map page: only map pages are exempt.
+* *Later writes win.* `switch-left-on` reads a page's writes in order: `Set variable 97 = 2` followed by `97 = variable 2715` is "computed", and a switch turned on and then off is not "set".
+* *A lower threshold is not stricter.* A later page that needs variable 97 at least 1 does not add a condition to a page that needs at least 2.
+* `--file` with a name that is not in the project is an error that says what to do, not an empty report; the whole project is still analysed so that common events are followed.
+

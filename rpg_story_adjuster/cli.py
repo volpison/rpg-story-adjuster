@@ -213,6 +213,10 @@ def _lint(args) -> int:
     except ProjectError as e:
         print(str(e), file=sys.stderr)
         return 2
+    if args.file and args.file not in files:
+        print(f"{args.file} is not a data file of this project. Check the name (it is case sensitive and ends in "
+              f".json, for example Map014.json), or leave --file out to look at every file.", file=sys.stderr)
+        return 2
     report = lint.lint(files, walk)
     if args.file:
         report = lint.LintReport(tuple(f for f in report.findings if f.file == args.file), report.pages,

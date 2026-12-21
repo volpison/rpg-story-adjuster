@@ -349,6 +349,13 @@ class LintCommandTests(unittest.TestCase):
             code, out, err = run("lint", str(folder), "--file", "CommonEvents.json")
             self.assertIn("Nothing to look at", out)
 
+    def test_lint_of_a_file_that_is_not_in_the_project_says_so(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.project_with_a_leak(tmp)
+            code, out, err = run("lint", str(folder), "--file", "Map999.json")
+            self.assertEqual((code, out), (2, ""))
+            self.assertIn("Map999.json is not a data file of this project", err)
+
     def test_lint_of_a_folder_that_is_no_project_says_what_to_do(self):
         with tempfile.TemporaryDirectory() as tmp:
             code, out, err = run("lint", tmp)

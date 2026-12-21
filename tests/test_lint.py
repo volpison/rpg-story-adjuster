@@ -147,9 +147,28 @@ class AutorunTests(unittest.TestCase):
         self.assertEqual(rules(run(files), "autorun-never-ends"), [])
 
     def test_erase_event_and_self_switch_and_transfer_end_it(self):
-        for ending in (cmd(214, []), cmd(123, ["A", 0]), cmd(201, [0, 2, 0, 0, 0, 0, 0])):
+        for ending in (cmd(214, []), cmd(201, [0, 2, 0, 0, 0, 0, 0])):
             files = {"Map001.json": game_map([page([ending], trigger=3)])}
             self.assertEqual(rules(run(files), "autorun-never-ends"), [], ending)
+
+    def test_a_self_switch_write_ends_it_only_when_a_page_can_use_it(self):
+        alone = {"Map001.json": game_map([page([cmd(123, ["A", 0])], trigger=3)])}
+        self.assertEqual(len(rules(run(alone), "autorun-never-ends")), 1)       # nothing selects another page
+        with_next = {"Map001.json": game_map([page([cmd(123, ["A", 0])], trigger=3),
+                                              page([cmd(108, ["x"])], selfSwitchValid=True)])}
+        self.assertEqual(rules(run(with_next), "autorun-never-ends"), [])
+        own = {"Map001.json": game_map([page([cmd(123, ["A", 1])], trigger=3, selfSwitchValid=True)])}
+        self.assertEqual(rules(run(own), "autorun-never-ends"), [])
+
+    def test_in_a_common_event_erase_event_and_self_switch_do_nothing(self):
+        for ending in (cmd(214, []), cmd(123, ["A", 0])):
+            files = {"CommonEvents.json": [None, {"id": 1, "name": "X", "switchId": 4, "trigger": 1,
+                                                  "list": [ending, END]}]}
+            self.assertEqual(len(rules(run(files), "autorun-never-ends")), 1, ending)
+
+    def test_an_empty_autorun_common_event_is_reported_but_an_empty_map_page_is_not(self):
+        files = {"CommonEvents.json": [None, {"id": 1, "name": "Empty", "switchId": 4, "trigger": 1, "list": [END]}]}
+        self.assertEqual(len(rules(run(files), "autorun-never-ends")), 1)
 
     def test_a_variable_condition_ended_by_writing_the_variable(self):
         files = {"Map001.json": game_map([page([var_const(3, 0)], trigger=3, variableValid=True, variableId=3,
@@ -174,6 +193,37 @@ class AutorunTests(unittest.TestCase):
         found = rules(run(files), "autorun-never-ends")
         self.assertEqual(len(found), 1)
         self.assertIn("switch 4 is on", found[0].message)
+
+
+class RobustnessTests(unittest.TestCase):
+    def chain(self, length, both_branches=False):
+        events = [None]
+        for number in range(1, length + 1):
+            calls = [cmd(117, [number + 1])] * (2 if both_branches else 1)
+            events.append({"id": number, "name": f"C{number}", "switchId": 1, "trigger": 0,
+                           "list": calls + [END]})
+        events.append({"id": length + 1, "name": "End", "switchId": 1, "trigger": 0, "list": [erase(2), END]})
+        return events
+
+    def test_a_very_long_chain_of_common_events_does_not_overflow_the_stack(self):
+        files = {"Map001.json": game_map([page([show(1), show(2), erase(1), cmd(117, [1])])]),
+                 "CommonEvents.json": self.chain(1500)}
+        self.assertEqual(rules(run(files), "pictures-partly-erased"), [])
+
+    def test_common_events_that_call_the_next_one_twice_are_not_walked_twice_over(self):
+        files = {"Map001.json": game_map([page([show(1), show(2), erase(1), cmd(117, [1])])]),
+                 "CommonEvents.json": self.chain(40, both_branches=True)}
+        import time
+        started = time.perf_counter()
+        report = run(files)
+        self.assertLess(time.perf_counter() - started, 2.0)
+        self.assertEqual(rules(report, "pictures-partly-erased"), [])
+
+    def test_a_script_with_a_non_ascii_digit_does_not_stop_the_report(self):
+        files = {"Map001.json": game_map([page([show(7), cmd(355, ['$gameMessage.add("erasePicture(\u00b2)");'])])])}
+        report = run(files)
+        self.assertEqual(len(rules(report, "picture-never-erased")), 1)
+        self.assertTrue(any("worked out when the game runs" in note for note in report.not_checked))
 
 
 class AutorunReachTests(unittest.TestCase):
@@ -224,6 +274,25 @@ class SwitchLeftOnTests(unittest.TestCase):
         found = rules(run(files), "switch-left-on")
         self.assertEqual(len(found), 1)
         self.assertIn("not known here", found[0].message)
+
+    def test_a_later_write_wins_over_an_earlier_one(self):
+        files = {"Map001.json": self.pages([var_const(97, 2), var_from(97, 2715)])}
+        self.assertEqual(len(rules(run(files), "switch-left-on")), 1)
+        files = {"Map001.json": self.pages([var_from(97, 2715), var_const(97, 2)])}
+        self.assertEqual(rules(run(files), "switch-left-on"), [])
+        game = game_map([page([switch(8, True), switch(8, False)], trigger=4, switch1Valid=True, switch1Id=5),
+                         page([switch(5, False)], trigger=4, switch1Valid=True, switch1Id=5,
+                              switch2Valid=True, switch2Id=8)])
+        self.assertEqual(len(rules(run({"Map001.json": game}), "switch-left-on")), 1)
+
+    def test_a_lower_threshold_is_not_stricter(self):
+        game = game_map([page([cmd(108, ["x"])], trigger=4, switch1Valid=True, switch1Id=5,
+                              variableValid=True, variableId=97, variableValue=2),
+                         page([switch(5, False)], trigger=4, switch1Valid=True, switch1Id=5,
+                              variableValid=True, variableId=97, variableValue=1)])
+        self.assertEqual(rules(run({"Map001.json": game}), "switch-left-on"), [])
+        game["events"][1]["pages"][1]["conditions"]["variableValue"] = 3
+        self.assertEqual(len(rules(run({"Map001.json": game}), "switch-left-on")), 1)
 
     def test_a_page_that_sets_the_variable_itself_is_a_sequence(self):
         files = {"Map001.json": self.pages([var_const(97, 2)])}

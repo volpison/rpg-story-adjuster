@@ -42,6 +42,7 @@ RULES = {
 }
 
 _ERASE_CALL = re.compile(r"erasePicture\s*\(\s*([^)]*?)\s*\)")
+_WRITTEN_NUMBER = re.compile(r"[0-9]+")                  # ASCII digits only: "²".isdigit() is true and int("²") fails
 
 
 @dataclass(frozen=True)
@@ -73,6 +74,11 @@ class _Page:
     event_key: tuple            # (file, event position); common events have their own key each
     order: int                  # page number within the event (0-based)
     records: tuple = ()         # what the page can do: its own records and those of the common events it calls
+    later_self_switch: bool = False   # does a later page of the same event need a self switch (it could be selected)?
+
+    @property
+    def is_common(self) -> bool:
+        return self.event_key[0] == "CommonEvents.json"
 
     @property
     def keys(self) -> frozenset:
@@ -88,11 +94,12 @@ def lint(files: dict, walk: Walk) -> LintReport:
     lists = [cl for cl in walk.lists if cl.kind == COMMANDS]
     by_path = {(cl.file, cl.path): cl for cl in lists}
     common = _common_events(files, by_path)
-    erases = _Erases(common)
+    reach = _Reach(common)
+    erases = _Erases(reach)
     findings: list = []
     findings.extend(_pictures_partly_erased(lists, erases))
     findings.extend(_pictures_never_erased(lists, erases))
-    pages = _pages(files, by_path, common)
+    pages = _pages(files, by_path, reach)
     findings.extend(_autorun_never_ends(pages))
     findings.extend(_switch_left_on(pages))
     findings.sort(key=lambda f: (f.rule, f.file, tuple(str(step) for step in f.path)))
@@ -116,37 +123,60 @@ def _common_events(files: dict, by_path: dict) -> dict:
     return out
 
 
-class _Erases:
-    """Which picture numbers a list erases, counting the common events it calls (each worked out once)."""
+class _Reach:
+    """What a list can do: its own records and those of every common event it calls, however deep.
+
+    Worked out with an explicit stack and a visited set, so a long chain of calls cannot overflow the stack, a
+    common event that calls itself ends, and a common event reached by many paths is read once per list. The
+    result for each list is kept, so that the rules ask for it again without walking again."""
 
     def __init__(self, common: dict):
         self.common = common
         self._memo: dict = {}
 
-    def of(self, cl: CommandList, _active: frozenset = frozenset()) -> frozenset:
+    def of(self, cl: CommandList) -> tuple:
         key = (cl.file, cl.path)
-        if key in self._memo:
-            return self._memo[key]
-        numbers: set = set()
-        for record in cl.records:
-            if record.code == ERASE_PICTURE and record.params and type(record.params[0]) is int:
-                numbers.add(record.params[0])
-            elif record.code in (SCRIPT, SCRIPT_MORE):
-                numbers |= _script_erases(record)
-            elif record.code == COMMON_EVENT and record.params and type(record.params[0]) is int:
-                called = self.common.get(record.params[0])
-                if called is not None and (called.file, called.path) not in _active:
-                    numbers |= self.of(called, _active | {key})
-        result = frozenset(numbers)
-        if not _active:                         # a result worked out inside a cycle may be incomplete: keep the top one
-            self._memo[key] = result
-        return result
+        if key not in self._memo:
+            out: list = []
+            seen = {key}
+            todo = [cl]
+            while todo:
+                current = todo.pop()
+                for record in current.records:
+                    out.append(record)
+                    if record.code == COMMON_EVENT and record.params and type(record.params[0]) is int:
+                        called = self.common.get(record.params[0])
+                        if called is not None and (called.file, called.path) not in seen:
+                            seen.add((called.file, called.path))
+                            todo.append(called)
+            self._memo[key] = tuple(out)
+        return self._memo[key]
+
+
+class _Erases:
+    """Which picture numbers a list erases, counting the common events it calls."""
+
+    def __init__(self, reach: _Reach):
+        self.reach = reach
+        self._memo: dict = {}
+
+    def of(self, cl: CommandList) -> frozenset:
+        key = (cl.file, cl.path)
+        if key not in self._memo:
+            numbers: set = set()
+            for record in self.reach.of(cl):
+                if record.code == ERASE_PICTURE and record.params and type(record.params[0]) is int:
+                    numbers.add(record.params[0])
+                elif record.code in (SCRIPT, SCRIPT_MORE):
+                    numbers |= _script_erases(record)
+            self._memo[key] = frozenset(numbers)
+        return self._memo[key]
 
 
 def _script_erases(record: Record) -> set:
     """The picture numbers a script line erases by a number written in it (`$gameScreen.erasePicture(3)`)."""
     text = record.params[0] if record.params and isinstance(record.params[0], str) else ""
-    return {int(m.group(1)) for m in _ERASE_CALL.finditer(text) if m.group(1).isdigit()}
+    return {int(m.group(1)) for m in _ERASE_CALL.finditer(text) if _WRITTEN_NUMBER.fullmatch(m.group(1))}
 
 
 def _shown(cl: CommandList) -> dict:
@@ -215,7 +245,7 @@ def _pictures_never_erased(lists: list, erases: _Erases) -> list:
 # Pages that run by themselves
 # --------------------------------------------------------------------------------------------
 
-def _pages(files: dict, by_path: dict, common: dict) -> list:
+def _pages(files: dict, by_path: dict, reach: _Reach) -> list:
     pages: list = []
     for name in sorted(files):
         data = files[name]
@@ -224,25 +254,8 @@ def _pages(files: dict, by_path: dict, common: dict) -> list:
         elif name.startswith("Map") and isinstance(data, dict) and isinstance(data.get("events"), list):
             pages.extend(_map_pages(name, data["events"], by_path))
     for page in pages:
-        page.records = _reachable(page.cl, common)
+        page.records = reach.of(page.cl)
     return pages
-
-
-def _reachable(cl: CommandList, common: dict) -> tuple:
-    """The records of a list and of every common event it calls, however deep (each common event once)."""
-    out: list = []
-    seen = {(cl.file, cl.path)}
-    todo = [cl]
-    while todo:
-        current = todo.pop()
-        for record in current.records:
-            out.append(record)
-            if record.code == COMMON_EVENT and record.params and type(record.params[0]) is int:
-                called = common.get(record.params[0])
-                if called is not None and (called.file, called.path) not in seen:
-                    seen.add((called.file, called.path))
-                    todo.append(called)
-    return tuple(out)
 
 
 def _common_pages(name: str, data: list, by_path: dict):
@@ -262,14 +275,19 @@ def _map_pages(name: str, events: list, by_path: dict):
     for position, event in enumerate(events):
         if not isinstance(event, dict) or not isinstance(event.get("pages"), list):
             continue
-        for number, page in enumerate(event["pages"]):
+        pages = event["pages"]
+        uses_self = [isinstance(q, dict) and isinstance(q.get("conditions"), dict)
+                     and q["conditions"].get("selfSwitchValid") is True for q in pages]
+        for number, page in enumerate(pages):
             if not isinstance(page, dict) or page.get("trigger") not in (AUTORUN, PARALLEL):
                 continue
             cl = by_path.get((name, ("events", position, "pages", number, "list")))
             conditions = page.get("conditions")
             if cl is None or not isinstance(conditions, dict):
                 continue
-            yield _page_of(cl, page["trigger"], conditions, (name, position), number)
+            found = _page_of(cl, page["trigger"], conditions, (name, position), number)
+            found.later_self_switch = any(uses_self[number + 1:])
+            yield found
 
 
 def _page_of(cl: CommandList, trigger: int, c: dict, event_key: tuple, number: int) -> _Page:
@@ -304,18 +322,21 @@ def _turns_off(page: _Page, switch: int) -> bool:
     return False
 
 
-_EXITS = (ERASE_EVENT, TRANSFER_PLAYER, GAME_OVER, RETURN_TO_TITLE)
-
-
 _STATE_SCRIPT = re.compile(r"\$game(Switches|Variables|SelfSwitches)|setValue|\$gameMap\.(erase|event)", re.IGNORECASE)
 
 
 def _can_end(page: _Page) -> bool:
     """Is there anything in the page (or in a common event it calls) that can make its own conditions false, or
     take it out of the way? A script that writes switches, variables or self switches may do it, so it counts."""
+    own_event = not page.is_common              # in a common event there is no "this event": Erase Event and Self
+    can_select = page.self_switch or page.later_self_switch   # Switch do nothing there (the engine ignores event 0)
     for record in page.records:
-        if record.code in _EXITS or record.code == CONTROL_SELF_SWITCH:
+        if record.code in (TRANSFER_PLAYER, GAME_OVER, RETURN_TO_TITLE):
             return True
+        if own_event and record.code == ERASE_EVENT:
+            return True
+        if own_event and can_select and record.code == CONTROL_SELF_SWITCH:
+            return True                          # it can turn this page's own condition off or select another page
         if record.code in (SCRIPT, SCRIPT_MORE) and record.params and isinstance(record.params[0], str) \
                 and _STATE_SCRIPT.search(record.params[0]):
             return True
@@ -331,8 +352,9 @@ def _autorun_never_ends(pages: list) -> list:
     for page in pages:
         if page.trigger != AUTORUN or page.has_item_or_actor or _can_end(page):
             continue
-        if not any(record.code != 0 for record in page.cl.records):
-            continue                             # an empty page (only the end marker): the engine never starts it
+        if not page.is_common and not any(record.code != 0 for record in page.cl.records):
+            continue                             # an empty map page is never started by the engine; an autorun
+                                                 # common event is, even when empty
         if not page.extra:
             why = "it has no condition, so it starts again as soon as it ends"
         else:
@@ -348,23 +370,37 @@ def _autorun_never_ends(pages: list) -> list:
 
 
 def _writes(page: _Page, key: tuple) -> str:
-    """How the page works towards a condition of another page: "sets" (surely makes it true), "computes" (writes
-    the variable from something not known here) or "" (does not touch it)."""
+    """How the page leaves a condition of another page, going through its writes in order, so that a later write
+    wins over an earlier one: "sets" (surely true at the end), "computes" (written from something not known here)
+    or "" (not written, or surely not true at the end)."""
     kind = key[0]
-    result = ""
+    state = ""
     for record in page.records:
         p = record.params
         if kind == "switch" and record.code == CONTROL_SWITCHES and len(p) >= 3 and type(p[0]) is int \
-                and type(p[1]) is int and p[2] == 0 and p[0] <= key[1] <= p[1]:
-            return "sets"
-        if kind == "self" and record.code == CONTROL_SELF_SWITCH and len(p) >= 2 and p[0] == key[1] and p[1] == 0:
-            return "sets"
-        if kind == "variable" and record.code == CONTROL_VARIABLES and len(p) >= 5 and type(p[0]) is int \
                 and type(p[1]) is int and p[0] <= key[1] <= p[1]:
-            if p[2] == 0 and p[3] == 0 and type(p[4]) is int and p[4] >= (key[2] or 0):
-                return "sets"                    # Set, a constant, at least the value the other page needs
-            result = "computes"
-    return result
+            state = "sets" if p[2] == 0 else ""
+        elif kind == "self" and record.code == CONTROL_SELF_SWITCH and len(p) >= 2 and p[0] == key[1]:
+            state = "sets" if p[1] == 0 else ""
+        elif kind == "variable" and record.code == CONTROL_VARIABLES and len(p) >= 5 and type(p[0]) is int \
+                and type(p[1]) is int and p[0] <= key[1] <= p[1]:
+            if p[2] == 0 and p[3] == 0 and type(p[4]) is int:
+                state = "sets" if p[4] >= (key[2] or 0) else ""     # Set, a constant: known
+            else:
+                state = "computes"
+    return state
+
+
+def _stricter(key: tuple, page: _Page) -> bool:
+    """Does this condition of the later page ask for more than the page already asks for? A variable condition is
+    stricter only when its threshold is higher than the page's own for the same variable."""
+    if key in page.keys:
+        return False
+    if key[0] == "variable":
+        own = [k[2] or 0 for k in page.keys if k[0] == "variable" and k[1] == key[1]]
+        if own:
+            return (key[2] or 0) > max(own)
+    return True
 
 
 def _switch_left_on(pages: list) -> list:
@@ -389,7 +425,7 @@ def _left_on(page: _Page, later_pages: list):
         for later in later_pages:
             if switch not in later.switches or not _turns_off(later, switch):
                 continue
-            stricter = [(k, w) for k, w in later.extra if k not in page.keys]
+            stricter = [(k, w) for k, w in later.extra if _stricter(k, page)]
             if not stricter or any(k[0] in ("item", "actor") for k, _ in stricter):
                 continue                         # no stricter condition, or one this rule cannot judge
             how = [_writes(page, k) for k, _ in stricter]
@@ -421,7 +457,7 @@ def _not_checked(lists: list) -> tuple:
                 plugin += 1
             elif record.code in (SCRIPT, SCRIPT_MORE):
                 text = record.params[0] if record.params and isinstance(record.params[0], str) else ""
-                computed += sum(1 for m in _ERASE_CALL.finditer(text) if not m.group(1).isdigit())
+                computed += sum(1 for m in _ERASE_CALL.finditer(text) if not _WRITTEN_NUMBER.fullmatch(m.group(1)))
     notes = []
     if plugin:
         notes.append(f"{plugin} plugin commands were not read: one of them might erase a picture or turn a switch "
