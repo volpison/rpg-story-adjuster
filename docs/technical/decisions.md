@@ -1038,3 +1038,14 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 **Why mixins.** The methods share the window's state through `self` (the tree, the boxes, `loaded`). Mixins move them without changing a call, a test double or a signal connection; separate objects would have had to be passed the window and would have changed every call. The price: a part cannot be read without knowing that `self` is the whole window, which the first line of each file says. A next step could turn the parts that need few attributes into plain helpers, as its own change.
 
 **Left out.** Any change of behaviour, and `smoke_test_qt.py` (its own pull request). The tests that put a fake dialog in place now do it where the dialog is opened (`window_editing.ChangeDialog`, `BackupsDialog`, `FilesDialog`, `SearchDialog`; `window_tree.ProjectError`), and the stand-in for PySide6 forgets the new files like the others. A mixin that was missed would show as a missing method in the 914 tests, not as a silent difference.
+
+## 2026-12-21: `smoke_test_qt.py` is split into steps (a pure move)
+
+**What.** `main()` was one function of 980 lines with 24 steps in it. The steps are now 22 functions `step(ctx)` in four files of `rpg_story_window/smoke_steps/` (`opening`, `changing`, `editors`, `project`); the first two steps (import PySide6, create the window) stay in `smoke_test_qt.py` because they create what the others use. The command, `python -m rpg_story_window.smoke_test_qt`, its options and its output are the same.
+
+**Why.** The same reasons as for `viewmodel` and `window`: a file of 1050 lines is slow to read and review. The steps did not pass anything to each other except the window and a few values, so they could be cut apart; those values now live in one `Context` object (`harness.py`) instead of local variables of `main`.
+
+**How it was checked.** Every `with step(...)` block has the same syntax tree as before (compared, all 24), and so have the helpers. The offscreen run gives 24 passed, and a run with `--project` on a copy of the test project prints the same steps and results as before the move. The steps that need the test project (those that write, then Undo) are still skipped with `--project`, as before.
+
+**Left out.** Any change of a check, and any other test file. A step that fails still lets the next ones run.
+
