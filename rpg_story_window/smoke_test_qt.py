@@ -49,6 +49,7 @@ def main() -> int:
     settings_home = tempfile.TemporaryDirectory(prefix="rpgsa_settings_")      # the test never touches your own settings
     os.environ["RPGSA_CONFIG"] = settings_home.name
 
+    win = None                                 # stays None if the window cannot be made: every step then fails by itself
     with step("create the window") as s:
         win = MainWindow()
         if args.show:
@@ -75,15 +76,15 @@ def main() -> int:
 
         def snapshot():
             return snapshot_of(folder)
-        untouched = snapshot()
 
         ctx = Context(win=win, args=args, popups=popups, tmp=tmp, folder=folder, viewmodel=viewmodel,
                       project_data=None if args.project else project_data,
                       write_project=None if args.project else write_project,
-                      snapshot_of=snapshot_of, snapshot=snapshot, untouched=untouched)
+                      snapshot_of=snapshot_of, snapshot=snapshot, untouched=None)
         own = not args.project                  # steps that need the test project (they write to it, then Undo)
 
         opening.no_project_gives_message(ctx)
+        ctx.untouched = snapshot()               # after the probe, as before: a file that cannot be read must not hide it
         opening.open_project(ctx)
         opening.open_every_page(ctx)
         opening.select_file(ctx)
@@ -108,7 +109,8 @@ def main() -> int:
             project.no_events_help(ctx)
         project.nothing_changed(ctx)
     finally:
-        win.close()
+        if win is not None:
+            win.close()
         tmp.cleanup()
         settings_home.cleanup()
 

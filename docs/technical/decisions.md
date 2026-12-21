@@ -1047,5 +1047,5 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 **How it was checked.** Every `with step(...)` block has the same syntax tree as before (compared, all 24), and so have the helpers. The offscreen run gives 24 passed, and a run with `--project` on a copy of the test project prints the same steps and results as before the move. The steps that need the test project (those that write, then Undo) are still skipped with `--project`, as before.
 
-**Left out.** Any change of a check, and any other test file. A step that fails still lets the next ones run.
+**Left out.** Any change of a check, and any other test file. A step that fails still lets the next ones run. Two failure paths are kept as they were (a review found both): if the window cannot be made, `win` stays `None` and every step fails and is reported by itself, instead of the run stopping; and the first snapshot of the files is taken after the probe of a folder that is no project, so a file that cannot be read does not hide the probe's line.
 
