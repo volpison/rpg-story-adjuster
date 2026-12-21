@@ -19,7 +19,7 @@ Give the folder that contains `data`, or the `data` folder itself. To see only o
 **`pictures-partly-erased`**: one event page (or common event) shows several pictures and erases some of them, but not all. This is what a "delete all pictures" list looks like when it stops one short:
 
 ```
-Map314.json · event 5 (Annice_GrabScenes) · page 2
+Map314.json · event 5 (PirateNinja_GrabScenes) · page 2
   shows pictures 64, 71, 73 and erases 64, 71, but nothing erases 73 (picture 73 is first
   shown at command 100). If this list is meant to clear the screen, it stops short.
 ```
@@ -31,7 +31,7 @@ A picture that a common event called from the page erases counts as erased.
 **`switch-left-on`**: a parallel or autorun page needs a switch and never turns it off, while a *later* page of the same event does turn that switch off, but only under a stricter condition, for example "variable 97 is at least 1". While the stricter condition is not met, the first page keeps running and the switch stays on:
 
 ```
-Map278.json · event 11 (SkullgirlRookie_GrabScenes) · page 1
+Map278.json · event 11 (PunkRookie_GrabScenes) · page 1
   runs while switch 2698 is on and never turns it off. Page 2 does turn it off, but only
   when variable 97 is at least 1. While that is not so, this page keeps running and the
   switch stays on. This page writes that variable from a value that is not known here; if
