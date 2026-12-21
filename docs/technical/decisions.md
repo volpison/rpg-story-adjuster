@@ -1028,3 +1028,13 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 **How it stays safe.** The parts form a line, not a circle: `outcome` imports nothing of the package, `tree` only `outcome`, and `usage`, `change`, `texts` and `backups` import from `tree` and `outcome`. Moving `Outcome` and `short_files` to `outcome.py` was the one choice that was not just cutting along the old section banners: `change` and `backups` each used a name of the other.
 
 **Left out.** Any change of behaviour, and the same split for `window.py` and `smoke_test_qt.py` (separate pull requests). Three tests that reached a name through the old module now say where it lives: `viewmodel.texts.print_file` and `viewmodel.change.apply_plan` (patched where they are used), and `textsearch` and `explore.Node` imported from the core instead of through `viewmodel`.
+
+## 2026-12-20: `window.py` is split into mixin classes (a pure move)
+
+**What.** The 880-line `MainWindow` keeps `__init__` and the helpers for jobs and dialogs in `window.py` and inherits the rest from four classes, one file each: `TreeMixin` (`window_tree.py`), `EditingMixin` (`window_editing.py`), `LookMixin` (`window_look.py`) and `SearchMixin` (`window_search.py`). `from rpg_story_window.window import MainWindow` is unchanged, and so is every method name. No behaviour changed: every method, and the class attribute `_applied_search`, has the same syntax tree as before the move (compared), and the unit tests and the smoke test pass as they were.
+
+**Why.** The same as for `viewmodel` (previous entry): one file with every job of the window is slow to review, and the reviews kept finding small edge cases in it.
+
+**Why mixins.** The methods share the window's state through `self` (the tree, the boxes, `loaded`). Mixins move them without changing a call, a test double or a signal connection; separate objects would have had to be passed the window and would have changed every call. The price: a part cannot be read without knowing that `self` is the whole window, which the first line of each file says. A next step could turn the parts that need few attributes into plain helpers, as its own change.
+
+**Left out.** Any change of behaviour, and `smoke_test_qt.py` (its own pull request). The tests that put a fake dialog in place now do it where the dialog is opened (`window_editing.ChangeDialog`, `BackupsDialog`, `FilesDialog`, `SearchDialog`; `window_tree.ProjectError`), and the stand-in for PySide6 forgets the new files like the others. A mixin that was missed would show as a missing method in the 914 tests, not as a silent difference.
