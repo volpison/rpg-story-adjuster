@@ -44,7 +44,7 @@ Findings that have exactly the same message, such as one scene template copied i
 
 ## What it could not look at
 
-The report ends with "Not looked at". It counts the **plugin commands** (one of them might erase a picture, and the tool cannot tell which) and the **scripts that erase a picture by a number worked out while the game runs**. A finding that you can explain by one of those is not a bug. It also does not follow a page that another page starts.
+The report ends with "Not looked at". It counts the **plugin commands** (one of them might erase a picture, and the tool cannot tell which) and the **scripts that erase a picture by a number worked out while the game runs**. A finding that you can explain by one of those is not a bug. It follows an event that a script starts with a plain number (`$gameMap.event(65).start()`) and counts what that event does; an event started any other way (a number worked out by the script, a plugin command), or a switch that a plugin sets, is not followed.
 
 ## What to do with a finding
 

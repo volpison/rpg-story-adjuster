@@ -282,6 +282,64 @@ class ReviewRoundTwoTests(unittest.TestCase):
         self.assertEqual(len(rules(run(files), "switch-left-on")), 1)
 
 
+class ReviewRoundThreeTests(unittest.TestCase):
+    def test_a_script_with_a_very_long_number_does_not_stop_the_report(self):
+        long = "9" * 5000
+        files = {"Map001.json": game_map([page([cmd(355, [f"$gameScreen.erasePicture({long});"]),
+                                                cmd(355, [f"$gameMap.event({long}).start();"])],
+                                               trigger=3, switch1Valid=True, switch1Id=5)])}
+        report = run(files)                                              # no exception
+        self.assertEqual(len(rules(report, "autorun-never-ends")), 1)
+        self.assertTrue(any("worked out" in note for note in report.not_checked))
+
+    def test_a_write_that_cannot_reach_the_threshold_is_not_a_hand_over(self):
+        def run_with(write):
+            game = game_map([page([write], trigger=3),
+                             page([cmd(108, ["x"])], variableValid=True, variableId=5, variableValue=3)])
+            return len(rules(run({"Map001.json": game}), "autorun-never-ends"))
+        self.assertEqual(run_with(var_const(5, 0)), 1)                  # 0 is below 3
+        self.assertEqual(run_with(var_const(5, 3)), 0)
+        self.assertEqual(run_with(cmd(122, [5, 5, 1, 0, 0])), 1)        # add nothing
+        self.assertEqual(run_with(cmd(122, [5, 5, 2, 0, 4])), 1)        # subtract
+        self.assertEqual(run_with(var_from(5, 9)), 0)                   # not known: may reach it
+
+    def test_party_and_item_changes_must_be_the_right_one_and_an_addition(self):
+        def run_with(write, **later):
+            game = game_map([page([write], trigger=3), page([cmd(108, ["x"])], **later)])
+            return len(rules(run({"Map001.json": game}), "autorun-never-ends"))
+        self.assertEqual(run_with(cmd(129, [2, 0, 0]), actorValid=True, actorId=2), 0)
+        self.assertEqual(run_with(cmd(129, [3, 0, 0]), actorValid=True, actorId=2), 1)    # another actor
+        self.assertEqual(run_with(cmd(129, [2, 1, 0]), actorValid=True, actorId=2), 1)    # removed
+        self.assertEqual(run_with(cmd(126, [4, 0, 0, 1]), itemValid=True, itemId=4), 0)
+        self.assertEqual(run_with(cmd(126, [4, 1, 0, 1]), itemValid=True, itemId=4), 1)   # decreased
+        self.assertEqual(run_with(cmd(126, [5, 0, 0, 1]), itemValid=True, itemId=4), 1)   # another item
+
+    def test_a_later_page_with_a_lower_threshold_overrides_the_earlier_one(self):
+        files = {"Map001.json": game_map([
+            page([cmd(108, ["x"])], trigger=3, variableValid=True, variableId=97, variableValue=2),
+            page([cmd(108, ["y"])], variableValid=True, variableId=97, variableValue=1)])}
+        self.assertEqual(rules(run(files), "autorun-never-ends"), [])
+        files = {"Map001.json": game_map([
+            page([cmd(108, ["x"])], trigger=3, variableValid=True, variableId=97, variableValue=1),
+            page([cmd(108, ["y"])], variableValid=True, variableId=97, variableValue=2)])}
+        self.assertEqual(len(rules(run(files), "autorun-never-ends")), 1)    # a higher threshold does not override
+
+    def test_an_uncertain_off_undoes_a_sure_on(self):
+        def run_with(commands):
+            game = game_map([
+                page(commands, trigger=4, switch1Valid=True, switch1Id=5),
+                page([switch(5, False)], trigger=4, switch1Valid=True, switch1Id=5, switch2Valid=True, switch2Id=8)])
+            return len(rules(run({"Map001.json": game}), "switch-left-on"))
+        branch_off = [switch(8, True), cmd(111, [0, 9, 0]), cmd(121, [8, 8, 1], 1), cmd(0, [], 1), cmd(412, [])]
+        self.assertEqual(run_with(branch_off), 1)                        # it may be OFF at the end
+        self.assertEqual(run_with(branch_off + [switch(8, True)]), 0)    # a later sure ON restores it
+        self.assertEqual(run_with([switch(8, True)]), 0)
+
+    def test_the_limit_note_says_which_started_events_are_followed(self):
+        note = run({"Map001.json": game_map([page([cmd(108, ["x"])])])}).not_checked[-1]
+        self.assertIn("$gameMap.event(65).start()", note)
+
+
 class StartedEventTests(unittest.TestCase):
     """A script `$gameMap.event(N).start()` runs another event of the map; what that event does counts."""
 

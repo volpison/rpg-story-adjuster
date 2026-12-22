@@ -43,7 +43,8 @@ RULES = {
 }
 
 _ERASE_CALL = re.compile(r"erasePicture\s*\(\s*([^)]*?)\s*\)")
-_WRITTEN_NUMBER = re.compile(r"[0-9]+")                  # ASCII digits only: "²".isdigit() is true and int("²") fails
+_WRITTEN_NUMBER = re.compile(r"[0-9]{1,9}")              # ASCII digits, a sane length: "²" fails int(), and so does
+                                                         # a text of 5000 digits; those are "worked out when it runs"
 
 
 @dataclass(frozen=True)
@@ -364,7 +365,7 @@ def _turns_off(page: _Page, switch: int) -> bool:
     return False
 
 
-_START_EVENT = re.compile(r"\$gameMap\.event\(\s*0*([0-9]+)\s*\)\.start\s*\(")   # starts another event of the map
+_START_EVENT = re.compile(r"\$gameMap\.event\(\s*0*([0-9]{1,9})\s*\)\.start\s*\(")   # starts another event of the map
 _STATE_SCRIPT = re.compile(r"\.setValue\s*\(|\.erase\s*\(|\.eraseEvent\s*\(|\$gameMap\.erase"
                            r"|\$game(Switches|Variables|SelfSwitches)\._data", re.IGNORECASE)   # writes, not reads
 
@@ -380,17 +381,45 @@ def _makes_true(page: _Page, key: tuple) -> bool:
             start, end, value = record.params[:3]
             if type(start) is int and type(end) is int and value == 0 and start <= key[1] <= end:
                 return True
-        elif kind == "variable" and record.code == CONTROL_VARIABLES and len(record.params) >= 2:
+        elif kind == "variable" and record.code == CONTROL_VARIABLES and len(record.params) >= 5:
             start, end = record.params[:2]
-            if type(start) is int and type(end) is int and start <= key[1] <= end:
+            if type(start) is int and type(end) is int and start <= key[1] <= end \
+                    and _can_reach(record.params, key[2] or 0):
                 return True
         elif kind == "self" and record.code == CONTROL_SELF_SWITCH and len(record.params) >= 2 \
                 and record.params[0] == key[1] and record.params[1] == 0:
             return True
-        elif kind == "actor" and record.code == CHANGE_PARTY_MEMBER:
-            return True
-        elif kind == "item" and record.code == CHANGE_ITEMS:
-            return True
+        elif kind == "actor" and record.code == CHANGE_PARTY_MEMBER and len(record.params) >= 2 \
+                and record.params[0] == key[1] and record.params[1] == 0:
+            return True                          # this actor is added
+        elif kind == "item" and record.code == CHANGE_ITEMS and len(record.params) >= 2 \
+                and record.params[0] == key[1] and record.params[1] == 0:
+            return True                          # this item is increased
+    return False
+
+
+def _can_reach(params: list, threshold: int) -> bool:
+    """Can this Control Variables command bring the variable to the threshold? Only a command that is known not
+    to is refused: a constant that is too low, an addition of nothing or less, a subtraction of something."""
+    operation, operand_type, operand = params[2], params[3], params[4]
+    if operand_type != 0 or type(operand) is not int:
+        return True                              # a value that is not known here
+    if operation == 0:
+        return operand >= threshold
+    if operation == 1:
+        return operand > 0
+    if operation == 2:
+        return operand < 0
+    return True
+
+
+def _implied(key: tuple, held: frozenset) -> bool:
+    """Does a page that needs `held` already satisfy this condition? A variable condition is satisfied by the same
+    variable with a threshold that is as high or higher."""
+    if key in held:
+        return True
+    if key[0] == "variable":
+        return any(k[0] == "variable" and k[1] == key[1] and (k[2] or 0) >= (key[2] or 0) for k in held)
     return False
 
 
@@ -399,7 +428,7 @@ def _hands_over(page: _Page) -> bool:
     own event hold, that page takes over and this one stops: the usual "next step of a scene" pattern."""
     keys = page.keys
     for needs in page.later_needs:
-        missing = needs - keys
+        missing = [key for key in needs if not _implied(key, keys)]
         if missing and all(_makes_true(page, key) for key in missing):
             return True
     return False
@@ -408,7 +437,7 @@ def _hands_over(page: _Page) -> bool:
 def _shadowed(page: _Page) -> bool:
     """Is there a later page of the event that holds whenever this one does (it needs nothing more)? The engine runs
     the last page that holds, so this one never starts."""
-    return any(needs <= page.keys for needs in page.later_needs)
+    return any(all(_implied(key, page.keys) for key in needs) for needs in page.later_needs)
 
 
 def _can_end(page: _Page) -> bool:
@@ -470,6 +499,14 @@ def _autorun_never_ends(pages: list) -> list:
     return out
 
 
+def _after_write(state: str, turns_on: bool, sure: bool) -> str:
+    """The state of a switch after one more write: a sure write decides; an uncertain one may or may not happen, so
+    an ON becomes "computes" and an OFF turns a sure ON into "computes" too (it may be undone)."""
+    if sure:
+        return "sets" if turns_on else ""
+    return "computes" if turns_on or state == "sets" else state
+
+
 def _writes(page: _Page, key: tuple) -> str:
     """How the page leaves a condition of another page, going through its writes in order, so that a later write
     wins over an earlier one: "sets" (surely true at the end), "computes" (written from something not known here)
@@ -484,9 +521,9 @@ def _writes(page: _Page, key: tuple) -> str:
         # kept here), may or may not happen before the later page looks
         if kind == "switch" and record.code == CONTROL_SWITCHES and len(p) >= 3 and type(p[0]) is int \
                 and type(p[1]) is int and p[0] <= key[1] <= p[1]:
-            state = ("sets" if sure else "computes") if p[2] == 0 else ("" if sure else state)
+            state = _after_write(state, p[2] == 0, sure)
         elif kind == "self" and record.code == CONTROL_SELF_SWITCH and len(p) >= 2 and p[0] == key[1]:
-            state = ("sets" if sure else "computes") if p[1] == 0 else ("" if sure else state)
+            state = _after_write(state, p[1] == 0, sure)
         elif kind == "variable" and record.code == CONTROL_VARIABLES and len(p) >= 5 and type(p[0]) is int \
                 and type(p[1]) is int and p[0] <= key[1] <= p[1]:
             if sure and p[2] == 0 and p[3] == 0 and type(p[4]) is int:
@@ -570,8 +607,9 @@ def _not_checked(lists: list) -> tuple:
     if computed:
         notes.append(f"{computed} script lines erase a picture by a number that is worked out when the game runs, "
                      "so which picture they erase is not known.")
-    notes.append("Only the events of the files given were looked at, and only the engine's own commands: "
-                 "a page that another page starts, or a switch that a plugin sets, is not followed.")
+    notes.append("Only the events of the files given were looked at, and only the engine's own commands. An event "
+                 "that a script starts with a plain number, $gameMap.event(65).start(), is followed; one started "
+                 "any other way, or a switch that a plugin sets, is not.")
     return tuple(notes)
 
 
