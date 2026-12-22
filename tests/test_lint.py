@@ -226,6 +226,56 @@ class RobustnessTests(unittest.TestCase):
         self.assertTrue(any("worked out when the game runs" in note for note in report.not_checked))
 
 
+class HandOverTests(unittest.TestCase):
+    """MZ runs the last page whose conditions hold: a page that makes a later page's conditions true is replaced."""
+
+    def test_a_page_that_turns_on_the_switch_of_a_later_page_hands_over(self):
+        files = {"Map001.json": game_map([
+            page([switch(147, True)], trigger=3, switch1Valid=True, switch1Id=146),
+            page([cmd(108, ["next step"])], switch1Valid=True, switch1Id=147)])}
+        self.assertEqual(rules(run(files), "autorun-never-ends"), [])
+
+    def test_a_page_with_no_condition_that_turns_on_the_next_pages_switch_hands_over(self):
+        files = {"Map001.json": game_map([
+            page([switch(658, True)], trigger=3),
+            page([cmd(108, ["go"])], switch1Valid=True, switch1Id=658)])}
+        self.assertEqual(rules(run(files), "autorun-never-ends"), [])
+
+    def test_the_switch_must_be_the_one_the_later_page_needs(self):
+        files = {"Map001.json": game_map([
+            page([switch(148, True)], trigger=3, switch1Valid=True, switch1Id=146),
+            page([cmd(108, ["next step"])], switch1Valid=True, switch1Id=147)])}
+        self.assertEqual(len(rules(run(files), "autorun-never-ends")), 1)
+
+    def test_turning_the_switch_off_does_not_hand_over(self):
+        files = {"Map001.json": game_map([
+            page([switch(147, False)], trigger=3, switch1Valid=True, switch1Id=146),
+            page([cmd(108, ["x"])], switch1Valid=True, switch1Id=147)])}
+        self.assertEqual(len(rules(run(files), "autorun-never-ends")), 1)
+
+    def test_every_missing_condition_of_the_later_page_must_be_made_true(self):
+        files = {"Map001.json": game_map([
+            page([switch(147, True)], trigger=3, switch1Valid=True, switch1Id=146),
+            page([cmd(108, ["x"])], switch1Valid=True, switch1Id=147, switch2Valid=True, switch2Id=150)])}
+        self.assertEqual(len(rules(run(files), "autorun-never-ends")), 1)
+
+    def test_a_variable_or_party_change_can_hand_over(self):
+        by_variable = {"Map001.json": game_map([
+            page([var_const(5, 3)], trigger=3),
+            page([cmd(108, ["x"])], variableValid=True, variableId=5, variableValue=3)])}
+        by_party = {"Map001.json": game_map([
+            page([cmd(129, [2, 0, 0])], trigger=3),
+            page([cmd(108, ["x"])], actorValid=True, actorId=2)])}
+        self.assertEqual(rules(run(by_variable), "autorun-never-ends"), [])
+        self.assertEqual(rules(run(by_party), "autorun-never-ends"), [])
+
+    def test_an_earlier_page_is_not_a_hand_over_target(self):
+        files = {"Map001.json": game_map([
+            page([cmd(108, ["x"])], switch1Valid=True, switch1Id=147),
+            page([switch(147, True)], trigger=3, switch1Valid=True, switch1Id=146)])}
+        self.assertEqual(len(rules(run(files), "autorun-never-ends")), 1)
+
+
 class AutorunReachTests(unittest.TestCase):
     def test_a_common_event_it_calls_may_turn_the_switch_off(self):
         files = {"Map001.json": game_map([page([cmd(117, [1])], trigger=3, switch1Valid=True, switch1Id=5)]),

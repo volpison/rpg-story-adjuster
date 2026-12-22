@@ -33,6 +33,7 @@ ERASE_EVENT, TRANSFER_PLAYER, GAME_OVER, RETURN_TO_TITLE = 214, 201, 353, 354
 COMMON_EVENT, SCRIPT, SCRIPT_MORE, PLUGIN_COMMAND = 117, 355, 655, 357
 AUTORUN, PARALLEL = 3, 4                                  # the trigger numbers of an event page
 COMMON_AUTORUN, COMMON_PARALLEL = 1, 2                    # the trigger numbers of a common event
+CHANGE_ITEMS, CHANGE_PARTY_MEMBER = 126, 129
 
 RULES = {
     "picture-never-erased": "a picture is shown, and nothing in the project erases it",
@@ -75,6 +76,8 @@ class _Page:
     order: int                  # page number within the event (0-based)
     records: tuple = ()         # what the page can do: its own records and those of the common events it calls
     later_self_switch: bool = False   # does a later page of the same event need a self switch (it could be selected)?
+    later_needs: tuple = ()     # for each later page of the same event: the keys of its conditions (it wins when
+                                # all of them hold, so a page that makes them hold hands the event over to it)
 
     @property
     def is_common(self) -> bool:
@@ -278,6 +281,8 @@ def _map_pages(name: str, events: list, by_path: dict):
         pages = event["pages"]
         uses_self = [isinstance(q, dict) and isinstance(q.get("conditions"), dict)
                      and q["conditions"].get("selfSwitchValid") is True for q in pages]
+        needs = [frozenset(key for key, _ in _conditions(q["conditions"])[4])
+                 if isinstance(q, dict) and isinstance(q.get("conditions"), dict) else frozenset() for q in pages]
         for number, page in enumerate(pages):
             if not isinstance(page, dict) or page.get("trigger") not in (AUTORUN, PARALLEL):
                 continue
@@ -287,10 +292,17 @@ def _map_pages(name: str, events: list, by_path: dict):
                 continue
             found = _page_of(cl, page["trigger"], conditions, (name, position), number)
             found.later_self_switch = any(uses_self[number + 1:])
+            found.later_needs = tuple(n for n in needs[number + 1:] if n)
             yield found
 
 
 def _page_of(cl: CommandList, trigger: int, c: dict, event_key: tuple, number: int) -> _Page:
+    switches, variable, self_switch, item_or_actor, extra = _conditions(c)
+    return _Page(cl, trigger, tuple(switches), variable, self_switch, item_or_actor, tuple(extra), event_key, number)
+
+
+def _conditions(c: dict) -> tuple:
+    """What a page's `conditions` ask for: switches, variable, self switch, item or actor, and (key, words) pairs."""
     switches, extra = [], []
     for flag, field_name in (("switch1Valid", "switch1Id"), ("switch2Valid", "switch2Id")):
         if c.get(flag) is True and type(c.get(field_name)) is int:
@@ -309,7 +321,7 @@ def _page_of(cl: CommandList, trigger: int, c: dict, event_key: tuple, number: i
         extra.append((("item", c.get("itemId")), "the party has an item"))
     if c.get("actorValid") is True:
         extra.append((("actor", c.get("actorId")), "an actor is in the party"))
-    return _Page(cl, trigger, tuple(switches), variable, self_switch, item_or_actor, tuple(extra), event_key, number)
+    return switches, variable, self_switch, item_or_actor, extra
 
 
 def _turns_off(page: _Page, switch: int) -> bool:
@@ -323,6 +335,41 @@ def _turns_off(page: _Page, switch: int) -> bool:
 
 
 _STATE_SCRIPT = re.compile(r"\$game(Switches|Variables|SelfSwitches)|setValue|\$gameMap\.(erase|event)", re.IGNORECASE)
+
+
+def _makes_true(page: _Page, key: tuple) -> bool:
+    """Can the page (or a common event it calls) make this condition of another page hold?"""
+    kind = key[0]
+    for record in page.records:
+        if record.code in (SCRIPT, SCRIPT_MORE) and record.params and isinstance(record.params[0], str) \
+                and _STATE_SCRIPT.search(record.params[0]):
+            return True
+        if kind == "switch" and record.code == CONTROL_SWITCHES and len(record.params) >= 3:
+            start, end, value = record.params[:3]
+            if type(start) is int and type(end) is int and value == 0 and start <= key[1] <= end:
+                return True
+        elif kind == "variable" and record.code == CONTROL_VARIABLES and len(record.params) >= 2:
+            start, end = record.params[:2]
+            if type(start) is int and type(end) is int and start <= key[1] <= end:
+                return True
+        elif kind == "self" and record.code == CONTROL_SELF_SWITCH:
+            return True
+        elif kind == "actor" and record.code == CHANGE_PARTY_MEMBER:
+            return True
+        elif kind == "item" and record.code == CHANGE_ITEMS:
+            return True
+    return False
+
+
+def _hands_over(page: _Page) -> bool:
+    """MZ runs the last page whose conditions hold. If the page can make all the conditions of a later page of its
+    own event hold, that page takes over and this one stops: the usual "next step of a scene" pattern."""
+    keys = page.keys
+    for needs in page.later_needs:
+        missing = needs - keys
+        if missing and all(_makes_true(page, key) for key in missing):
+            return True
+    return False
 
 
 def _can_end(page: _Page) -> bool:
@@ -344,7 +391,7 @@ def _can_end(page: _Page) -> bool:
             start, end = record.params[0], record.params[1]
             if type(start) is int and type(end) is int and start <= page.variable <= end:
                 return True
-    return any(_turns_off(page, s) for s in page.switches)
+    return _hands_over(page) or any(_turns_off(page, s) for s in page.switches)
 
 
 def _autorun_never_ends(pages: list) -> list:
