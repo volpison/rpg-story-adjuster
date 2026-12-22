@@ -1094,3 +1094,13 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 *Left as known limits, said in the guide:* (1) a hand-over credits each missing condition on its own, so two conditions that are only made true on different branches of the same page are both credited (path-sensitive analysis is a heavy lift for a "look here" tool); (2) the pages of a started event all count as possible cleanup, though the page that is active when it starts depends on switches that are not known here, so a finding can be hidden. About the started event getting its turn: the engine's map update runs the interpreter first and sets up any event flagged as starting in the same step, before the events update and flag the autorun page again, so a started event is run before the dispatcher repeats (read from the engine's update order, not run here; the author's game agrees, since a dispatcher page there works).
 
+## 2026-12-22: `lint.py` becomes the package `lint/` (a pure move)
+
+**What.** The 730-line `lint.py` was split into `rpg_story_adjuster/lint/`: `report`, `codes`, `scripts`, `pictures`, `pages`, `effects`, `autorun`, `leftover`, and `__init__` with `lint()`. Nothing else changed.
+
+**Why.** One reason to change per file (CONVENTIONS): the file held the report, the script reading, two families of rules and the page model, and five review rounds had each touched a different corner of it. A split in its own pull request keeps the review of behaviour apart from the review of a move.
+
+**How it was checked.** Every function, class and constant (68 names) was compared by its syntax tree with the old file: none differs, none is missing, none was added except `__all__`. The existing 1,006 tests pass unchanged, and `tests/test_lint.py` was not touched (it only uses `lint`, `render` and `LintReport`, which `rpg_story_adjuster.lint` still exports). Imports were checked for names that are missing or unused. The private names (`_Page`, `_final` and the rest) now live in their modules and are imported across modules; they are private to the package, not to a single file.
+
+**Left out.** `tests/test_lint.py` stays one file (mirroring the package in `tests/` can be its own pull request); no rule changed.
+
