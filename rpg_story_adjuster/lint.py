@@ -292,7 +292,7 @@ def _map_pages(name: str, events: list, by_path: dict):
                 continue
             found = _page_of(cl, page["trigger"], conditions, (name, position), number)
             found.later_self_switch = any(uses_self[number + 1:])
-            found.later_needs = tuple(n for n in needs[number + 1:] if n)
+            found.later_needs = tuple(needs[number + 1:])
             yield found
 
 
@@ -372,6 +372,12 @@ def _hands_over(page: _Page) -> bool:
     return False
 
 
+def _shadowed(page: _Page) -> bool:
+    """Is there a later page of the event that holds whenever this one does (it needs nothing more)? The engine runs
+    the last page that holds, so this one never starts."""
+    return any(needs <= page.keys for needs in page.later_needs)
+
+
 def _can_end(page: _Page) -> bool:
     """Is there anything in the page (or in a common event it calls) that can make its own conditions false, or
     take it out of the way? A script that writes switches, variables or self switches may do it, so it counts."""
@@ -397,7 +403,7 @@ def _can_end(page: _Page) -> bool:
 def _autorun_never_ends(pages: list) -> list:
     out = []
     for page in pages:
-        if page.trigger != AUTORUN or page.has_item_or_actor or _can_end(page):
+        if page.trigger != AUTORUN or page.has_item_or_actor or _shadowed(page) or _can_end(page):
             continue
         if not page.is_common and not any(record.code != 0 for record in page.cl.records):
             continue                             # an empty map page is never started by the engine; an autorun

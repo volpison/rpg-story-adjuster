@@ -269,6 +269,19 @@ class HandOverTests(unittest.TestCase):
         self.assertEqual(rules(run(by_variable), "autorun-never-ends"), [])
         self.assertEqual(rules(run(by_party), "autorun-never-ends"), [])
 
+    def test_a_page_that_a_later_page_always_overrides_never_starts(self):
+        files = {"Map001.json": game_map([
+            page([cmd(108, ["x"])], trigger=3),
+            page([cmd(108, ["y"])], trigger=3, switch1Valid=True, switch1Id=5),
+            page([cmd(108, ["z"])])])}
+        self.assertEqual(rules(run(files), "autorun-never-ends"), [])     # the last page has no condition and wins
+
+    def test_a_later_page_with_a_condition_the_earlier_one_lacks_does_not_shadow_it(self):
+        files = {"Map001.json": game_map([
+            page([cmd(108, ["x"])], trigger=3),
+            page([cmd(108, ["y"])], switch1Valid=True, switch1Id=5)])}
+        self.assertEqual(len(rules(run(files), "autorun-never-ends")), 1)
+
     def test_an_earlier_page_is_not_a_hand_over_target(self):
         files = {"Map001.json": game_map([
             page([cmd(108, ["x"])], switch1Valid=True, switch1Id=147),
