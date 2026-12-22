@@ -75,6 +75,8 @@ class _Page:
     event_key: tuple            # (file, event position); common events have their own key each
     order: int                  # page number within the event (0-based)
     records: tuple = ()         # what the page can do: its own records and those of the common events it calls
+    started: tuple = ()         # records of the events of the same map that a script of the page starts
+    started_ids: tuple = ()     # their numbers
     self_letter: str | None = None   # the self switch its condition needs
     later_needs: tuple = ()     # for each later page of the same event: the keys of its conditions (it wins when
                                 # all of them hold, so a page that makes them hold hands the event over to it)
@@ -260,7 +262,31 @@ def _pages(files: dict, by_path: dict, reach: _Reach) -> list:
             pages.extend(_map_pages(name, data["events"], by_path))
     for page in pages:
         page.records = reach.of(page.cl)
+        if page.is_common:
+            continue
+        ids = sorted({int(m.group(1)) for record in page.records if record.code in (SCRIPT, SCRIPT_MORE)
+                      and record.params and isinstance(record.params[0], str)
+                      for m in _START_EVENT.finditer(record.params[0])})
+        for number in ids:
+            records = _event_records(files[page.cl.file], page.cl.file, number, by_path, reach)
+            if records:
+                page.started += records
+                page.started_ids += (number,)
     return pages
+
+
+def _event_records(data: dict, name: str, number: int, by_path: dict, reach: _Reach) -> tuple:
+    """Everything the pages of event `number` of a map can do (an event's number is its place in the list)."""
+    events = data["events"]
+    event = events[number] if 0 <= number < len(events) else None
+    if not isinstance(event, dict) or not isinstance(event.get("pages"), list):
+        return ()
+    records: tuple = ()
+    for n in range(len(event["pages"])):
+        cl = by_path.get((name, ("events", number, "pages", n, "list")))
+        if cl is not None:
+            records += tuple(reach.of(cl))
+    return records
 
 
 def _common_pages(name: str, data: list, by_path: dict):
@@ -330,7 +356,7 @@ def _conditions(c: dict) -> tuple:
 
 def _turns_off(page: _Page, switch: int) -> bool:
     """Does a Control Switches command of the page turn this switch off (OFF is value 1)?"""
-    for record in page.records:
+    for record in page.records + page.started:
         if record.code == CONTROL_SWITCHES and len(record.params) >= 3:
             start, end, value = record.params[0], record.params[1], record.params[2]
             if type(start) is int and type(end) is int and value == 1 and start <= switch <= end:
@@ -338,6 +364,7 @@ def _turns_off(page: _Page, switch: int) -> bool:
     return False
 
 
+_START_EVENT = re.compile(r"\$gameMap\.event\(\s*0*([0-9]+)\s*\)\.start\s*\(")   # starts another event of the map
 _STATE_SCRIPT = re.compile(r"\.setValue\s*\(|\.erase\s*\(|\.eraseEvent\s*\(|\$gameMap\.erase"
                            r"|\$game(Switches|Variables|SelfSwitches)\._data", re.IGNORECASE)   # writes, not reads
 
@@ -388,6 +415,16 @@ def _can_end(page: _Page) -> bool:
     """Is there anything in the page (or in a common event it calls) that can make its own conditions false, or
     take it out of the way? A script that writes switches, variables or self switches may do it, so it counts."""
     own_event = not page.is_common              # in a common event there is no "this event": Erase Event and Self
+    for record in page.started:                 # an event that the page starts: what it does ends the page too, except
+        if record.code in (TRANSFER_PLAYER, GAME_OVER, RETURN_TO_TITLE):    # Erase Event and Self Switch, which act
+            return True                          # on that event and not on this one
+        if record.code in (SCRIPT, SCRIPT_MORE) and record.params and isinstance(record.params[0], str) \
+                and _STATE_SCRIPT.search(record.params[0]):
+            return True
+        if record.code == CONTROL_VARIABLES and page.variable is not None and len(record.params) >= 2 \
+                and type(record.params[0]) is int and type(record.params[1]) is int \
+                and record.params[0] <= page.variable <= record.params[1]:
+            return True
     for record in page.records:
         if record.code in (TRANSFER_PLAYER, GAME_OVER, RETURN_TO_TITLE):
             return True
@@ -422,6 +459,10 @@ def _autorun_never_ends(pages: list) -> list:
         plugins = sum(1 for record in page.records if record.code == PLUGIN_COMMAND)
         hint = (f" It has {plugins} plugin command{'s' if plugins != 1 else ''}, which the tool cannot read and "
                 "which may end it.") if plugins else ""
+        if page.started_ids:
+            numbers = ", ".join(str(n) for n in page.started_ids)
+            hint += (f" It starts event {numbers} of this map with a script; that event was looked at and does not "
+                     "end it either.")
         out.append(Finding(
             "autorun-never-ends", page.cl.file, page.cl.label, page.cl.path,
             f"is an autorun page and {why}: once it starts, the game cannot get past it (autorun stops the "

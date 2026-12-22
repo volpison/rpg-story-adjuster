@@ -282,6 +282,31 @@ class ReviewRoundTwoTests(unittest.TestCase):
         self.assertEqual(len(rules(run(files), "switch-left-on")), 1)
 
 
+class StartedEventTests(unittest.TestCase):
+    """A script `$gameMap.event(N).start()` runs another event of the map; what that event does counts."""
+
+    def dispatcher(self, target_commands):
+        return {"Map001.json": game_map(
+            [page([cmd(355, ["$gameMap.event(2).start();"])], trigger=3, switch1Valid=True, switch1Id=5)],
+            [page(target_commands)])}
+
+    def test_the_started_event_turns_the_switch_off(self):
+        self.assertEqual(rules(run(self.dispatcher([switch(5, False)])), "autorun-never-ends"), [])
+
+    def test_the_started_event_does_not_end_it(self):
+        found = rules(run(self.dispatcher([cmd(108, ["nothing"])])), "autorun-never-ends")
+        self.assertEqual(len(found), 1)
+        self.assertIn("starts event 2", found[0].message)
+
+    def test_erase_event_in_the_started_event_does_not_end_the_dispatcher(self):
+        self.assertEqual(len(rules(run(self.dispatcher([cmd(214, [])])), "autorun-never-ends")), 1)
+
+    def test_a_started_event_that_is_not_there_is_not_a_crash(self):
+        files = {"Map001.json": game_map([
+            page([cmd(355, ["$gameMap.event(9).start();"])], trigger=3, switch1Valid=True, switch1Id=5)])}
+        self.assertEqual(len(rules(run(files), "autorun-never-ends")), 1)
+
+
 class HandOverTests(unittest.TestCase):
     """MZ runs the last page whose conditions hold: a page that makes a later page's conditions true is replaced."""
 
