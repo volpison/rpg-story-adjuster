@@ -226,6 +226,62 @@ class RobustnessTests(unittest.TestCase):
         self.assertTrue(any("worked out when the game runs" in note for note in report.not_checked))
 
 
+class ReviewRoundTwoTests(unittest.TestCase):
+    def test_file_option_places_a_picture_in_the_chosen_file(self):
+        files = {"Map001.json": game_map([page([show(7)])]), "Map002.json": game_map([page([show(7)])])}
+        walk = walk_files(files)
+        found = lint.lint(files, walk, "Map002.json").findings
+        self.assertEqual([f.file for f in found if f.rule == "picture-never-erased"], ["Map002.json"])
+
+    def test_an_erase_in_another_file_still_counts_with_the_file_option(self):
+        files = {"Map001.json": game_map([page([show(7)])]), "Map002.json": game_map([page([erase(7)])])}
+        found = lint.lint(files, walk_files(files), "Map001.json").findings
+        self.assertEqual([f for f in found if f.rule == "picture-never-erased"], [])
+
+    def test_conditions_with_values_of_another_shape_do_not_crash(self):
+        game = game_map([
+            page([cmd(108, ["x"])], trigger=4, switch1Valid=True, switch1Id=5, variableValid=True, variableId=97,
+                 variableValue=[1]),
+            page([switch(5, False)], trigger=4, switch1Valid=True, switch1Id=5, variableValid=True, variableId=97,
+                 variableValue="2", selfSwitchValid=True, selfSwitchCh=["A"], itemValid=True, itemId=[1])])
+        run({"Map001.json": game})                                      # no exception
+
+    def test_a_script_that_only_reads_state_does_not_end_the_page(self):
+        reads = game_map([page([cmd(355, ["$gameSwitches.value(9);"])], trigger=3, switch1Valid=True, switch1Id=5)])
+        self.assertEqual(len(rules(run({"Map001.json": reads}), "autorun-never-ends")), 1)
+        writes = game_map([page([cmd(355, ["$gameSwitches.setValue(5, false);"])], trigger=3,
+                                switch1Valid=True, switch1Id=5)])
+        self.assertEqual(rules(run({"Map001.json": writes}), "autorun-never-ends"), [])
+
+    def test_a_self_switch_write_ends_the_page_only_when_it_turns_its_own_letter_off(self):
+        def run_with(write):
+            game = game_map([page([write], trigger=3, selfSwitchValid=True, selfSwitchCh="A"),
+                             page([cmd(108, ["x"])], selfSwitchValid=True, selfSwitchCh="B")])
+            return len(rules(run({"Map001.json": game}), "autorun-never-ends"))
+        self.assertEqual(run_with(cmd(123, ["B", 1])), 1)     # another letter, off: nothing
+        self.assertEqual(run_with(cmd(123, ["A", 0])), 1)     # its own letter, on: still runs
+        self.assertEqual(run_with(cmd(123, ["A", 1])), 0)     # its own letter off: ends
+        self.assertEqual(run_with(cmd(123, ["B", 0])), 0)     # the letter a later page needs, on: hands over
+
+    def test_a_write_inside_a_branch_is_not_certain(self):
+        later = {"variableValid": True, "variableId": 97, "variableValue": 1}
+        game = game_map([
+            page([cmd(111, [0, 8, 0], 0), cmd(122, [97, 97, 0, 0, 2], 1), cmd(0, [], 1), cmd(412, [])],
+                 trigger=4, switch1Valid=True, switch1Id=5),
+            page([switch(5, False)], trigger=4, switch1Valid=True, switch1Id=5, **later)])
+        self.assertEqual(len(rules(run({"Map001.json": game}), "switch-left-on")), 1)
+
+    def test_a_write_made_by_a_called_common_event_is_not_ordered_with_the_callers(self):
+        later = {"variableValid": True, "variableId": 97, "variableValue": 1}
+        game = game_map([
+            page([cmd(117, [1]), var_const(97, 0)], trigger=4, switch1Valid=True, switch1Id=5),
+            page([switch(5, False)], trigger=4, switch1Valid=True, switch1Id=5, **later)])
+        files = {"Map001.json": game,
+                 "CommonEvents.json": [None, {"id": 1, "name": "Set", "switchId": 1, "trigger": 0,
+                                              "list": [var_const(97, 2), END]}]}
+        self.assertEqual(len(rules(run(files), "switch-left-on")), 1)
+
+
 class HandOverTests(unittest.TestCase):
     """MZ runs the last page whose conditions hold: a page that makes a later page's conditions true is replaced."""
 

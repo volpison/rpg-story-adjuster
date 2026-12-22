@@ -217,7 +217,7 @@ def _lint(args) -> int:
         print(f"{args.file} is not a data file of this project. Check the name (it is case sensitive and ends in "
               f".json, for example Map014.json), or leave --file out to look at every file.", file=sys.stderr)
         return 2
-    report = lint.lint(files, walk)
+    report = lint.lint(files, walk, args.file)
     if args.file:
         report = lint.LintReport(tuple(f for f in report.findings if f.file == args.file), report.pages,
                                  report.not_checked)

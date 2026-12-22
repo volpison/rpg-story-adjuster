@@ -75,7 +75,7 @@ class _Page:
     event_key: tuple            # (file, event position); common events have their own key each
     order: int                  # page number within the event (0-based)
     records: tuple = ()         # what the page can do: its own records and those of the common events it calls
-    later_self_switch: bool = False   # does a later page of the same event need a self switch (it could be selected)?
+    self_letter: str | None = None   # the self switch its condition needs
     later_needs: tuple = ()     # for each later page of the same event: the keys of its conditions (it wins when
                                 # all of them hold, so a page that makes them hold hands the event over to it)
 
@@ -92,8 +92,9 @@ class _Page:
         return [text for _, text in self.extra]
 
 
-def lint(files: dict, walk: Walk) -> LintReport:
-    """Run every rule. `files` is {name: parsed JSON} and `walk` is the walk of the same files."""
+def lint(files: dict, walk: Walk, only_file: str | None = None) -> LintReport:
+    """Run every rule. `files` is {name: parsed JSON} and `walk` is the walk of the same files. With `only_file` the
+    whole project is still analysed (an erase anywhere counts), but a picture is placed in that file."""
     lists = [cl for cl in walk.lists if cl.kind == COMMANDS]
     by_path = {(cl.file, cl.path): cl for cl in lists}
     common = _common_events(files, by_path)
@@ -101,7 +102,7 @@ def lint(files: dict, walk: Walk) -> LintReport:
     erases = _Erases(reach)
     findings: list = []
     findings.extend(_pictures_partly_erased(lists, erases))
-    findings.extend(_pictures_never_erased(lists, erases))
+    findings.extend(_pictures_never_erased(lists, erases, only_file))
     pages = _pages(files, by_path, reach)
     findings.extend(_autorun_never_ends(pages))
     findings.extend(_switch_left_on(pages))
@@ -227,12 +228,13 @@ def _pictures_partly_erased(lists: list, erases: _Erases) -> list:
     return out
 
 
-def _pictures_never_erased(lists: list, erases: _Erases) -> list:
+def _pictures_never_erased(lists: list, erases: _Erases, only_file: str | None = None) -> list:
     shown_at: dict = {}                         # picture number -> (list, record) of the first Show Picture
     erased_anywhere: set = set()
     for cl in lists:
-        for number, record in _shown(cl).items():
-            shown_at.setdefault(number, (cl, record))
+        if only_file is None or cl.file == only_file:
+            for number, record in _shown(cl).items():
+                shown_at.setdefault(number, (cl, record))
         erased_anywhere |= erases.of(cl)
     out = []
     for number in sorted(set(shown_at) - erased_anywhere):
@@ -279,8 +281,6 @@ def _map_pages(name: str, events: list, by_path: dict):
         if not isinstance(event, dict) or not isinstance(event.get("pages"), list):
             continue
         pages = event["pages"]
-        uses_self = [isinstance(q, dict) and isinstance(q.get("conditions"), dict)
-                     and q["conditions"].get("selfSwitchValid") is True for q in pages]
         needs = [frozenset(key for key, _ in _conditions(q["conditions"])[4])
                  if isinstance(q, dict) and isinstance(q.get("conditions"), dict) else frozenset() for q in pages]
         for number, page in enumerate(pages):
@@ -291,14 +291,15 @@ def _map_pages(name: str, events: list, by_path: dict):
             if cl is None or not isinstance(conditions, dict):
                 continue
             found = _page_of(cl, page["trigger"], conditions, (name, position), number)
-            found.later_self_switch = any(uses_self[number + 1:])
             found.later_needs = tuple(needs[number + 1:])
             yield found
 
 
 def _page_of(cl: CommandList, trigger: int, c: dict, event_key: tuple, number: int) -> _Page:
     switches, variable, self_switch, item_or_actor, extra = _conditions(c)
-    return _Page(cl, trigger, tuple(switches), variable, self_switch, item_or_actor, tuple(extra), event_key, number)
+    page = _Page(cl, trigger, tuple(switches), variable, self_switch, item_or_actor, tuple(extra), event_key, number)
+    page.self_letter = next((key[1] for key, _ in extra if key[0] == "self"), None)
+    return page
 
 
 def _conditions(c: dict) -> tuple:
@@ -308,19 +309,22 @@ def _conditions(c: dict) -> tuple:
         if c.get(flag) is True and type(c.get(field_name)) is int:
             switches.append(c[field_name])
             extra.append((("switch", c[field_name]), f"switch {c[field_name]} is on"))
+    # Values become parts of dictionary keys, so only plain numbers and letters are taken; a condition with a
+    # value of another shape (a file that was not written by the editor) is left out, never a crash.
     variable = None
-    if c.get("variableValid") is True and type(c.get("variableId")) is int:
+    value = c.get("variableValue")
+    if c.get("variableValid") is True and type(c.get("variableId")) is int and (value is None or type(value) is int):
         variable = c["variableId"]
-        extra.append((("variable", variable, c.get("variableValue")),
-                      f"variable {variable} is at least {c.get('variableValue')}"))
-    self_switch = c.get("selfSwitchValid") is True
+        extra.append((("variable", variable, value), f"variable {variable} is at least {value}"))
+    letter = c.get("selfSwitchCh")
+    self_switch = c.get("selfSwitchValid") is True and isinstance(letter, str)
     if self_switch:
-        extra.append((("self", c.get("selfSwitchCh")), f"self switch {c.get('selfSwitchCh', '?')} is on"))
+        extra.append((("self", letter), f"self switch {letter} is on"))
     item_or_actor = c.get("itemValid") is True or c.get("actorValid") is True
-    if c.get("itemValid") is True:
-        extra.append((("item", c.get("itemId")), "the party has an item"))
-    if c.get("actorValid") is True:
-        extra.append((("actor", c.get("actorId")), "an actor is in the party"))
+    if c.get("itemValid") is True and type(c.get("itemId")) is int:
+        extra.append((("item", c["itemId"]), "the party has an item"))
+    if c.get("actorValid") is True and type(c.get("actorId")) is int:
+        extra.append((("actor", c["actorId"]), "an actor is in the party"))
     return switches, variable, self_switch, item_or_actor, extra
 
 
@@ -334,7 +338,8 @@ def _turns_off(page: _Page, switch: int) -> bool:
     return False
 
 
-_STATE_SCRIPT = re.compile(r"\$game(Switches|Variables|SelfSwitches)|setValue|\$gameMap\.(erase|event)", re.IGNORECASE)
+_STATE_SCRIPT = re.compile(r"\.setValue\s*\(|\.erase\s*\(|\.eraseEvent\s*\(|\$gameMap\.erase"
+                           r"|\$game(Switches|Variables|SelfSwitches)\._data", re.IGNORECASE)   # writes, not reads
 
 
 def _makes_true(page: _Page, key: tuple) -> bool:
@@ -352,7 +357,8 @@ def _makes_true(page: _Page, key: tuple) -> bool:
             start, end = record.params[:2]
             if type(start) is int and type(end) is int and start <= key[1] <= end:
                 return True
-        elif kind == "self" and record.code == CONTROL_SELF_SWITCH:
+        elif kind == "self" and record.code == CONTROL_SELF_SWITCH and len(record.params) >= 2 \
+                and record.params[0] == key[1] and record.params[1] == 0:
             return True
         elif kind == "actor" and record.code == CHANGE_PARTY_MEMBER:
             return True
@@ -382,14 +388,15 @@ def _can_end(page: _Page) -> bool:
     """Is there anything in the page (or in a common event it calls) that can make its own conditions false, or
     take it out of the way? A script that writes switches, variables or self switches may do it, so it counts."""
     own_event = not page.is_common              # in a common event there is no "this event": Erase Event and Self
-    can_select = page.self_switch or page.later_self_switch   # Switch do nothing there (the engine ignores event 0)
     for record in page.records:
         if record.code in (TRANSFER_PLAYER, GAME_OVER, RETURN_TO_TITLE):
             return True
         if own_event and record.code == ERASE_EVENT:
             return True
-        if own_event and can_select and record.code == CONTROL_SELF_SWITCH:
-            return True                          # it can turn this page's own condition off or select another page
+        if own_event and page.self_letter is not None and record.code == CONTROL_SELF_SWITCH \
+                and len(record.params) >= 2 and record.params[0] == page.self_letter and record.params[1] == 1:
+            return True                          # it turns this page's own self switch off (another page that it
+                                                 # selects is the hand-over rule)
         if record.code in (SCRIPT, SCRIPT_MORE) and record.params and isinstance(record.params[0], str) \
                 and _STATE_SCRIPT.search(record.params[0]):
             return True
@@ -428,17 +435,21 @@ def _writes(page: _Page, key: tuple) -> str:
     or "" (not written, or surely not true at the end)."""
     kind = key[0]
     state = ""
+    own = {id(record) for record in page.cl.records}
     for record in page.records:
         p = record.params
+        sure = id(record) in own and not record.indent      # written on every run, in the page's own order: a write
+        # inside a branch, a loop or a choice, or one made by a called common event (whose place in the order is not
+        # kept here), may or may not happen before the later page looks
         if kind == "switch" and record.code == CONTROL_SWITCHES and len(p) >= 3 and type(p[0]) is int \
                 and type(p[1]) is int and p[0] <= key[1] <= p[1]:
-            state = "sets" if p[2] == 0 else ""
+            state = ("sets" if sure else "computes") if p[2] == 0 else ("" if sure else state)
         elif kind == "self" and record.code == CONTROL_SELF_SWITCH and len(p) >= 2 and p[0] == key[1]:
-            state = "sets" if p[1] == 0 else ""
+            state = ("sets" if sure else "computes") if p[1] == 0 else ("" if sure else state)
         elif kind == "variable" and record.code == CONTROL_VARIABLES and len(p) >= 5 and type(p[0]) is int \
                 and type(p[1]) is int and p[0] <= key[1] <= p[1]:
-            if p[2] == 0 and p[3] == 0 and type(p[4]) is int:
-                state = "sets" if p[4] >= (key[2] or 0) else ""     # Set, a constant: known
+            if sure and p[2] == 0 and p[3] == 0 and type(p[4]) is int:
+                state = "sets" if p[4] >= (key[2] or 0) else ""     # Set, a constant, always run: known
             else:
                 state = "computes"
     return state
