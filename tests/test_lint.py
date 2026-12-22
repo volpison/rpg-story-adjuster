@@ -340,6 +340,54 @@ class ReviewRoundThreeTests(unittest.TestCase):
         self.assertIn("$gameMap.event(65).start()", note)
 
 
+class ReviewRoundFourTests(unittest.TestCase):
+    def test_an_overridden_page_of_a_started_event_does_not_count(self):
+        files = {"Map001.json": game_map(
+            [page([cmd(355, ["$gameMap.event(2).start();"])], trigger=3, switch1Valid=True, switch1Id=5)],
+            [page([switch(5, False)]), page([cmd(108, ["only this page runs"])])])}
+        self.assertEqual(len(rules(run(files), "autorun-never-ends")), 1)
+
+    def test_an_action_page_can_be_the_cleanup_page(self):
+        game = game_map([
+            page([cmd(108, ["wait"])], trigger=4, switch1Valid=True, switch1Id=5),
+            page([switch(5, False)], trigger=0, switch1Valid=True, switch1Id=5,
+                 variableValid=True, variableId=97, variableValue=1)])
+        found = rules(run({"Map001.json": game}), "switch-left-on")
+        self.assertEqual(len(found), 1)
+        self.assertIn("page 1", found[0].where)
+
+    def test_a_page_that_is_not_parallel_or_autorun_is_not_reported_itself(self):
+        game = game_map([
+            page([cmd(108, ["talk"])], trigger=0, switch1Valid=True, switch1Id=5),
+            page([switch(5, False)], trigger=0, switch1Valid=True, switch1Id=5,
+                 variableValid=True, variableId=97, variableValue=1)])
+        self.assertEqual(rules(run({"Map001.json": game}), "switch-left-on"), [])
+
+    def test_an_off_followed_by_an_on_is_not_cleanup(self):
+        off_on = game_map([page([switch(5, False), switch(5, True)], trigger=3, switch1Valid=True, switch1Id=5)])
+        self.assertEqual(len(rules(run({"Map001.json": off_on}), "autorun-never-ends")), 1)
+        on_off = game_map([page([switch(5, True), switch(5, False)], trigger=3, switch1Valid=True, switch1Id=5)])
+        self.assertEqual(rules(run({"Map001.json": on_off}), "autorun-never-ends"), [])
+
+    def test_an_on_followed_by_an_off_is_not_a_hand_over(self):
+        def run_with(commands):
+            game = game_map([page(commands, trigger=3),
+                             page([cmd(108, ["x"])], switch1Valid=True, switch1Id=8)])
+            return len(rules(run({"Map001.json": game}), "autorun-never-ends"))
+        self.assertEqual(run_with([switch(8, True), switch(8, False)]), 1)
+        self.assertEqual(run_with([switch(8, False), switch(8, True)]), 0)
+
+    def test_a_variable_write_that_keeps_the_condition_true_is_not_an_ending(self):
+        def run_with(write):
+            game = game_map([page([write], trigger=3, variableValid=True, variableId=3, variableValue=1)])
+            return len(rules(run({"Map001.json": game}), "autorun-never-ends"))
+        self.assertEqual(run_with(var_const(3, 1)), 1)                  # still "at least 1"
+        self.assertEqual(run_with(var_const(3, 0)), 0)                  # below it: ends
+        self.assertEqual(run_with(cmd(122, [3, 3, 1, 0, 1])), 1)        # add 1: still true
+        self.assertEqual(run_with(cmd(122, [3, 3, 2, 0, 1])), 0)        # subtract 1: may end
+        self.assertEqual(run_with(var_from(3, 9)), 0)                   # not known
+
+
 class StartedEventTests(unittest.TestCase):
     """A script `$gameMap.event(N).start()` runs another event of the map; what that event does counts."""
 

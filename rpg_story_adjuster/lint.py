@@ -67,7 +67,7 @@ class LintReport:
 class _Page:
     """A page (or common event) that the engine may run by itself, with what it needs and what it does."""
     cl: CommandList
-    trigger: int                # AUTORUN or PARALLEL
+    trigger: int                # AUTORUN or PARALLEL; map pages of the other triggers are kept as later pages
     switches: tuple             # the switch numbers its conditions need
     variable: int | None        # the variable its condition reads, if any
     self_switch: bool
@@ -263,7 +263,7 @@ def _pages(files: dict, by_path: dict, reach: _Reach) -> list:
             pages.extend(_map_pages(name, data["events"], by_path))
     for page in pages:
         page.records = reach.of(page.cl)
-        if page.is_common:
+        if page.is_common or page.trigger not in (AUTORUN, PARALLEL):
             continue
         ids = sorted({int(m.group(1)) for record in page.records if record.code in (SCRIPT, SCRIPT_MORE)
                       and record.params and isinstance(record.params[0], str)
@@ -282,8 +282,13 @@ def _event_records(data: dict, name: str, number: int, by_path: dict, reach: _Re
     event = events[number] if 0 <= number < len(events) else None
     if not isinstance(event, dict) or not isinstance(event.get("pages"), list):
         return ()
+    pages = event["pages"]
+    needs = [frozenset(key for key, _ in _conditions(q["conditions"])[4])
+             if isinstance(q, dict) and isinstance(q.get("conditions"), dict) else frozenset() for q in pages]
     records: tuple = ()
-    for n in range(len(event["pages"])):
+    for n in range(len(pages)):
+        if any(all(_implied(key, needs[n]) for key in later) for later in needs[n + 1:]):
+            continue                             # a later page holds whenever this one does: it never runs
         cl = by_path.get((name, ("events", number, "pages", n, "list")))
         if cl is not None:
             records += tuple(reach.of(cl))
@@ -311,8 +316,8 @@ def _map_pages(name: str, events: list, by_path: dict):
         needs = [frozenset(key for key, _ in _conditions(q["conditions"])[4])
                  if isinstance(q, dict) and isinstance(q.get("conditions"), dict) else frozenset() for q in pages]
         for number, page in enumerate(pages):
-            if not isinstance(page, dict) or page.get("trigger") not in (AUTORUN, PARALLEL):
-                continue
+            if not isinstance(page, dict) or type(page.get("trigger")) is not int:
+                continue                         # every page is kept: a page of any trigger can be the cleanup
             cl = by_path.get((name, ("events", position, "pages", number, "list")))
             conditions = page.get("conditions")
             if cl is None or not isinstance(conditions, dict):
@@ -355,14 +360,22 @@ def _conditions(c: dict) -> tuple:
     return switches, variable, self_switch, item_or_actor, extra
 
 
+def _switch_write(record: Record, switch: int):
+    """"on" or "off" when this Control Switches command writes the switch, otherwise None."""
+    if record.code == CONTROL_SWITCHES and len(record.params) >= 3:
+        start, end, value = record.params[0], record.params[1], record.params[2]
+        if type(start) is int and type(end) is int and start <= switch <= end:
+            return "off" if value == 1 else "on"
+    return None
+
+
 def _turns_off(page: _Page, switch: int) -> bool:
-    """Does a Control Switches command of the page turn this switch off (OFF is value 1)?"""
-    for record in page.records + page.started:
-        if record.code == CONTROL_SWITCHES and len(record.params) >= 3:
-            start, end, value = record.params[0], record.params[1], record.params[2]
-            if type(start) is int and type(end) is int and value == 1 and start <= switch <= end:
-                return True
-    return False
+    """Does the page leave the switch off? Its writes are read in order, so an OFF that is followed by an ON does not
+    count. The events that it starts run on their own schedule: an OFF there counts, whatever comes before."""
+    state = None
+    for record in page.records:
+        state = _switch_write(record, switch) or state
+    return state == "off" or any(_switch_write(record, switch) == "off" for record in page.started)
 
 
 _START_EVENT = re.compile(r"\$gameMap\.event\(\s*0*([0-9]{1,9})\s*\)\.start\s*\(")   # starts another event of the map
@@ -373,29 +386,28 @@ _STATE_SCRIPT = re.compile(r"\.setValue\s*\(|\.erase\s*\(|\.eraseEvent\s*\(|\$ga
 def _makes_true(page: _Page, key: tuple) -> bool:
     """Can the page (or a common event it calls) make this condition of another page hold?"""
     kind = key[0]
+    last = None                                  # a switch or self switch: what the last write leaves
     for record in page.records:
         if record.code in (SCRIPT, SCRIPT_MORE) and record.params and isinstance(record.params[0], str) \
                 and _STATE_SCRIPT.search(record.params[0]):
             return True
-        if kind == "switch" and record.code == CONTROL_SWITCHES and len(record.params) >= 3:
-            start, end, value = record.params[:3]
-            if type(start) is int and type(end) is int and value == 0 and start <= key[1] <= end:
-                return True
+        if kind == "switch":
+            last = _switch_write(record, key[1]) or last
         elif kind == "variable" and record.code == CONTROL_VARIABLES and len(record.params) >= 5:
             start, end = record.params[:2]
             if type(start) is int and type(end) is int and start <= key[1] <= end \
                     and _can_reach(record.params, key[2] or 0):
                 return True
         elif kind == "self" and record.code == CONTROL_SELF_SWITCH and len(record.params) >= 2 \
-                and record.params[0] == key[1] and record.params[1] == 0:
-            return True
+                and record.params[0] == key[1]:
+            last = "on" if record.params[1] == 0 else "off"
         elif kind == "actor" and record.code == CHANGE_PARTY_MEMBER and len(record.params) >= 2 \
                 and record.params[0] == key[1] and record.params[1] == 0:
             return True                          # this actor is added
         elif kind == "item" and record.code == CHANGE_ITEMS and len(record.params) >= 2 \
                 and record.params[0] == key[1] and record.params[1] == 0:
             return True                          # this item is increased
-    return False
+    return last == "on"
 
 
 def _can_reach(params: list, threshold: int) -> bool:
@@ -440,6 +452,27 @@ def _shadowed(page: _Page) -> bool:
     return any(all(_implied(key, page.keys) for key in needs) for needs in page.later_needs)
 
 
+def _breaks_variable(page: _Page, record: Record) -> bool:
+    """Is this a Control Variables command that can take the page's own variable below its threshold? A command that
+    is known to leave it at or above (`Set variable 3 = 1` for "at least 1") does not."""
+    if record.code != CONTROL_VARIABLES or page.variable is None or len(record.params) < 5:
+        return False
+    start, end = record.params[0], record.params[1]
+    if not (type(start) is int and type(end) is int and start <= page.variable <= end):
+        return False
+    threshold = next((k[2] or 0 for k in page.keys if k[0] == "variable"), 0)
+    operation, operand_type, operand = record.params[2], record.params[3], record.params[4]
+    if operand_type != 0 or type(operand) is not int:
+        return True                              # a value that is not known here
+    if operation == 0:
+        return operand < threshold
+    if operation == 1:
+        return operand < 0
+    if operation == 2:
+        return operand > 0
+    return True
+
+
 def _can_end(page: _Page) -> bool:
     """Is there anything in the page (or in a common event it calls) that can make its own conditions false, or
     take it out of the way? A script that writes switches, variables or self switches may do it, so it counts."""
@@ -450,9 +483,7 @@ def _can_end(page: _Page) -> bool:
         if record.code in (SCRIPT, SCRIPT_MORE) and record.params and isinstance(record.params[0], str) \
                 and _STATE_SCRIPT.search(record.params[0]):
             return True
-        if record.code == CONTROL_VARIABLES and page.variable is not None and len(record.params) >= 2 \
-                and type(record.params[0]) is int and type(record.params[1]) is int \
-                and record.params[0] <= page.variable <= record.params[1]:
+        if _breaks_variable(page, record):
             return True
     for record in page.records:
         if record.code in (TRANSFER_PLAYER, GAME_OVER, RETURN_TO_TITLE):
@@ -466,10 +497,8 @@ def _can_end(page: _Page) -> bool:
         if record.code in (SCRIPT, SCRIPT_MORE) and record.params and isinstance(record.params[0], str) \
                 and _STATE_SCRIPT.search(record.params[0]):
             return True
-        if record.code == CONTROL_VARIABLES and page.variable is not None and len(record.params) >= 2:
-            start, end = record.params[0], record.params[1]
-            if type(start) is int and type(end) is int and start <= page.variable <= end:
-                return True
+        if _breaks_variable(page, record):
+            return True
     return _hands_over(page) or any(_turns_off(page, s) for s in page.switches)
 
 
@@ -554,6 +583,8 @@ def _switch_left_on(pages: list) -> list:
     for group in by_event.values():
         group.sort(key=lambda p: p.order)
         for index, page in enumerate(group):
+            if page.trigger not in (AUTORUN, PARALLEL):
+                continue                         # only a page that runs by itself can keep a switch on
             found = _left_on(page, group[index + 1:])
             if found is not None:
                 out.append(found)
