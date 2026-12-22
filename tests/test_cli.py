@@ -356,6 +356,22 @@ class LintCommandTests(unittest.TestCase):
             self.assertEqual((code, out), (2, ""))
             self.assertIn("Map999.json is not a data file of this project", err)
 
+    def test_lint_of_a_file_that_cannot_be_read_says_so(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.project_with_a_leak(tmp)
+            (folder / "Map001.json").write_text("{ not json", encoding="utf-8")
+            code, out, err = run("lint", str(folder), "--file", "Map001.json")
+            self.assertEqual((code, out), (2, ""))
+            self.assertIn("Map001.json could not be read", err)
+            self.assertNotIn("is not a data file", err)
+
+    def test_lint_with_an_empty_file_name_is_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.project_with_a_leak(tmp)
+            code, out, err = run("lint", str(folder), "--file", "")
+            self.assertEqual((code, out), (2, ""))
+            self.assertIn("is not a data file of this project", err)
+
     def test_lint_of_a_folder_that_is_no_project_says_what_to_do(self):
         with tempfile.TemporaryDirectory() as tmp:
             code, out, err = run("lint", tmp)

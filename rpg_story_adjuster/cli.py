@@ -213,12 +213,17 @@ def _lint(args) -> int:
     except ProjectError as e:
         print(str(e), file=sys.stderr)
         return 2
-    if args.file and args.file not in files:
+    if args.file is not None and args.file not in files:
+        unreadable = [q for q in problems if q.file == args.file]
+        if unreadable:                           # the file is there, but could not be read
+            print(f"{args.file} could not be read: {unreadable[0].message}. Fix the file (or restore it from a "
+                  "backup) and run lint again.", file=sys.stderr)
+            return 2
         print(f"{args.file} is not a data file of this project. Check the name (it is case sensitive and ends in "
               f".json, for example Map014.json), or leave --file out to look at every file.", file=sys.stderr)
         return 2
     report = lint.lint(files, walk, args.file)
-    if args.file:
+    if args.file is not None:
         report = lint.LintReport(tuple(f for f in report.findings if f.file == args.file), report.pages,
                                  report.not_checked)
     for line in lint.render(report):

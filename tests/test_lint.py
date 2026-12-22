@@ -220,7 +220,7 @@ class RobustnessTests(unittest.TestCase):
         self.assertEqual(rules(report, "pictures-partly-erased"), [])
 
     def test_a_script_with_a_non_ascii_digit_does_not_stop_the_report(self):
-        files = {"Map001.json": game_map([page([show(7), cmd(355, ['$gameMessage.add("erasePicture(\u00b2)");'])])])}
+        files = {"Map001.json": game_map([page([show(7), cmd(355, ["$gameScreen.erasePicture(\u00b2);"])])])}
         report = run(files)
         self.assertEqual(len(rules(report, "picture-never-erased")), 1)
         self.assertTrue(any("worked out when the game runs" in note for note in report.not_checked))
@@ -386,6 +386,64 @@ class ReviewRoundFourTests(unittest.TestCase):
         self.assertEqual(run_with(cmd(122, [3, 3, 1, 0, 1])), 1)        # add 1: still true
         self.assertEqual(run_with(cmd(122, [3, 3, 2, 0, 1])), 0)        # subtract 1: may end
         self.assertEqual(run_with(var_from(3, 9)), 0)                   # not known
+
+
+class ReviewRoundFiveTests(unittest.TestCase):
+    def test_a_commented_or_quoted_erase_call_is_not_an_erase(self):
+        for text in ("// $gameScreen.erasePicture(3);", "/* $gameScreen.erasePicture(3); */",
+                     '$gameMessage.add("$gameScreen.erasePicture(3)");'):
+            files = {"Map001.json": game_map([page([show(3), cmd(355, [text])])])}
+            self.assertEqual(len(rules(run(files), "picture-never-erased")), 1, text)
+        files = {"Map001.json": game_map([page([show(3), cmd(355, ["$gameScreen.erasePicture(3); // later"])])])}
+        self.assertEqual(rules(run(files), "picture-never-erased"), [])
+
+    def test_a_script_erase_counts_in_the_cleanup_tail(self):
+        files = {"Map001.json": game_map([page([show(1), show(2), cmd(355, ["$gameScreen.erasePicture(1);"]),
+                                                cmd(655, ["$gameScreen.erasePicture(2);"]), show(3)])])}
+        self.assertEqual(rules(run(files), "pictures-partly-erased"), [])    # ends by showing: a setup
+        files = {"Map001.json": game_map([page([show(1), show(2), show(3), cmd(355, ["$gameScreen.erasePicture(1);"]),
+                                                cmd(355, ["$gameScreen.erasePicture(2);"])])])}
+        self.assertEqual(len(rules(run(files), "pictures-partly-erased")), 1)
+
+    def test_a_later_write_that_undoes_an_enabling_one_is_not_a_hand_over(self):
+        def run_with(commands, **later):
+            game = game_map([page(commands, trigger=3), page([cmd(108, ["x"])], **later)])
+            return len(rules(run({"Map001.json": game}), "autorun-never-ends"))
+        var = dict(variableValid=True, variableId=5, variableValue=3)
+        self.assertEqual(run_with([var_const(5, 3), var_const(5, 0)], **var), 1)
+        self.assertEqual(run_with([var_const(5, 0), var_const(5, 3)], **var), 0)
+        add_remove = [cmd(129, [2, 0, 0]), cmd(129, [2, 1, 0])]
+        self.assertEqual(run_with(add_remove, actorValid=True, actorId=2), 1)
+        self.assertEqual(run_with(add_remove[::-1], actorValid=True, actorId=2), 0)
+        up_down = [cmd(126, [4, 0, 0, 1]), cmd(126, [4, 1, 0, 1])]
+        self.assertEqual(run_with(up_down, itemValid=True, itemId=4), 1)
+
+    def test_a_condition_that_is_restored_before_the_refresh_is_not_an_ending(self):
+        def run_with(commands, **cond):
+            game = game_map([page(commands, trigger=3, **cond)])
+            return len(rules(run({"Map001.json": game}), "autorun-never-ends"))
+        own = dict(selfSwitchValid=True, selfSwitchCh="A")
+        self.assertEqual(run_with([cmd(123, ["A", 1]), cmd(123, ["A", 0])], **own), 1)
+        self.assertEqual(run_with([cmd(123, ["A", 0]), cmd(123, ["A", 1])], **own), 0)
+        var = dict(variableValid=True, variableId=3, variableValue=1)
+        self.assertEqual(run_with([var_const(3, 0), var_const(3, 1)], **var), 1)
+        self.assertEqual(run_with([var_const(3, 1), var_const(3, 0)], **var), 0)
+
+    def test_a_write_after_a_possible_exit_is_not_certain(self):
+        later = {"variableValid": True, "variableId": 97, "variableValue": 1}
+        game = game_map([
+            page([cmd(111, [0, 8, 0]), cmd(115, [], 1), cmd(0, [], 1), cmd(412, []), var_const(97, 2)],
+                 trigger=4, switch1Valid=True, switch1Id=5),
+            page([switch(5, False)], trigger=4, switch1Valid=True, switch1Id=5, **later)])
+        self.assertEqual(len(rules(run({"Map001.json": game}), "switch-left-on")), 1)
+
+    def test_shadowed_pages_are_left_out_of_switch_left_on(self):
+        later = {"variableValid": True, "variableId": 97, "variableValue": 1}
+        game = game_map([
+            page([cmd(108, ["wait"])], trigger=4, switch1Valid=True, switch1Id=5),
+            page([switch(5, False)], trigger=4, switch1Valid=True, switch1Id=5, **later),
+            page([cmd(108, ["always wins"])], trigger=0)])
+        self.assertEqual(rules(run({"Map001.json": game}), "switch-left-on"), [])
 
 
 class StartedEventTests(unittest.TestCase):
