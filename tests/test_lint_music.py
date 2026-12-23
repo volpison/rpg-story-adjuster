@@ -79,6 +79,35 @@ class MusicNotRestoredTests(unittest.TestCase):
         found = rules(run(files), "music-not-restored")
         self.assertEqual([f.file for f in found], ["CommonEvents.json"])
 
+    def test_review_every_save_and_change_is_judged_in_order(self):
+        # a later episode is not satisfied by the replay of an earlier one
+        self.assertEqual(len(one_page([SAVE, PLAY, REPLAY, SAVE, FADE])), 1)
+        self.assertEqual(one_page([SAVE, PLAY, REPLAY, SAVE, FADE, REPLAY]), [])
+        # a replay before the change does not restore what the change replaces
+        self.assertEqual(len(one_page([SAVE, REPLAY, PLAY])), 1)
+        # a replay in a common event that is called before the save does not count
+        self.assertEqual(len(one_page([call(1), SAVE, PLAY], common([REPLAY]))), 1)
+        # ... nor one in a common event called before the change; one called after it does
+        self.assertEqual(len(one_page([SAVE, call(1), PLAY], common([REPLAY]))), 1)
+        self.assertEqual(one_page([SAVE, PLAY, call(1)], common([REPLAY])), [])
+        # a common event called twice counts at each call
+        self.assertEqual(one_page([SAVE, call(1), PLAY, call(1)], common([REPLAY])), [])
+
+    def test_review_a_scene_exit_in_a_called_common_event_counts(self):
+        for leave in (cmd(201, [0, 2, 5, 5, 0, 0]), cmd(353, []), cmd(354, [])):
+            self.assertEqual(one_page([SAVE, PLAY, call(1)], common([leave])), [], leave["code"])
+            self.assertEqual(one_page([SAVE, PLAY, call(1)], common([call(2)], [leave])), [], leave["code"])
+        # an exit before the change does not excuse it
+        self.assertEqual(len(one_page([SAVE, call(1), PLAY], common([cmd(353, [])]))), 1)
+
+    def test_review_a_change_in_a_called_common_event_is_found_and_named(self):
+        found = one_page([SAVE, call(1)], common([PLAY]))
+        self.assertEqual(len(found), 1)
+        self.assertIn("(in a common event it calls)", found[0].message)
+
+    def test_review_calls_that_loop_end(self):
+        self.assertEqual(len(one_page([SAVE, PLAY, call(1)], common([call(2)], [call(1)]))), 1)
+
     def test_it_is_in_the_report_text_and_the_rule_list(self):
         files = {"Map001.json": game_map([page([SAVE, PLAY])])}
         text = "\n".join(lint.render(run(files)))
