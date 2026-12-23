@@ -105,8 +105,26 @@ class MusicNotRestoredTests(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertIn("(in a common event it calls)", found[0].message)
 
-    def test_review_calls_that_loop_end(self):
-        self.assertEqual(len(one_page([SAVE, PLAY, call(1)], common([call(2)], [call(1)]))), 1)
+    def test_review_calls_that_loop_end_and_give_no_verdict(self):
+        # a loop between common events is not followed again; a list that is still open there is not judged
+        self.assertEqual(one_page([SAVE, PLAY, call(1)], common([call(2)], [call(1)])), [])
+        # ... while a loop that is not reached after the change does not hide the finding
+        self.assertEqual(len(one_page([call(1), SAVE, PLAY], common([call(2)], [call(1)]))), 1)
+
+    def test_review_an_unfinished_episode_is_kept_when_another_save_starts(self):
+        self.assertEqual(len(one_page([SAVE, PLAY, SAVE])), 1)
+        found = one_page([SAVE, PLAY, SAVE, FADE, REPLAY])
+        self.assertEqual(len(found), 1)
+        self.assertIn("saves the music (command 1) and then plays other music (command 2)", found[0].message)
+        self.assertEqual(len(one_page([SAVE, PLAY, SAVE, FADE])), 2)
+        self.assertEqual(one_page([SAVE, PLAY, REPLAY, SAVE, FADE, REPLAY]), [])
+
+    def test_review_common_events_calling_each_other_in_a_ring_cost_little(self):
+        n = 40
+        ring = [[call(i % n + 2), call(i % n + 2)] for i in range(n)]
+        ring[-1] = [call(2), call(2)]                     # the last one goes back to the start
+        files = {"Map001.json": game_map([page([SAVE, PLAY, call(1)])]), "CommonEvents.json": common(*ring)}
+        self.assertEqual(rules(run(files), "music-not-restored"), [])      # and above all: it ends
 
     def test_it_is_in_the_report_text_and_the_rule_list(self):
         files = {"Map001.json": game_map([page([SAVE, PLAY])])}

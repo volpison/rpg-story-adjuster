@@ -20,17 +20,17 @@ class _Events:
     in at the place of the call (a call that comes later runs later). Only the commands that matter are kept,
     as `(kind, own, record)`; `own` is False for a command of a called common event.
 
-    Worked out with an explicit stack, so a long chain of calls cannot overflow Python's stack. A common event
-    that calls itself (directly or through others) is cut at the second visit, so the walk always ends. The
-    result of each list is kept, except one that was cut by such a loop."""
+    Worked out with an explicit stack, so a long chain of calls cannot overflow Python's stack, and once per list,
+    so the work is the size of the project however the calls are nested. A common event that calls itself
+    (directly or through others) is not followed a second time: the place of that call gets an "unknown" event
+    (the same as a script that mentions the music), which ends the verdict for a list that is still open there."""
 
     def __init__(self, common: dict):
         self.common = common
         self._memo: dict = {}
-        self._cuts = 0                                    # how many times a call loop was cut so far
 
     def _items(self, cl) -> list:
-        """The commands of `cl` that matter: ("event", kind, record) and ("call", the common event's list)."""
+        """The commands of `cl` that matter: ("event", kind, record) and ("call", the called list, the record)."""
         items = []
         for record in cl.records:
             kind = _KIND.get(record.code)
@@ -41,7 +41,7 @@ class _Events:
             elif record.code == COMMON_EVENT and record.params and type(record.params[0]) is int:
                 called = self.common.get(record.params[0])
                 if called is not None:
-                    items.append(("call", called, None))
+                    items.append(("call", called, record))
         return items
 
     @staticmethod
@@ -61,12 +61,12 @@ class _Events:
         if key in self._memo:
             return self._memo[key]
         on_stack = {key}
-        stack = [[cl, key, self._items(cl), 0, [], self._cuts]]      # list, key, items, position, out, cuts at start
+        stack = [[key, self._items(cl), 0, []]]                      # key, items, position, out
         while True:
             frame = stack[-1]
-            current, ckey, items, position, out, cuts = frame
+            ckey, items, position, out = frame
             if position < len(items):
-                frame[3] += 1
+                frame[2] += 1
                 what, kind, record = items[position]
                 if what == "event":
                     out.append((kind, True, record))
@@ -75,20 +75,19 @@ class _Events:
                 called_key = (called.file, called.path)
                 if called_key in self._memo:
                     self._add(out, self._memo[called_key])
-                elif called_key in on_stack:
-                    self._cuts += 1
+                elif called_key in on_stack:              # a call loop: not followed again, the verdict ends here
+                    self._add(out, ((_SCRIPT, True, record),))
                 else:
                     on_stack.add(called_key)
-                    stack.append([called, called_key, self._items(called), 0, [], self._cuts])
+                    stack.append([called_key, self._items(called), 0, []])
                 continue
             result = tuple(out)
-            if self._cuts == cuts:                        # a result cut by a call loop is not kept for others
-                self._memo[ckey] = result
+            self._memo[ckey] = result
             on_stack.discard(ckey)
             stack.pop()
             if not stack:
                 return result
-            self._add(stack[-1][4], result)
+            self._add(stack[-1][3], result)
 
 
 def _music_not_restored(lists: list, reach: _Reach) -> list:
@@ -97,7 +96,8 @@ def _music_not_restored(lists: list, reach: _Reach) -> list:
     leave the scene after the change (Transfer Player, Game Over, Return to Title: the next map or screen has its
     own music), and one where a script line mentions the music after the save (it may replay it). A Replay BGM
     that comes before the change does not close the episode, and one from an earlier episode does not count for a
-    later one. A second Save BGM starts a new episode."""
+    later one. A second Save BGM starts a new episode, and an episode that was changed and not restored when it
+    starts is reported (the saved music is lost: the second save keeps the changed music)."""
     events = _Events(reach.common)
     out = []
     for cl in lists:
@@ -106,30 +106,32 @@ def _music_not_restored(lists: list, reach: _Reach) -> list:
         for kind, own, record in events.of(cl):
             if kind == _SAVE:
                 if own:
+                    if changed is not None:                   # the earlier episode was never restored
+                        out.append(_finding(cl, saved, changed, plugins))
                     saved, changed, plugins = record, None, 0
             elif saved is None:
                 continue
             elif kind == _CHANGE:
                 if changed is None:
                     changed = (record, own)
-            elif kind == _REPLAY:
-                if changed is not None:
-                    saved = changed = None
-            elif kind == _LEAVE:
+            elif kind in (_REPLAY, _LEAVE):
                 if changed is not None:
                     saved = changed = None
             elif kind == _SCRIPT:
                 saved = changed = None
             elif kind == _PLUGIN:
                 plugins += 1
-        if saved is None or changed is None:
-            continue
-        change, change_own = changed
-        what = "plays other music" if change.code == PLAY_BGM else "fades the music out"
-        where = f"command {change.index + 1}" if change_own else "in a common event it calls"
-        text = (f"saves the music (command {saved.index + 1}) and then {what} ({where}), but nothing after that "
-                "plays the saved music again. If the music is meant to come back, it does not.")
-        if plugins:
-            text += f" It has {plugins} plugin commands, which the tool cannot read and which may play it again."
-        out.append(Finding("music-not-restored", cl.file, cl.label, cl.path, text))
+        if saved is not None and changed is not None:
+            out.append(_finding(cl, saved, changed, plugins))
     return out
+
+
+def _finding(cl, saved, changed, plugins: int) -> Finding:
+    change, change_own = changed
+    what = "plays other music" if change.code == PLAY_BGM else "fades the music out"
+    where = f"command {change.index + 1}" if change_own else "in a common event it calls"
+    text = (f"saves the music (command {saved.index + 1}) and then {what} ({where}), but nothing after that "
+            "plays the saved music again. If the music is meant to come back, it does not.")
+    if plugins:
+        text += f" It has {plugins} plugin commands, which the tool cannot read and which may play it again."
+    return Finding("music-not-restored", cl.file, cl.label, cl.path, text)
