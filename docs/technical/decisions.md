@@ -1132,3 +1132,16 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 **Third follow-up.** A condition that is ticked but cannot be read (or `conditions` that is not an object) is said as "a condition this tool cannot show", never dropped, so "no condition" means there really is none. An autorun or parallel common event with no usable switch says "but no switch is chosen" (the engine reads switch 0 as off, so such an event does not start).
 
 **Fourth follow-up.** A condition flag that is not a boolean (`1`, `"true"`) is a condition the tool cannot show, not an absent one: the engine may read it as ticked. Only `false` or a missing flag means "not ticked".
+
+## 2026-12-23: lint rule `music-not-restored`
+
+**What.** A list with Save BGM (243), then Play BGM (241) or Fadeout BGM (242) after it, and no Replay BGM (244) after the save (in the list, or in a common event it calls, found with the same `_Reach` as the picture rules) is a finding.
+
+**Why.** It was the first thing the user asked the lint for: music that does not come back after a scene.
+
+**What it does not judge, on purpose.** (1) A list that leaves the scene after the change (Transfer Player, Game Over, Return to Title): a map or screen has its own music, and scenes that end by moving the player are the common case. (2) A list with a script line after the save that mentions `bgm`: it may replay the music; a script is never read for meaning. (3) A save without a change, or a change without a save: harmless, or restored by another event. (4) Save, change and replay in different events (a scene split in two pages or events): the rule looks at one list and the common events it calls. Plugin commands after the save are counted in the message, as in `autorun-never-ends`.
+
+**Known limit.** Order is flat: a Replay BGM inside one branch of a Conditional Branch counts for the whole list. The same simplification as the picture rules.
+
+**Not verified.** The rule was tested only on invented lists with MZ's real parameter shapes; how many findings the user's whole game gives, and whether they are real, is not known until he runs it.
+

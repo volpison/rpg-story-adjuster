@@ -40,11 +40,21 @@ Map278.json · event 11 (PunkRookie_GrabScenes) · page 1
 
 Whether that really stops the game depends on whoever waits for the switch, which may be in another event or in a plugin. Check it in the playtest: press F9 and look at the switch and the variable at the moment the game stops.
 
+**`music-not-restored`**: a list uses **Save BGM**, then **Play BGM** (other music) or **Fadeout BGM**, and nothing after that plays the saved music again (**Replay BGM**, in the list or in a common event it calls). The usual story: a scene saves the map's music, plays its own, and forgets to bring the map's music back, so the rest of the game is silent or has the wrong music:
+
+```
+Map012.json · event 4 (Scene) · page 1
+  saves the music (command 3) and then plays other music (command 5), but nothing after that
+  plays the saved music again. If the music is meant to come back, it does not.
+```
+
+It says nothing when the list leaves the scene after the change (Transfer Player, Game Over, Return to Title: the next map or screen has its own music), when a script line after the save mentions the music (it may replay it), and when the save, the change and the replay are in different events (it looks inside one list and the common events it calls). If the list has plugin commands after the save, the message says how many, because one of them may play the music again.
+
 Findings that have exactly the same message, such as one scene template copied into many maps, are shown once with the list of places, so that one cause is not read twice.
 
 ## What it could not look at
 
-The report ends with "Not looked at". It counts the **plugin commands** (one of them might erase a picture, and the tool cannot tell which) and the **scripts that erase a picture by a number worked out while the game runs**. A finding that you can explain by one of those is not a bug. It follows an event that a script starts with a plain number (`$gameMap.event(65).start()`) and counts what that event does; an event started any other way (a number worked out by the script, a plugin command), or a switch that a plugin sets, is not followed. Which page of a started event is active at that moment depends on switches the tool does not know, so it counts what every page of that event does, and a finding may be hidden by a page that cannot run then. In the same way, when a page needs two things to hand over to a later page, the tool accepts each one on its own, even if they are made true on different branches of the page.
+The report ends with "Not looked at". It counts the **plugin commands** (one of them might erase a picture or play the saved music, and the tool cannot tell which) and the **scripts that erase a picture by a number worked out while the game runs**. A finding that you can explain by one of those is not a bug. It follows an event that a script starts with a plain number (`$gameMap.event(65).start()`) and counts what that event does; an event started any other way (a number worked out by the script, a plugin command), or a switch that a plugin sets, is not followed. Which page of a started event is active at that moment depends on switches the tool does not know, so it counts what every page of that event does, and a finding may be hidden by a page that cannot run then. In the same way, when a page needs two things to hand over to a later page, the tool accepts each one on its own, even if they are made true on different branches of the page.
 
 ## What to do with a finding
 

@@ -1,0 +1,95 @@
+"""Story lint, the music rule: Save BGM (243), then Play BGM (241) or Fadeout BGM (242), and nothing plays the
+saved music again (Replay BGM, 244). Real shapes: Play BGM [{name, volume, pan, pitch}], Fadeout BGM [seconds],
+Save BGM [] and Replay BGM []."""
+import unittest
+
+from rpg_story_adjuster import lint
+from tests.test_lint import END, cmd, game_map, page, rules, run
+
+AUDIO = {"name": "Battle1", "volume": 90, "pan": 0, "pitch": 100}
+SAVE, REPLAY = cmd(243, []), cmd(244, [])
+PLAY, FADE = cmd(241, [AUDIO]), cmd(242, [10])
+
+
+def call(number):
+    return cmd(117, [number])
+
+
+def script(text):
+    return cmd(355, [text])
+
+
+def common(*lists):
+    return [None] + [{"id": i + 1, "name": f"CE{i + 1}", "list": list(commands) + [END], "switchId": 1, "trigger": 0}
+                     for i, commands in enumerate(lists)]
+
+
+def one_page(commands, extra=None):
+    files = {"Map001.json": game_map([page(commands)])}
+    if extra is not None:
+        files["CommonEvents.json"] = extra
+    return rules(run(files), "music-not-restored")
+
+
+class MusicNotRestoredTests(unittest.TestCase):
+    def test_save_then_play_and_nothing_replays(self):
+        found = one_page([SAVE, PLAY])
+        self.assertEqual(len(found), 1)
+        self.assertIn("saves the music (command 1) and then plays other music (command 2)", found[0].message)
+        self.assertEqual(found[0].file, "Map001.json")
+
+    def test_save_then_fade_out(self):
+        found = one_page([SAVE, FADE])
+        self.assertIn("fades the music out (command 2)", found[0].message)
+
+    def test_a_replay_after_the_save_is_fine(self):
+        self.assertEqual(one_page([SAVE, PLAY, REPLAY]), [])
+
+    def test_a_replay_in_a_common_event_the_list_calls_is_fine(self):
+        self.assertEqual(one_page([SAVE, PLAY, call(1)], common([REPLAY])), [])
+        self.assertEqual(one_page([SAVE, PLAY, call(1)], common([call(2)], [REPLAY])), [])
+
+    def test_a_common_event_that_does_not_replay_is_not_enough(self):
+        self.assertEqual(len(one_page([SAVE, PLAY, call(1)], common([cmd(101, ["", 0, 0, 2, ""])]))), 1)
+
+    def test_a_replay_before_the_save_does_not_count(self):
+        self.assertEqual(len(one_page([REPLAY, SAVE, PLAY])), 1)
+
+    def test_save_alone_or_play_alone_is_not_judged(self):
+        self.assertEqual(one_page([SAVE]), [])
+        self.assertEqual(one_page([PLAY]), [])
+        self.assertEqual(one_page([PLAY, SAVE]), [])
+
+    def test_a_list_that_leaves_the_scene_after_the_change_is_not_judged(self):
+        for leave in (cmd(201, [0, 2, 5, 5, 0, 0]), cmd(353, []), cmd(354, [])):
+            self.assertEqual(one_page([SAVE, PLAY, leave]), [], leave["code"])
+        self.assertEqual(len(one_page([SAVE, cmd(201, [0, 2, 5, 5, 0, 0]), PLAY])), 1)
+
+    def test_a_script_that_mentions_the_music_after_the_save_is_not_judged(self):
+        self.assertEqual(one_page([SAVE, PLAY, script("AudioManager.replayBgm($gameSystem.savedBgm());")]), [])
+        self.assertEqual(len(one_page([SAVE, PLAY, script("$gameVariables.setValue(1, 2);")])), 1)
+
+    def test_plugin_commands_after_the_save_are_named(self):
+        found = one_page([SAVE, PLAY, cmd(357, ["Plug", "Cmd", "Label", {}]), cmd(357, ["Plug", "Cmd", "Label", {}])])
+        self.assertIn("It has 2 plugin commands, which the tool cannot read and which may play it again.",
+                      found[0].message)
+
+    def test_a_common_event_list_is_judged_too(self):
+        files = {"CommonEvents.json": common([SAVE, FADE])}
+        found = rules(run(files), "music-not-restored")
+        self.assertEqual([f.file for f in found], ["CommonEvents.json"])
+
+    def test_it_is_in_the_report_text_and_the_rule_list(self):
+        files = {"Map001.json": game_map([page([SAVE, PLAY])])}
+        text = "\n".join(lint.render(run(files)))
+        self.assertIn("music-not-restored", text)
+        self.assertIn("Map001.json · event 1 (EV1) · page 1", text)
+
+    def test_odd_data_does_not_crash(self):
+        found = one_page([SAVE, cmd(241, []), cmd(117, []), cmd(357, [])])
+        self.assertEqual(len(found), 1)
+        self.assertIn("It has 1 plugin commands", found[0].message)
+
+
+if __name__ == "__main__":
+    unittest.main()

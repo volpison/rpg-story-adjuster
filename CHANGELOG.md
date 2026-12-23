@@ -5,6 +5,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Added
+- **`lint` has a fifth rule, `music-not-restored`**: a list that saves the music (Save BGM), then plays other music or fades it out, and never plays the saved music again (Replay BGM). It does not judge a list that leaves the scene afterwards. See [Look for forgotten things in your events](docs/user-guide/find-story-bugs.md).
 - **`print` shows when a page starts.** Printed on the console (not in the files that `print --out` writes), every page of an event and every common event has a `# starts: …` line under its heading: autorun, parallel, action button, player touch or event touch, and the switches, variable, self switch, item or actor it needs. It is a comment, so reading the text back is not affected.
 - **`lint`**, a read-only command that looks for forgotten things in the events: a picture that is shown and never erased, a list that erases only some of the pictures it shows (a "delete all pictures" that stops short), an autorun page that cannot end, and a parallel page that keeps a switch on that only a later, stricter page turns off. It says what it could not look at. See [Look for forgotten things in your events](docs/user-guide/find-story-bugs.md).
 - In the window, a map that has no events (often a map that is only a folder for other maps) has a row in the tree, with a note in the Properties box; so does a map that `MapInfos.json` lists and whose file is not in the data folder. Display only: no text to edit, not in the file pickers.
