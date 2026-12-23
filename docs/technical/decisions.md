@@ -1145,3 +1145,5 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 **Not verified.** The rule was tested only on invented lists with MZ's real parameter shapes; how many findings the user's whole game gives, and whether they are real, is not known until he runs it.
 
+**First run on the user's whole game (2026-12-23).** 4 findings in 23,762 lists: one is the start half of a fight helper whose end half (a different common event) replays the music, a false alarm of exactly the kind (4) above; three are one training scene (two maps and a test event) that saves the music, fades it out, and reaches no Replay BGM through any common event it calls, so a real candidate (to be confirmed by listening in the game). The old rules gave the same results as before. A rule that follows a save to a replay in another list was considered and left out: it would have to follow every route the game can take, for one finding in the whole game.
+
