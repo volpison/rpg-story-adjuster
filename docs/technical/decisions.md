@@ -1104,3 +1104,13 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 **Left out.** `tests/test_lint.py` stays one file (mirroring the package in `tests/` can be its own pull request); no rule changed.
 
+## 2026-12-23: `forms.py` becomes the package `forms/` (a pure move)
+
+**What.** The 768-line `forms.py` was split into `rpg_story_adjuster/forms/` by family of commands: `state`, `conditions`, `messages`, `declared`, `changes`, `simple`, with `common`, `scan` and `registry` (the table `say` and `unsay` go through). `forms/__init__.py` exports the public names and the private tables that `editorwords` and the tests read, so no caller changed.
+
+**Why.** One reason to change per file. The file was already sectioned by command family; a new command now means one small module, not a 770-line file.
+
+**How it was checked.** All 78 names (functions, classes, constants and tables) compared by syntax tree with the old file: none differs, none is missing, only `__all__` is new. Three small tables moved to the module that needs them first (`_ON_OFF` to `common`, `_BOOLS` to `scan`) so that no import cycle is needed; their definitions are unchanged. Names checked for missing or unused imports. The existing tests pass unchanged and `make_editor_support.py --check` shows the editor files are unchanged.
+
+**Left out.** `tests/test_forms.py` stays one file. The next candidates are `apply.py` and the file-level part of `parser.py`, each in its own pull request.
+
