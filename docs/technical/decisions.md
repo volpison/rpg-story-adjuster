@@ -1114,3 +1114,13 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 **Left out.** `tests/test_forms.py` stays one file. The next candidates are `apply.py` and the file-level part of `parser.py`, each in its own pull request.
 
+## 2026-12-23: the console `print` says when a page starts
+
+**What.** `printer.print_file(..., describe=True)` adds a `# starts: ...` comment under each map event page (trigger and conditions) and each common event. Only `print_one`, the console path of `print`, asks for it. `pagewords.py` writes the sentence.
+
+**Why.** Reading a lint finding (an autorun page that never ends, a switch left on) needs the page's trigger and conditions, and they were not in the text, so the person had to open the editor or dig in the JSON.
+
+**Why a comment, and why not in saved text.** The parser already ignores `#` lines, so even text saved from the console reads back the same (tested). The files from `print --out`, the window's text and the text used for the "text is old" check are unchanged: the default is off, so no golden file, checksum or editor round trip moved. A wording or format of the line can therefore change later without touching a data format.
+
+**Left out.** Troop pages (their conditions are about battle turns, not story switches). The window does not show the line yet.
+
