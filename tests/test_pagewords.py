@@ -53,6 +53,14 @@ class DescribePageTests(unittest.TestCase):
         mixed = self.page(3, switch1Valid=True, switch1Id=5, actorValid=True, actorId="x")
         self.assertEqual(describe_page(mixed), f"starts: autorun; needs: switch 5 is on and {UNSHOWN}")
 
+    def test_a_condition_flag_that_is_not_a_boolean_is_a_condition_not_shown(self):
+        for flag in ("switch1Valid", "switch2Valid", "variableValid", "selfSwitchValid", "itemValid", "actorValid"):
+            for odd in (1, "true", 0, []):
+                page = self.page(3, **{flag: odd})
+                self.assertEqual(describe_page(page), AUTORUN_UNSHOWN, f"{flag}={odd!r}")
+        page = {"trigger": 3, "conditions": {"switch1Valid": True, "switch1Id": 4}}   # the other flags are missing
+        self.assertEqual(describe_page(page), "starts: autorun; needs: switch 4 is on")
+
     def test_a_self_switch_letter_that_is_not_one_printable_character_is_a_condition_not_shown(self):
         for letter in ("A\nunexpected", "AB", "\n", "\u2028", ""):
             page = self.page(3, selfSwitchValid=True, selfSwitchCh=letter)

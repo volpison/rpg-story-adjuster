@@ -1130,3 +1130,5 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 **Second follow-up.** A common event whose trigger is not 0, 1 or 2 gets no line (the tool does not know it). Trigger 0 says "when called by an event, item or skill", because items and skills can run a common event too.
 
 **Third follow-up.** A condition that is ticked but cannot be read (or `conditions` that is not an object) is said as "a condition this tool cannot show", never dropped, so "no condition" means there really is none. An autorun or parallel common event with no usable switch says "but no switch is chosen" (the engine reads switch 0 as off, so such an event does not start).
+
+**Fourth follow-up.** A condition flag that is not a boolean (`1`, `"true"`) is a condition the tool cannot show, not an absent one: the engine may read it as ticked. Only `false` or a missing flag means "not ticked".

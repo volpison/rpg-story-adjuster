@@ -7,40 +7,50 @@ from __future__ import annotations
 
 _PAGE_TRIGGERS = {0: "action button", 1: "player touch", 2: "event touch", 3: "autorun", 4: "parallel"}
 _COMMON_TRIGGERS = {1: "autorun", 2: "parallel"}
+_FLAGS = ("switch1Valid", "switch2Valid", "variableValid", "selfSwitchValid", "itemValid", "actorValid")
 
 
 def _number(value) -> bool:
     return type(value) is int
 
 
+def _ticked(c: dict, flag: str) -> bool | None:
+    """True when the condition is ticked, False when it is not (false or missing), None when the flag holds
+    something else: the engine may treat that as ticked, so it is neither "ticked" nor "not ticked" here."""
+    value = c.get(flag)
+    if value is True:
+        return True
+    return False if value is False or value is None else None
+
+
 def _conditions(c: dict) -> tuple:
     """`(words, unreadable)`: the conditions that are ticked and readable, and whether a ticked one could not be
     read (so the page must not be called unconditional)."""
-    words, unreadable = [], False
+    words, unreadable = [], any(_ticked(c, flag) is None for flag in _FLAGS)
     for flag, key in (("switch1Valid", "switch1Id"), ("switch2Valid", "switch2Id")):
-        if c.get(flag) is True:
+        if _ticked(c, flag):
             if _number(c.get(key)):
                 words.append(f"switch {c[key]} is on")
             else:
                 unreadable = True
-    if c.get("variableValid") is True:
+    if _ticked(c, "variableValid"):
         if _number(c.get("variableId")) and _number(c.get("variableValue")):
             words.append(f"variable {c['variableId']} is at least {c['variableValue']}")
         else:
             unreadable = True
     letter = c.get("selfSwitchCh")
-    if c.get("selfSwitchValid") is True:
+    if _ticked(c, "selfSwitchValid"):
         # One printable character: the sentence must stay on one line of the text, whatever the file holds.
         if isinstance(letter, str) and len(letter) == 1 and letter.isprintable():
             words.append(f"self switch {letter} is on")
         else:
             unreadable = True
-    if c.get("itemValid") is True:
+    if _ticked(c, "itemValid"):
         if _number(c.get("itemId")):
             words.append(f"the party has item {c['itemId']}")
         else:
             unreadable = True
-    if c.get("actorValid") is True:
+    if _ticked(c, "actorValid"):
         if _number(c.get("actorId")):
             words.append(f"actor {c['actorId']} is in the party")
         else:
