@@ -55,9 +55,11 @@ class DescribePageTests(unittest.TestCase):
 
     def test_common_events(self):
         self.assertEqual(describe_common({"trigger": 0, "switchId": 4}),
-                         "starts: only when another list calls it")
+                         "starts: when called by an event, item or skill")
         self.assertEqual(describe_common({"trigger": 1, "switchId": 4}), "starts: autorun while switch 4 is on")
         self.assertEqual(describe_common({"trigger": 2, "switchId": 0}), "starts: parallel; no condition")
+        self.assertIsNone(describe_common({"trigger": 3}))
+        self.assertIsNone(describe_common({"trigger": -1}))
         self.assertIsNone(describe_common({"trigger": "1"}))
         self.assertIsNone(describe_common(None))
 
@@ -99,7 +101,7 @@ class PrintTests(unittest.TestCase):
 
     def test_common_events_say_how_they_start(self):
         text = printer.print_file("CommonEvents.json", corpus.project_data()["CommonEvents.json"], describe=True)
-        self.assertIn('common event 1 "Greeting"\n  # starts: only when another list calls it\n', text)
+        self.assertIn('common event 1 "Greeting"\n  # starts: when called by an event, item or skill\n', text)
 
     def test_the_console_print_has_it_and_the_files_written_to_a_folder_do_not(self):
         with tempfile.TemporaryDirectory() as tmp:

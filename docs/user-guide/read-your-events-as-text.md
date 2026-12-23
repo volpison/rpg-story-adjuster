@@ -10,7 +10,7 @@ python -m rpg_story_adjuster print "C:\Games\MyProject" --file Map014.json
 
 Give the folder that contains `data`, or the `data` folder itself. The text appears on the screen. Add `--event 3` to see only event 3 of that map, and `--page 2` to see only its second page (pages are counted from 1, as in the editor). `CommonEvents.json` and `Troops.json` work the same way: the number is the common event's or the troop's number.
 
-Under each page (and each common event) the screen shows one line that says when it starts, for example `# starts: autorun; needs: switch 1823 is on`. The words are: action button, player touch, event touch, autorun or parallel, then the switches, variable (`at least`), self switch, item or actor the page needs, or `no condition`. A common event says `only when another list calls it`, or the switch it waits for. This helps when you read a finding of `lint`. The line is only on the screen: the files written with `--out` do not have it.
+Under each page (and each common event) the screen shows one line that says when it starts, for example `# starts: autorun; needs: switch 1823 is on`. The words are: action button, player touch, event touch, autorun or parallel, then the switches, variable (`at least`), self switch, item or actor the page needs, or `no condition`. A common event says `when called by an event, item or skill`, or the switch it waits for. This helps when you read a finding of `lint`. The line is only on the screen: the files written with `--out` do not have it.
 
 A few characters (accents, some symbols) can look wrong in a Windows console. Printing to files, below, always writes them correctly.
 

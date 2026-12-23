@@ -43,12 +43,14 @@ def describe_page(page) -> str | None:
 
 
 def describe_common(event) -> str | None:
-    """`starts: autorun while switch 5 is on`, `starts: parallel while switch 5 is on`, or `starts: only when
-    another list calls it` for a common event."""
+    """`starts: autorun while switch 5 is on`, `starts: parallel while switch 5 is on`, or `starts: when called
+    by an event, item or skill` for a common event. None for a trigger this tool does not know."""
     if not isinstance(event, dict) or not _number(event.get("trigger")):
         return None
+    if event["trigger"] == 0:
+        return "starts: when called by an event, item or skill"
     if event["trigger"] not in _COMMON_TRIGGERS:
-        return "starts: only when another list calls it"
+        return None                                         # a value this tool does not know: say nothing
     word = _COMMON_TRIGGERS[event["trigger"]]
     if _number(event.get("switchId")) and event["switchId"] > 0:
         return f"starts: {word} while switch {event['switchId']} is on"

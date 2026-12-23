@@ -1126,3 +1126,5 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 
 **Follow-up (review of the pull request).** A self switch letter is said only when it is one printable character, so a strange value in a file can never put a second line into the comment (the parser would read that line as syntax). The test of `print --out` now also fails when no file was written.
+
+**Second follow-up.** A common event whose trigger is not 0, 1 or 2 gets no line (the tool does not know it). Trigger 0 says "when called by an event, item or skill", because items and skills can run a common event too.
