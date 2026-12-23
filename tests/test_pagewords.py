@@ -18,6 +18,10 @@ NONE = {"switch1Valid": False, "switch2Valid": False, "variableValid": False, "s
         "variableValue": 0, "selfSwitchCh": "A", "itemId": 1, "actorId": 1}
 
 
+UNSHOWN = "a condition this tool cannot show"
+AUTORUN_UNSHOWN = f"starts: autorun; needs: {UNSHOWN}"
+
+
 class DescribePageTests(unittest.TestCase):
     def page(self, trigger=0, **conditions):
         return {"trigger": trigger, "conditions": {**NONE, **conditions}}
@@ -38,18 +42,21 @@ class DescribePageTests(unittest.TestCase):
     def test_a_condition_that_is_not_ticked_is_not_said(self):
         self.assertEqual(describe_page(self.page(3, switch1Id=99)), "starts: autorun; no condition")
 
-    def test_odd_values_are_left_out_and_never_a_crash(self):
+    def test_odd_values_never_crash_and_are_never_called_no_condition(self):
         for odd in (None, [], "x", {"trigger": "3"}, {"trigger": True}, {"trigger": 9}):
             self.assertIsNone(describe_page(odd))
         page = self.page(3, switch1Valid=True, switch1Id="5", variableValid=True, variableId=1, variableValue=None,
                          selfSwitchValid=True, selfSwitchCh=3)
-        self.assertEqual(describe_page(page), "starts: autorun; no condition")
-        self.assertEqual(describe_page({"trigger": 3, "conditions": 5}), "starts: autorun; no condition")
+        self.assertEqual(describe_page(page), AUTORUN_UNSHOWN)
+        self.assertEqual(describe_page({"trigger": 3, "conditions": 5}), AUTORUN_UNSHOWN)
+        self.assertEqual(describe_page({"trigger": 3}), AUTORUN_UNSHOWN)
+        mixed = self.page(3, switch1Valid=True, switch1Id=5, actorValid=True, actorId="x")
+        self.assertEqual(describe_page(mixed), f"starts: autorun; needs: switch 5 is on and {UNSHOWN}")
 
-    def test_a_self_switch_letter_that_is_not_one_printable_character_is_left_out(self):
+    def test_a_self_switch_letter_that_is_not_one_printable_character_is_a_condition_not_shown(self):
         for letter in ("A\nunexpected", "AB", "\n", "\u2028", ""):
             page = self.page(3, selfSwitchValid=True, selfSwitchCh=letter)
-            self.assertEqual(describe_page(page), "starts: autorun; no condition", repr(letter))
+            self.assertEqual(describe_page(page), AUTORUN_UNSHOWN, repr(letter))
         self.assertEqual(describe_page(self.page(3, selfSwitchValid=True, selfSwitchCh="D")),
                          "starts: autorun; needs: self switch D is on")
 
@@ -57,7 +64,8 @@ class DescribePageTests(unittest.TestCase):
         self.assertEqual(describe_common({"trigger": 0, "switchId": 4}),
                          "starts: when called by an event, item or skill")
         self.assertEqual(describe_common({"trigger": 1, "switchId": 4}), "starts: autorun while switch 4 is on")
-        self.assertEqual(describe_common({"trigger": 2, "switchId": 0}), "starts: parallel; no condition")
+        self.assertEqual(describe_common({"trigger": 2, "switchId": 0}), "starts: parallel, but no switch is chosen")
+        self.assertEqual(describe_common({"trigger": 1}), "starts: autorun, but no switch is chosen")
         self.assertIsNone(describe_common({"trigger": 3}))
         self.assertIsNone(describe_common({"trigger": -1}))
         self.assertIsNone(describe_common({"trigger": "1"}))

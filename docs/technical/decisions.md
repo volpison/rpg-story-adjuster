@@ -1128,3 +1128,5 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 **Follow-up (review of the pull request).** A self switch letter is said only when it is one printable character, so a strange value in a file can never put a second line into the comment (the parser would read that line as syntax). The test of `print --out` now also fails when no file was written.
 
 **Second follow-up.** A common event whose trigger is not 0, 1 or 2 gets no line (the tool does not know it). Trigger 0 says "when called by an event, item or skill", because items and skills can run a common event too.
+
+**Third follow-up.** A condition that is ticked but cannot be read (or `conditions` that is not an object) is said as "a condition this tool cannot show", never dropped, so "no condition" means there really is none. An autorun or parallel common event with no usable switch says "but no switch is chosen" (the engine reads switch 0 as off, so such an event does not start).

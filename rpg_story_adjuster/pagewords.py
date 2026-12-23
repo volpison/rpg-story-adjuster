@@ -2,7 +2,7 @@
 
 Pure: a page (or common event) dictionary in, a sentence out. It is for reading on the console (`print`); the
 line is written as a `#` comment, which the text parser ignores, so reading such text back changes nothing.
-A value of an unexpected shape is left out of the sentence, never a crash."""
+A value of an unexpected shape never crashes it and is never turned into "no condition"."""
 from __future__ import annotations
 
 _PAGE_TRIGGERS = {0: "action button", 1: "player touch", 2: "event touch", 3: "autorun", 4: "parallel"}
@@ -13,31 +13,51 @@ def _number(value) -> bool:
     return type(value) is int
 
 
-def _conditions(c: dict) -> list:
-    words = []
+def _conditions(c: dict) -> tuple:
+    """`(words, unreadable)`: the conditions that are ticked and readable, and whether a ticked one could not be
+    read (so the page must not be called unconditional)."""
+    words, unreadable = [], False
     for flag, key in (("switch1Valid", "switch1Id"), ("switch2Valid", "switch2Id")):
-        if c.get(flag) is True and _number(c.get(key)):
-            words.append(f"switch {c[key]} is on")
-    if c.get("variableValid") is True and _number(c.get("variableId")) and _number(c.get("variableValue")):
-        words.append(f"variable {c['variableId']} is at least {c['variableValue']}")
+        if c.get(flag) is True:
+            if _number(c.get(key)):
+                words.append(f"switch {c[key]} is on")
+            else:
+                unreadable = True
+    if c.get("variableValid") is True:
+        if _number(c.get("variableId")) and _number(c.get("variableValue")):
+            words.append(f"variable {c['variableId']} is at least {c['variableValue']}")
+        else:
+            unreadable = True
     letter = c.get("selfSwitchCh")
-    # One printable character: the sentence must stay on one line of the text, whatever the file holds.
-    if c.get("selfSwitchValid") is True and isinstance(letter, str) and len(letter) == 1 and letter.isprintable():
-        words.append(f"self switch {letter} is on")
-    if c.get("itemValid") is True and _number(c.get("itemId")):
-        words.append(f"the party has item {c['itemId']}")
-    if c.get("actorValid") is True and _number(c.get("actorId")):
-        words.append(f"actor {c['actorId']} is in the party")
-    return words
+    if c.get("selfSwitchValid") is True:
+        # One printable character: the sentence must stay on one line of the text, whatever the file holds.
+        if isinstance(letter, str) and len(letter) == 1 and letter.isprintable():
+            words.append(f"self switch {letter} is on")
+        else:
+            unreadable = True
+    if c.get("itemValid") is True:
+        if _number(c.get("itemId")):
+            words.append(f"the party has item {c['itemId']}")
+        else:
+            unreadable = True
+    if c.get("actorValid") is True:
+        if _number(c.get("actorId")):
+            words.append(f"actor {c['actorId']} is in the party")
+        else:
+            unreadable = True
+    return words, unreadable
 
 
 def describe_page(page) -> str | None:
     """`starts: autorun; needs: switch 5 is on and variable 2 is at least 3` for a map event page, or None
-    when the page has no readable trigger."""
+    when the page has no readable trigger. A condition that is ticked but cannot be read is said to be there
+    (`a condition this tool cannot show`), never left out: a page is called unconditional only when it is."""
     if not isinstance(page, dict) or not _number(page.get("trigger")) or page["trigger"] not in _PAGE_TRIGGERS:
         return None
     conditions = page.get("conditions")
-    words = _conditions(conditions) if isinstance(conditions, dict) else []
+    words, unreadable = _conditions(conditions) if isinstance(conditions, dict) else ([], True)
+    if unreadable:
+        words.append("a condition this tool cannot show")
     needs = "needs: " + " and ".join(words) if words else "no condition"
     return f"starts: {_PAGE_TRIGGERS[page['trigger']]}; {needs}"
 
@@ -54,4 +74,4 @@ def describe_common(event) -> str | None:
     word = _COMMON_TRIGGERS[event["trigger"]]
     if _number(event.get("switchId")) and event["switchId"] > 0:
         return f"starts: {word} while switch {event['switchId']} is on"
-    return f"starts: {word}; no condition"
+    return f"starts: {word}, but no switch is chosen"
