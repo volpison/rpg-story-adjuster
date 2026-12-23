@@ -21,7 +21,8 @@ def _conditions(c: dict) -> list:
     if c.get("variableValid") is True and _number(c.get("variableId")) and _number(c.get("variableValue")):
         words.append(f"variable {c['variableId']} is at least {c['variableValue']}")
     letter = c.get("selfSwitchCh")
-    if c.get("selfSwitchValid") is True and isinstance(letter, str) and letter:
+    # One printable character: the sentence must stay on one line of the text, whatever the file holds.
+    if c.get("selfSwitchValid") is True and isinstance(letter, str) and len(letter) == 1 and letter.isprintable():
         words.append(f"self switch {letter} is on")
     if c.get("itemValid") is True and _number(c.get("itemId")):
         words.append(f"the party has item {c['itemId']}")

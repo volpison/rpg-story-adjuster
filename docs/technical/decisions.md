@@ -1124,3 +1124,5 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 **Left out.** Troop pages (their conditions are about battle turns, not story switches). The window does not show the line yet.
 
+
+**Follow-up (review of the pull request).** A self switch letter is said only when it is one printable character, so a strange value in a file can never put a second line into the comment (the parser would read that line as syntax). The test of `print --out` now also fails when no file was written.

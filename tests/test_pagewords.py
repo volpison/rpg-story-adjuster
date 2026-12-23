@@ -46,6 +46,13 @@ class DescribePageTests(unittest.TestCase):
         self.assertEqual(describe_page(page), "starts: autorun; no condition")
         self.assertEqual(describe_page({"trigger": 3, "conditions": 5}), "starts: autorun; no condition")
 
+    def test_a_self_switch_letter_that_is_not_one_printable_character_is_left_out(self):
+        for letter in ("A\nunexpected", "AB", "\n", "\u2028", ""):
+            page = self.page(3, selfSwitchValid=True, selfSwitchCh=letter)
+            self.assertEqual(describe_page(page), "starts: autorun; no condition", repr(letter))
+        self.assertEqual(describe_page(self.page(3, selfSwitchValid=True, selfSwitchCh="D")),
+                         "starts: autorun; needs: self switch D is on")
+
     def test_common_events(self):
         self.assertEqual(describe_common({"trigger": 0, "switchId": 4}),
                          "starts: only when another list calls it")
@@ -81,6 +88,15 @@ class PrintTests(unittest.TestCase):
         self.assertEqual(meaning(printer.print_file("Map001.json", value, describe=True)),
                          meaning(printer.print_file("Map001.json", value)))
 
+    def test_a_strange_self_switch_letter_does_not_break_reading_the_text_back(self):
+        value = self.data()
+        for event in value["events"]:
+            if event:
+                event["pages"][0]["conditions"].update(selfSwitchValid=True, selfSwitchCh="A\nunexpected")
+        text = printer.print_file("Map001.json", value, describe=True)
+        self.assertNotIn("unexpected", text)
+        parse_text(text)                      # must not raise
+
     def test_common_events_say_how_they_start(self):
         text = printer.print_file("CommonEvents.json", corpus.project_data()["CommonEvents.json"], describe=True)
         self.assertIn('common event 1 "Greeting"\n  # starts: only when another list calls it\n', text)
@@ -93,8 +109,12 @@ class PrintTests(unittest.TestCase):
             self.assertIn("  # starts: ", out)
             code, _, _ = run("print", str(data), "--out", str(Path(tmp) / "text"))
             self.assertEqual(code, 0)
-            for path in (Path(tmp) / "text").glob("*.rpgsa"):
-                self.assertNotIn("# starts", path.read_text(encoding="utf-8"))
+            written = sorted((Path(tmp) / "text").glob("*.rpgsa"))
+            self.assertTrue(written, "print --out wrote no .rpgsa file")
+            for path in written:
+                text = path.read_text(encoding="utf-8")
+                self.assertNotIn("# starts", text)
+                self.assertTrue("  page " in text or "common event " in text)
 
 
 if __name__ == "__main__":
