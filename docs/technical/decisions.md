@@ -1114,3 +1114,21 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 **Left out.** `tests/test_forms.py` stays one file. The next candidates are `apply.py` and the file-level part of `parser.py`, each in its own pull request.
 
+## 2026-12-23: the console `print` says when a page starts
+
+**What.** `printer.print_file(..., describe=True)` adds a `# starts: ...` comment under each map event page (trigger and conditions) and each common event. Only `print_one`, the console path of `print`, asks for it. `pagewords.py` writes the sentence.
+
+**Why.** Reading a lint finding (an autorun page that never ends, a switch left on) needs the page's trigger and conditions, and they were not in the text, so the person had to open the editor or dig in the JSON.
+
+**Why a comment, and why not in saved text.** The parser already ignores `#` lines, so even text saved from the console reads back the same (tested). The files from `print --out`, the window's text and the text used for the "text is old" check are unchanged: the default is off, so no golden file, checksum or editor round trip moved. A wording or format of the line can therefore change later without touching a data format.
+
+**Left out.** Troop pages (their conditions are about battle turns, not story switches). The window does not show the line yet.
+
+
+**Follow-up (review of the pull request).** A self switch letter is said only when it is one printable character, so a strange value in a file can never put a second line into the comment (the parser would read that line as syntax). The test of `print --out` now also fails when no file was written.
+
+**Second follow-up.** A common event whose trigger is not 0, 1 or 2 gets no line (the tool does not know it). Trigger 0 says "when called by an event, item or skill", because items and skills can run a common event too.
+
+**Third follow-up.** A condition that is ticked but cannot be read (or `conditions` that is not an object) is said as "a condition this tool cannot show", never dropped, so "no condition" means there really is none. An autorun or parallel common event with no usable switch says "but no switch is chosen" (the engine reads switch 0 as off, so such an event does not start).
+
+**Fourth follow-up.** A condition flag that is not a boolean (`1`, `"true"`) is a condition the tool cannot show, not an absent one: the engine may read it as ticked. Only `false` or a missing flag means "not ticked".

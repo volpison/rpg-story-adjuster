@@ -37,7 +37,8 @@ def text_name(name: str) -> str:
 
 def print_one(project: Path, name: str, event: int | None = None, page: int | None = None) -> tuple:
     """`(text, problems)`: the text of one data file (or of one event or page of it) of the project, for
-    reading, and the sentences about what could not be printed (a page whose list is not a list)."""
+    reading (with a `#` line of trigger and conditions under each page), and the sentences about what could not
+    be printed (a page whose list is not a list)."""
     files, problems = load_files(data_folder(Path(project)))
     if name not in files:
         problem = next((p for p in problems if p.file == name), None)
@@ -45,7 +46,7 @@ def print_one(project: Path, name: str, event: int | None = None, page: int | No
             raise ProjectError(f"{name} {problem.message}.")
         raise ProjectError(f"{name} is not one of this project's event files. Files with events here: "
                            + (", ".join(sorted(files)) or "none") + ".")
-    text = print_file(name, files[name], event, page)
+    text = print_file(name, files[name], event, page, describe=True)
     if (event is not None or page is not None) and _has_no_lists(text):
         wanted = f"event {event}" if event is not None else "any event"
         raise ProjectError(f"{name} has no {wanted}" + (f", page {page}" if page is not None else "")

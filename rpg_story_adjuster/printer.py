@@ -25,6 +25,7 @@ from typing import Iterable
 from . import blocks, forms, routes, shops
 from .commands import table
 from .model import COMMANDS
+from .pagewords import describe_common, describe_page
 from .patch import same_json
 from .fingerprint import lists_fingerprint
 from .textformat import BASE_WORD, FORMAT, HEADER, INDENT, VERSION  # noqa: F401  (the printer's own names for them)
@@ -43,23 +44,28 @@ _TEXT_CONTINUATIONS = frozenset({401, 405, 408, 655, 657})
 # Files
 # --------------------------------------------------------------------------------------------
 
-def print_file(name: str, value, event: int | None = None, page: int | None = None) -> str:
+def print_file(name: str, value, event: int | None = None, page: int | None = None,
+               describe: bool = False) -> str:
     """The text of one data file: its header, then every event page, common event or troop page that has a
     command list. `name` is the file's name ("Map014.json"); `value` is its parsed JSON.
 
     `event` (an event, common event or troop ID) and `page` (counted from 1) keep only that part, for reading:
-    the result is then not the whole file and is not meant to be read back."""
+    the result is then not the whole file and is not meant to be read back.
+
+    `describe` adds a `#` comment line under each page and common event heading with its trigger and conditions
+    (`pagewords.py`), for reading on the console. The parser ignores it; the default is off, so the text that
+    is saved, compared and edited never has it."""
     base = lists_fingerprint(name, value)
     out = [HEADER, *([f"{BASE_WORD} {base}"] if base else []), f"file {_json(name)}"]
     lists = [cl for cl in walk_files({name: value}).lists if cl.kind == COMMANDS]
     if event is not None or page is not None:
         lists = [cl for cl in lists if _wanted(name, value, cl, event, page)]
     if name == "CommonEvents.json":
-        _common_events(value, lists, out)
+        _common_events(value, lists, out, describe)
     elif name == "Troops.json":
-        _grouped(value, lists, out, "troop", pages_at=1, depth=0)
+        _grouped(value, lists, out, "troop", pages_at=1, depth=0, describe=describe)
     else:
-        _grouped(value, lists, out, "event", pages_at=("events",), depth=0)
+        _grouped(value, lists, out, "event", pages_at=("events",), depth=0, describe=describe)
     out.append("end file")
     return "\n".join(out) + "\n"
 
@@ -74,16 +80,19 @@ def _wanted(name: str, value, cl, event, page) -> bool:
             and (page is None or cl.path[offset + 2] + 1 == page))
 
 
-def _common_events(value, lists, out: list) -> None:
+def _common_events(value, lists, out: list, describe: bool = False) -> None:
     for cl in lists:
         index = cl.path[0]
         event = value[index]
         out.append(f"common event {_id(event, index)} {_json(_name(event))}")
+        words = describe_common(event) if describe else None
+        if words:
+            out.append(f"{INDENT}# {words}")
         out.extend(_list_lines(value, cl, 1))
         out.append("end common event")
 
 
-def _grouped(value, lists, out: list, word: str, pages_at, depth: int) -> None:
+def _grouped(value, lists, out: list, word: str, pages_at, depth: int, describe: bool = False) -> None:
     """Events of a map (path: events, i, pages, j, list) or troops (path: i, pages, j, list)."""
     current = None
     for cl in lists:
@@ -97,10 +106,19 @@ def _grouped(value, lists, out: list, word: str, pages_at, depth: int) -> None:
             out.append(f"{word} {_id(owner, index)} {_json(_name(owner))}")
             current = index
         out.append(f"{INDENT}page {page + 1}")
+        if describe and word == "event":
+            words = describe_page(_page_of(owner, page))
+            if words:
+                out.append(f"{INDENT}{INDENT}# {words}")
         out.extend(_list_lines(value, cl, 2))
         out.append(f"{INDENT}end page")
     if current is not None:
         out.append(f"end {word}")
+
+
+def _page_of(event, number: int):
+    pages = event.get("pages") if isinstance(event, dict) else None
+    return pages[number] if isinstance(pages, list) and 0 <= number < len(pages) else None
 
 
 def _list_lines(value, cl, depth: int) -> list:
