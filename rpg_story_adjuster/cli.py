@@ -17,6 +17,7 @@ from rpg_story_adjuster.checktext import TextCheckError, check_text
 from rpg_story_adjuster.plan import make_plan
 from rpg_story_adjuster.printout import print_one, print_project
 from rpg_story_adjuster import explore, lint, plugins
+from rpg_story_adjuster.pluginlist import read_plugin_list
 from rpg_story_adjuster.project import ProjectError, data_folder, load_files, read_snapshot, walk_project
 from rpg_story_adjuster.report import render, render_plan, render_text_plan
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
@@ -214,7 +215,8 @@ def _explore(args) -> int:
 
 def _lint(args) -> int:
     try:
-        files, problems = load_files(data_folder(Path(args.project)))
+        folder = data_folder(Path(args.project))
+        files, problems = load_files(folder)
         walk = walk_files(files)
     except ProjectError as e:
         print(str(e), file=sys.stderr)
@@ -228,7 +230,7 @@ def _lint(args) -> int:
         print(f"{args.file} is not a data file of this project. Check the name (it is case sensitive and ends in "
               f".json, for example Map014.json), or leave --file out to look at every file.", file=sys.stderr)
         return 2
-    report = lint.lint(files, walk, args.file)
+    report = lint.lint(files, walk, args.file, read_plugin_list(folder))
     if args.file is not None:
         report = lint.LintReport(tuple(f for f in report.findings if f.file == args.file), report.pages,
                                  report.not_checked)
@@ -242,17 +244,18 @@ def _lint(args) -> int:
 
 def _plugins(args) -> int:
     try:
-        files, problems = load_files(data_folder(Path(args.project)))
+        folder = data_folder(Path(args.project))
+        files, problems = load_files(folder)
         walk = walk_files(files)
     except ProjectError as e:
         print(str(e), file=sys.stderr)
         return 2
     report = plugins.plugin_commands(walk)
-    if args.plugin is not None and not any(k.plugin == args.plugin for k in report.kinds):
+    if args.plugin is not None and not any(args.plugin in (k.name, k.plugin) for k in report.kinds):
         print(f"No command of a plugin called {args.plugin} is used in this project. Check the name (it is case "
               "sensitive): run plugins without --plugin to see the names.", file=sys.stderr)
         return 2
-    for line in plugins.render(report, args.plugin):
+    for line in plugins.render(report, args.plugin, read_plugin_list(folder)):
         print(line)
     problems = [f"{p}." for p in walk.problems] + [f"{p.file} {p.message}." for p in problems]
     for problem in problems[:10]:

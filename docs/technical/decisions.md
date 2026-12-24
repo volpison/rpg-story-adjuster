@@ -1164,3 +1164,19 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 **Left out.** Reading `js/plugins/*.js` (not part of the data folder; the user sends the comment block or the command he asks about). Any effect on the lint rules. A per-file filter.
 
+## 2026-12-24: the plugin list (`js/plugins.js`) is read, and a plugin that is not loaded is a finding
+
+**What.** `pluginlist.py` reads `js/plugins.js` (beside the data folder) as data: `{name: switched on}`; a `status` that is not exactly `true` is off. `lint` gets it as an optional argument and has a sixth rule, `plugin-not-installed`; `plugins` shows a status per plugin (`on`, `OFF`, `MISSING`).
+
+**Why.** The user's game calls two plugins that are not installed (one renamed, one never added): five commands that do nothing. Unlike the other rules this is not a guess: the engine runs a plugin command only if the plugin is loaded, and `plugins.js` says which are. It was found by reading the real `plugins.js`, not from the data folder alone.
+
+**Where the file comes from.** The folder next to the data folder (`../js/plugins.js`): the same place for the editor project and the deployed game. If it is missing or not a plugin list, the rule says nothing and the report says that plugin commands were not looked for. The lint function stays pure: it receives the list, and the reading is in the command line.
+
+**Limits.** The name is compared exactly (it is how the engine finds the command). The rule cannot know whether the command name exists in an installed plugin (that needs the plugin's code or comment block), nor a plugin that loads under another name than its file.
+
+**Left out.** Using the list to say that a plugin's commands are harmless (the per-project plugin effects file): it needs the plugin's own documentation, so it comes in its own design pull request.
+
+**Review of the pull request.** (1) The plugin list is the value assigned to `$plugins`, decoded from the first non-blank character after `=`, and it must be a list; before, a `[` nested in another value of the file could be read as the list, and a plugin list that fails to decode through too deep a nesting (`RecursionError`) now counts as "not a plugin list", like any damaged file. (2) The `plugins` table keeps the plugin's real name apart from its shown (possibly cut) name, and the status is asked for the real name; `--plugin` accepts either. (3) The guide says the rule is about MZ commands only (an old-style command names no plugin) and that it is a mismatch between the event and the plugin list, not proof: a plugin may register its commands under a name that is not its file name.
+
+**Second review of the pull request.** (1) `parse_plugin_list` takes the `$plugins = ...` that starts a line and is not inside a block comment, and the list must end the statement (`;`, a comment or the end of the text): `// $plugins = []` above the real line, or `[] + x`, no longer give an empty list. Candidates that fail are skipped; none left means None. (2) A plugin named in several entries is on when any entry is on (the engine loads it from the first one that is). (3) An empty plugin name is kept as `""` for the status lookup; "(empty)" is only the shown text. (4) `plugins --plugin NAME` prefers an exact event name over a shown name. (5) `lint` reuses the data folder found at the start. (6) The user guide, the changelog and the lint example say that `MISSING` is not proof when a plugin registers commands under a name that is not its file name.
+
