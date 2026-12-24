@@ -1188,5 +1188,7 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 **Honest limit.** No rule suppresses a finding on account of plugin commands today, so the file changes the hedge text and the "Not looked at" count, not what is reported. That is why the page asks the owner whether it is worth building before any code.
 
-**Left out.** Reading plugin code; a shared catalogue; per-argument rules; guessing from names; automatic discovery of the file.
+**Owner's answers (same day).** Worth building: yes. The file is found automatically in one fixed place (`rpgsa-plugin-effects.json` in the project folder), with `--plugin-effects` to override and `--no-plugin-effects` to switch off, and every run that uses one says which file. Vocabulary: the conservative path (closed list of six, an unknown word is an error, new words only with a new `schema_version`, `[]` claims only those six things).
+
+**Left out.** Reading plugin code; a shared catalogue; per-argument rules; guessing from names; a search path or parent folders. automatic discovery of the file.
 
