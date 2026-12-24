@@ -12,6 +12,7 @@ RULES = {
     "pictures-partly-erased": "a list shows several pictures and erases some of them, but not all",
     "autorun-never-ends": "an autorun page with nothing that can end it",
     "switch-left-on": "a page keeps a switch on that only a later, stricter page turns off",
+    "music-not-restored": "a list saves the music, changes it, and nothing plays the saved music again",
 }
 
 
@@ -43,8 +44,8 @@ def _not_checked(lists: list) -> tuple:
                 computed += sum(1 for m in _ERASE_CALL.finditer(text) if not _WRITTEN_NUMBER.fullmatch(m.group(1)))
     notes = []
     if plugin:
-        notes.append(f"{plugin} plugin commands were not read: one of them might erase a picture or turn a switch "
-                     "off, and the rules cannot see that.")
+        notes.append(f"{plugin} plugin commands were not read: one of them might erase a picture, turn a switch "
+                     "off or play the saved music, and the rules cannot see that.")
     if computed:
         notes.append(f"{computed} script lines erase a picture by a number that is worked out when the game runs, "
                      "so which picture they erase is not known.")
