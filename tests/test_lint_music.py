@@ -105,6 +105,17 @@ class MusicNotRestoredTests(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertIn("(in a common event it calls)", found[0].message)
 
+    def test_a_scene_exit_inside_a_branch_does_not_excuse_the_other_paths(self):
+        # `if ...: transfer` leaves only on one path; on the other the music still does not come back
+        branch = cmd(111, [0, 5, 0]), cmd(201, [0, 2, 5, 5, 0, 0], 1), cmd(412, [], 0)
+        self.assertEqual(len(one_page([SAVE, PLAY, *branch])), 1)
+        # the same exit in a common event, in a branch of it, or called from a branch
+        self.assertEqual(len(one_page([SAVE, PLAY, call(1)], common([*branch]))), 1)
+        self.assertEqual(len(one_page([SAVE, PLAY, cmd(111, [0, 5, 0]), cmd(117, [1], 1), cmd(412, [], 0)],
+                                      common([cmd(201, [0, 2, 5, 5, 0, 0])]))), 1)
+        # a sure exit in a common event that is called without a branch still excuses it
+        self.assertEqual(one_page([SAVE, PLAY, call(1)], common([cmd(201, [0, 2, 5, 5, 0, 0])])), [])
+
     def test_review_calls_that_loop_end_and_give_no_verdict(self):
         # a loop between common events is not followed again; a list that is still open there is not judged
         self.assertEqual(one_page([SAVE, PLAY, call(1)], common([call(2)], [call(1)])), [])

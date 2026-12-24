@@ -36,6 +36,8 @@ class _Events:
             kind = _KIND.get(record.code)
             if kind is None and record.code in (SCRIPT, SCRIPT_MORE) and "bgm" in _script_text(record).lower():
                 kind = _SCRIPT
+            if kind == _LEAVE and record.indent:              # inside a branch: only some paths leave
+                continue
             if kind is not None:
                 items.append(("event", kind, record))
             elif record.code == COMMON_EVENT and record.params and type(record.params[0]) is int:
@@ -45,10 +47,12 @@ class _Events:
         return items
 
     @staticmethod
-    def _add(out: list, events) -> None:
+    def _add(out: list, events, in_branch: bool = False) -> None:
         """Put the events of a called list at the end of `out`: the same kind twice in a row counts once, and a list
         that grows past the limit is cut (one "script" event stands for "unknown": no verdict)."""
         for kind, _, record in events:
+            if in_branch and kind == _LEAVE:                  # called from inside a branch: only some paths leave
+                continue
             if kind in _REPEATS and out and out[-1][0] == kind and not out[-1][1]:
                 continue
             if len(out) >= _LIMIT:
@@ -61,10 +65,10 @@ class _Events:
         if key in self._memo:
             return self._memo[key]
         on_stack = {key}
-        stack = [[key, self._items(cl), 0, []]]                      # key, items, position, out
+        stack = [[key, self._items(cl), 0, [], False]]               # key, items, position, out, called in a branch
         while True:
             frame = stack[-1]
-            ckey, items, position, out = frame
+            ckey, items, position, out, _ = frame
             if position < len(items):
                 frame[2] += 1
                 what, kind, record = items[position]
@@ -78,12 +82,12 @@ class _Events:
                 called = kind
                 called_key = (called.file, called.path)
                 if called_key in self._memo:
-                    self._add(out, self._memo[called_key])
+                    self._add(out, self._memo[called_key], bool(record.indent))
                 elif called_key in on_stack:              # a call loop: not followed again, the verdict ends here
                     self._add(out, ((_SCRIPT, True, record),))
                 else:
                     on_stack.add(called_key)
-                    stack.append([called_key, self._items(called), 0, []])
+                    stack.append([called_key, self._items(called), 0, [], bool(record.indent)])
                 continue
             result = tuple(out)
             self._memo[ckey] = result
@@ -91,7 +95,7 @@ class _Events:
             stack.pop()
             if not stack:
                 return result
-            self._add(stack[-1][3], result)
+            self._add(stack[-1][3], result, stack[-1][4])
 
 
 def _music_not_restored(lists: list, reach: _Reach) -> list:
@@ -101,9 +105,10 @@ def _music_not_restored(lists: list, reach: _Reach) -> list:
     lost: it stays pending, and a later replay closes only the current episode.
 
     Left unjudged, for all pending episodes: a scene exit after the change (Transfer Player, Game Over, Return to
-    Title: the next map or screen has its own music), and a script line that mentions the music (it may replay
-    it). A Replay BGM before the change does not close an episode, and one of an earlier episode does not count
-    for a later one."""
+    Title: the next map or screen has its own music) that every path takes, that is, one that is not inside a
+    branch of the list it is in (nor in a common event that is called from inside a branch), and a script line
+    that mentions the music (it may replay it). A Replay BGM before the change does not close an episode, and one
+    of an earlier episode does not count for a later one."""
     events = _Events(reach.common)
     out = []
     for cl in lists:
