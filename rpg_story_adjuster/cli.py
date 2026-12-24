@@ -16,7 +16,7 @@ from rpg_story_adjuster.check import GATES, check_project
 from rpg_story_adjuster.checktext import TextCheckError, check_text
 from rpg_story_adjuster.plan import make_plan
 from rpg_story_adjuster.printout import print_one, print_project
-from rpg_story_adjuster import explore, lint
+from rpg_story_adjuster import explore, lint, plugins
 from rpg_story_adjuster.project import ProjectError, data_folder, load_files, read_snapshot, walk_project
 from rpg_story_adjuster.report import render, render_plan, render_text_plan
 from rpg_story_adjuster.scan import SWITCH, VARIABLE, scan
@@ -81,6 +81,10 @@ def build_parser() -> argparse.ArgumentParser:
     lint_parser.add_argument("project", help="the project folder (or its data folder)")
     lint_parser.add_argument("--file", metavar="NAME", help="only the findings in this data file, for example "
                              "Map014.json (every file is still read, so that a common event can be followed)")
+    plugins_parser = sub.add_parser("plugins", help="list the plugin commands a project uses and how often (read-only)")
+    plugins_parser.add_argument("project", help="the project folder (or its data folder)")
+    plugins_parser.add_argument("--plugin", metavar="NAME", help="only this plugin, with an example of each of its "
+                                "commands and where they are used (the name is case sensitive)")
     text_parser = sub.add_parser("check-text", help="check that edited .rpgsa text files can be read back, and say "
                                  "where the first mistake of each is (read-only, needs no project)")
     text_parser.add_argument("path", nargs="+", help="a .rpgsa file, or a folder with .rpgsa files in it")
@@ -140,6 +144,8 @@ def main(argv: list | None = None) -> int:
         return _explore(args)
     if args.command == "lint":
         return _lint(args)
+    if args.command == "plugins":
+        return _plugins(args)
     if args.command == "check-text":
         return _check_text(args)
     if args.command == "plan-text":
@@ -227,6 +233,26 @@ def _lint(args) -> int:
         report = lint.LintReport(tuple(f for f in report.findings if f.file == args.file), report.pages,
                                  report.not_checked)
     for line in lint.render(report):
+        print(line)
+    problems = [f"{p}." for p in walk.problems] + [f"{p.file} {p.message}." for p in problems]
+    for problem in problems[:10]:
+        print(f"Problem: {problem}", file=sys.stderr)
+    return 1 if problems else 0
+
+
+def _plugins(args) -> int:
+    try:
+        files, problems = load_files(data_folder(Path(args.project)))
+        walk = walk_files(files)
+    except ProjectError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    report = plugins.plugin_commands(walk)
+    if args.plugin is not None and not any(k.plugin == args.plugin for k in report.kinds):
+        print(f"No command of a plugin called {args.plugin} is used in this project. Check the name (it is case "
+              "sensitive): run plugins without --plugin to see the names.", file=sys.stderr)
+        return 2
+    for line in plugins.render(report, args.plugin):
         print(line)
     problems = [f"{p}." for p in walk.problems] + [f"{p.file} {p.message}." for p in problems]
     for problem in problems[:10]:
