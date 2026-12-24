@@ -50,13 +50,13 @@ Map012.json · event 4 (Scene) · page 1
 
 It says nothing when the list leaves the scene after the change on every path (Transfer Player, Game Over, Return to Title: the next map or screen has its own music; an exit inside an `if` or a loop does not count, because the other path does not leave), when a script line after the save mentions the music (it may replay it), and when the save, the change and the replay are in different events (it looks inside one list and the common events it calls). A known false alarm: a game that saves the music in one helper (the start of a fight) and plays it back in another (the end of the fight). Each helper alone looks wrong. If a finding is the first half of such a pair, find the other half with `print` and a search for `replay bgm`, and it is fine. If the list has plugin commands after the save, the message says how many, because one of them may play the music again.
 
-**`plugin-not-installed`**: an event calls a plugin command, but the plugin is not in the project's plugin list (`js\plugins.js`) or is switched off there. The game does nothing, and says nothing, for such a command, so the effect it was meant to have never happens:
+**`plugin-not-installed`**: an event calls a plugin command, but the plugin is not in the project's plugin list (`js\plugins.js`) or is switched off there. The game does nothing, and says nothing, for such a command (check first that the plugin does not register its commands under another name), so the effect it was meant to have never happens:
 
 ```
 Map122.json · event 23 (Clock) · page 1
   calls the command smoothChangeAngle of the plugin OldRotation, which is not in the plugin
-  list of the project (js/plugins.js), so the game does nothing for it (3 times in this list).
-  The effect it was meant to have never happens.
+  list of the project (js/plugins.js), unless a plugin registers its commands under another name,
+  so the game does nothing for it (3 times in this list). The effect it was meant to have never happens.
 ```
 
 This one is much less of a guess than the others: the plugin list says which plugins the game loads, and the engine runs a command only for a loaded plugin. The usual causes are a plugin that was renamed or removed after the event was made. Before you change the event, make sure the plugin really is missing: a plugin registers its commands under a name written in its own code, which in a rare case is not its file name, so the check is a mismatch between the event and the plugin list, not a proof. In the RPG Maker editor, change the command to the plugin that is installed now, or install the plugin. The rule needs `js\plugins.js` (it is beside the `data` folder); if the tool cannot find it, the report says so under "Not looked at" and this rule says nothing. It checks only the plugin commands of RPG Maker MZ (the command with the plugin name, the command name and its settings). A plugin command in the old style (one line of text, the first word being the command) does not name its plugin, so it is not checked, and an empty result does not mean those were looked at. It cannot tell whether the command name exists in an installed plugin.

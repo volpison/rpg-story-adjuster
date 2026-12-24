@@ -57,7 +57,8 @@ def plugin_commands(walk: Walk) -> PluginReport:
                 name = params[0] if params and isinstance(params[0], str) else None
                 plugin = _clean(params[0]) if params else "(unreadable)"
                 command = _clean(params[1]) if len(params) > 1 else "(unreadable)"
-                kind = kinds.setdefault((name or plugin, command), Kind(plugin, command, name or plugin))
+                raw = name if name is not None else plugin       # "" is a name too; "(empty)" is only how it shows
+                kind = kinds.setdefault((raw, command), Kind(plugin, command, raw))
                 kind.count += 1
                 args = params[3] if len(params) > 3 and isinstance(params[3], dict) else {}
                 for name in args:
@@ -89,8 +90,8 @@ def render(report: PluginReport, plugin: str | None = None, installed: dict | No
     it every plugin gets a status, `on`, `OFF` (switched off) or `MISSING` (not in the list, so its commands do
     nothing)."""
     if plugin is not None:
-        kinds = [k for k in report.kinds if plugin in (k.name, k.plugin)]
-        status = _status(kinds[0].name if kinds else plugin, installed)
+        kinds = [k for k in report.kinds if k.name == plugin] or [k for k in report.kinds if k.plugin == plugin]
+        status = _status(kinds[0].name if kinds else plugin, installed)       # a display name for two raw names: first
         lines = [f"Plugin {plugin}{f' ({status})' if status else ''}: {sum(k.count for k in kinds)} uses of "
                  f"{len(kinds)} different commands (in {report.lists} command lists; nothing was changed)."]
         if status in ("MISSING", "OFF"):

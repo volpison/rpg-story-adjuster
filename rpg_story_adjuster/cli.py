@@ -215,7 +215,8 @@ def _explore(args) -> int:
 
 def _lint(args) -> int:
     try:
-        files, problems = load_files(data_folder(Path(args.project)))
+        folder = data_folder(Path(args.project))
+        files, problems = load_files(folder)
         walk = walk_files(files)
     except ProjectError as e:
         print(str(e), file=sys.stderr)
@@ -229,7 +230,7 @@ def _lint(args) -> int:
         print(f"{args.file} is not a data file of this project. Check the name (it is case sensitive and ends in "
               f".json, for example Map014.json), or leave --file out to look at every file.", file=sys.stderr)
         return 2
-    report = lint.lint(files, walk, args.file, read_plugin_list(data_folder(Path(args.project))))
+    report = lint.lint(files, walk, args.file, read_plugin_list(folder))
     if args.file is not None:
         report = lint.LintReport(tuple(f for f in report.findings if f.file == args.file), report.pages,
                                  report.not_checked)
