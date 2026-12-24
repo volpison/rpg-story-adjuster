@@ -158,7 +158,7 @@ class StatusTests(unittest.TestCase):
     def test_one_plugin_says_its_status(self):
         text = "\n".join(plugins.render(self.report(), "Gone", {"Zoom": True}))
         self.assertIn("Plugin Gone (MISSING):", text)
-        self.assertIn("does nothing for a command of a plugin that is not in the plugin list", text)
+        self.assertIn("does nothing for a command of a plugin that is not in the plugin list, unless", text)
 
 
 class CommandTests(unittest.TestCase):

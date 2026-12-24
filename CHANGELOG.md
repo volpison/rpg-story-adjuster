@@ -63,3 +63,6 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 When releasing: rename "Unreleased" to "[x.y.z] - YYYY-MM-DD", add a fresh Unreleased above it.
 Sections: Added, Changed, Fixed, Removed. Delete the empty ones.
 -->
+
+### Changed
+- **`plugins` words `MISSING` with the same care as `lint`**: the footer and the one-plugin header now say the game does nothing for such a command unless a plugin registers its commands under another name.
