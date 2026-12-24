@@ -1192,3 +1192,11 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 **Left out.** Reading plugin code; a shared catalogue; per-argument rules; guessing from names; a search path or parent folders. automatic discovery of the file.
 
+## 2026-12-24: the plugin effects reader (step 1 of the design)
+
+**What.** `plugineffects.py`: `parse_plugin_effects` (pure) and `read_plugin_effects` (explicit file, or the fixed file in the project folder). No command uses it yet, so nothing a user sees has changed.
+
+**Choices.** (1) Every problem with a found file is an `EffectsError` with a plain message; there is no path that turns a bad file into "harmless". (2) A name written twice in one object is refused (JSON would silently keep the last). (3) A named command with no `touches` is unknown and does not fall back to `"*"`: `"*"` means the commands that are not named. (4) `min_reader_version` decides whether the file is accepted, so a later version can stay readable by this reader; it defaults to `schema_version`. (5) A file over 5 MB is refused before it is read, and too deep a nesting is a plain error, not a crash. (6) Unknown fields are accepted and ignored (the tool never rewrites the person's file).
+
+**Left out.** Finding the file from the command line and showing "read from <path>" (step 2); using the effects in the rules (step 3).
+

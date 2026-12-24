@@ -1,6 +1,6 @@
 # Design: a file that says what plugin commands do
 
-**Status: a design, not built; the three open questions were answered by the owner (see "Decisions").** Nothing in this page exists in the code yet. It is written first so that the format can be argued about before it becomes a promise (a data format is a promise: see `CONVENTIONS.md` §3).
+**Status: the three open questions were answered by the owner (see "Decisions"). Built so far: step 1, the reader (`plugineffects.py`, used by no command yet). The rest is still a design.** Nothing in this page exists in the code yet. It is written first so that the format can be argued about before it becomes a promise (a data format is a promise: see `CONVENTIONS.md` §3).
 
 ## The problem
 
