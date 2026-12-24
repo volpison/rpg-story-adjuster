@@ -13,13 +13,16 @@ def parse_plugin_list(text: str) -> dict | None:
     """`{plugin name: switched on}` from the text of plugins.js, or None when it does not hold a plugin list
     (the file is something else, or its list is damaged). An entry that is not an object with a text `name` is
     left out; a `status` that is not exactly `true` counts as switched off, as the engine reads it."""
-    start = text.find("$plugins")
-    start = text.find("[", start) if start >= 0 else -1
-    if start < 0:
+    name = text.find("$plugins")
+    equals = text.find("=", name) if name >= 0 else -1
+    if equals < 0:
         return None
+    start = equals + 1
+    while start < len(text) and text[start].isspace():
+        start += 1
     try:
-        entries, _ = json.JSONDecoder().raw_decode(text, start)
-    except ValueError:
+        entries, _ = json.JSONDecoder().raw_decode(text, start)       # the value assigned, whatever it holds
+    except (ValueError, RecursionError):                             # damaged, or nested too deeply to read
         return None
     if not isinstance(entries, list):
         return None

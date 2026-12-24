@@ -19,8 +19,9 @@ _PLACES = 3                   # places shown for a command when one plugin is as
 @dataclass
 class Kind:
     """One plugin command: the same plugin and command name."""
-    plugin: str
+    plugin: str                 # the name as shown (a very long one is cut)
     command: str
+    name: str = ""              # the name as it is written in the events: what the plugin list is asked for
     count: int = 0
     arguments: list = field(default_factory=list)       # argument names, in the order they were first seen
     example: object = None                              # the arguments of the first use
@@ -53,9 +54,10 @@ def plugin_commands(walk: Walk) -> PluginReport:
         for record in cl.records:
             if record.code == PLUGIN_COMMAND:
                 params = record.params
+                name = params[0] if params and isinstance(params[0], str) else None
                 plugin = _clean(params[0]) if params else "(unreadable)"
                 command = _clean(params[1]) if len(params) > 1 else "(unreadable)"
-                kind = kinds.setdefault((plugin, command), Kind(plugin, command))
+                kind = kinds.setdefault((name or plugin, command), Kind(plugin, command, name or plugin))
                 kind.count += 1
                 args = params[3] if len(params) > 3 and isinstance(params[3], dict) else {}
                 for name in args:
@@ -75,10 +77,10 @@ def plugin_commands(walk: Walk) -> PluginReport:
     return PluginReport(lists, tuple(ordered), mv_style, sum(k.count for k in ordered))
 
 
-def _status(plugin: str, installed: dict | None) -> str:
+def _status(name: str, installed: dict | None) -> str:
     if installed is None:
         return ""
-    return "MISSING" if plugin not in installed else ("on" if installed[plugin] else "OFF")
+    return "MISSING" if name not in installed else ("on" if installed[name] else "OFF")
 
 
 def render(report: PluginReport, plugin: str | None = None, installed: dict | None = None) -> list:
@@ -87,8 +89,8 @@ def render(report: PluginReport, plugin: str | None = None, installed: dict | No
     it every plugin gets a status, `on`, `OFF` (switched off) or `MISSING` (not in the list, so its commands do
     nothing)."""
     if plugin is not None:
-        kinds = [k for k in report.kinds if k.plugin == plugin]
-        status = _status(plugin, installed)
+        kinds = [k for k in report.kinds if plugin in (k.name, k.plugin)]
+        status = _status(kinds[0].name if kinds else plugin, installed)
         lines = [f"Plugin {plugin}{f' ({status})' if status else ''}: {sum(k.count for k in kinds)} uses of "
                  f"{len(kinds)} different commands (in {report.lists} command lists; nothing was changed)."]
         if status in ("MISSING", "OFF"):
@@ -115,7 +117,7 @@ def render(report: PluginReport, plugin: str | None = None, installed: dict | No
         lines.append(f"{head}{'Command':<{name}}  Arguments")
         for kind in report.kinds:
             arguments = ", ".join(_clean(a, 30) for a in kind.arguments)
-            status = f"{_status(kind.plugin, installed):<{state}}  " if state else ""
+            status = f"{_status(kind.name, installed):<{state}}  " if state else ""
             lines.append(f"{kind.count:>7}  {kind.plugin:<{width}}  {status}{kind.command:<{name}}  "
                          f"{arguments}".rstrip())
     if report.mv_style:
@@ -131,8 +133,8 @@ def render(report: PluginReport, plugin: str | None = None, installed: dict | No
         lines.append("The plugin list of the project (js/plugins.js, next to the data folder) was not found, so "
                      "no status is shown.")
     else:
-        missing = sorted({k.plugin for k in report.kinds if k.plugin not in installed})
-        off = sorted({k.plugin for k in report.kinds if installed.get(k.plugin) is False})
+        missing = sorted({k.plugin for k in report.kinds if k.name not in installed})
+        off = sorted({k.plugin for k in report.kinds if installed.get(k.name) is False})
         if missing:
             lines.append("MISSING: " + ", ".join(missing) + ". Events call them, but they are not in the plugin list, "
                          "so the game does nothing for those commands.")

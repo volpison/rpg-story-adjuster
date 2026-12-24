@@ -25,7 +25,7 @@ def _plugin_not_installed(lists: list, installed: dict | None) -> list:
             seen[key] = (first, count + 1)
         for (plugin, command), (record, count) in seen.items():
             why = ("is switched off in the plugin list" if plugin in installed
-                   else "is not in the plugin list of the project (js/plugins.js)")
+                   else "is not in the plugin list of the project (js/plugins.js), unless a plugin registers its commands under another name")
             times = f" ({count} times in this list)" if count > 1 else ""
             text = (f"calls the command {command} of the plugin {plugin}, which {why}, so the game does nothing "
                     f"for it{times}. The effect it was meant to have never happens.")

@@ -43,6 +43,15 @@ class ParseTests(unittest.TestCase):
             self.assertIn(parse_plugin_list(text), (None, {}), text)
         self.assertIsNone(parse_plugin_list("var $plugins = [ {broken"))
 
+    def test_the_value_assigned_is_the_list_not_a_list_inside_something_else(self):
+        self.assertIsNone(parse_plugin_list('var $plugins = {"parameters": []};'))
+        self.assertIsNone(parse_plugin_list('var $other = [1]; var $plugins = "[]";'))
+        self.assertEqual(parse_plugin_list("var $plugins = [];"), {})
+        self.assertEqual(parse_plugin_list('var $plugins=[{"name":"A","status":true}];'), {"A": True})
+
+    def test_a_list_nested_too_deeply_is_not_a_plugin_list_and_not_a_crash(self):
+        self.assertIsNone(parse_plugin_list("var $plugins = " + "[" * 200000 + "0" + "]" * 200000 + ";"))
+
     def test_the_file_is_read_beside_the_data_folder_and_missing_gives_none(self):
         with tempfile.TemporaryDirectory() as tmp:
             data = write_project(Path(tmp) / "data", project_data())
@@ -112,6 +121,16 @@ class StatusTests(unittest.TestCase):
         text = "\n".join(plugins.render(self.report(), None, None))
         self.assertNotIn("Status", text)
         self.assertIn("was not found, so no status is shown", text)
+
+    def test_a_very_long_plugin_name_keeps_its_status(self):
+        name = "A" * 81
+        files = {"Map001.json": game_map([page([plug(name, "go")])])}
+        report = plugins.plugin_commands(walk_files(files))
+        text = "\n".join(plugins.render(report, None, {name: True}))
+        self.assertIn(" on ", text)
+        self.assertNotIn("MISSING", text)
+        self.assertIn("Plugin", "\n".join(plugins.render(report, name, {name: True})))
+        self.assertNotIn("MISSING", "\n".join(plugins.render(report, name, {name: True})))
 
     def test_one_plugin_says_its_status(self):
         text = "\n".join(plugins.render(self.report(), "Gone", {"Zoom": True}))

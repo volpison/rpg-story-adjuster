@@ -250,7 +250,7 @@ def _plugins(args) -> int:
         print(str(e), file=sys.stderr)
         return 2
     report = plugins.plugin_commands(walk)
-    if args.plugin is not None and not any(k.plugin == args.plugin for k in report.kinds):
+    if args.plugin is not None and not any(args.plugin in (k.name, k.plugin) for k in report.kinds):
         print(f"No command of a plugin called {args.plugin} is used in this project. Check the name (it is case "
               "sensitive): run plugins without --plugin to see the names.", file=sys.stderr)
         return 2

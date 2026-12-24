@@ -1176,3 +1176,5 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 **Left out.** Using the list to say that a plugin's commands are harmless (the per-project plugin effects file): it needs the plugin's own documentation, so it comes in its own design pull request.
 
+**Review of the pull request.** (1) The plugin list is the value assigned to `$plugins`, decoded from the first non-blank character after `=`, and it must be a list; before, a `[` nested in another value of the file could be read as the list, and a plugin list that fails to decode through too deep a nesting (`RecursionError`) now counts as "not a plugin list", like any damaged file. (2) The `plugins` table keeps the plugin's real name apart from its shown (possibly cut) name, and the status is asked for the real name; `--plugin` accepts either. (3) The guide says the rule is about MZ commands only (an old-style command names no plugin) and that it is a mismatch between the event and the plugin list, not proof: a plugin may register its commands under a name that is not its file name.
+
