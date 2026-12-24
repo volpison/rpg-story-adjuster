@@ -69,7 +69,11 @@ class _Events:
                 frame[2] += 1
                 what, kind, record = items[position]
                 if what == "event":
-                    out.append((kind, True, record))
+                    if len(out) >= _LIMIT:                # too long: no verdict for this list
+                        out[-1:] = [(_SCRIPT, True, record)]
+                        frame[2] = len(items)
+                    else:
+                        out.append((kind, True, record))
                     continue
                 called = kind
                 called_key = (called.file, called.path)
@@ -92,37 +96,49 @@ class _Events:
 
 def _music_not_restored(lists: list, reach: _Reach) -> list:
     """Each list is followed in the order it runs. Save BGM (in the list itself) opens an episode; Play BGM or
-    Fadeout BGM changes the music; Replay BGM after the change closes it. Left unjudged: an episode that goes on to
-    leave the scene after the change (Transfer Player, Game Over, Return to Title: the next map or screen has its
-    own music), and one where a script line mentions the music after the save (it may replay it). A Replay BGM
-    that comes before the change does not close the episode, and one from an earlier episode does not count for a
-    later one. A second Save BGM starts a new episode, and an episode that was changed and not restored when it
-    starts is reported (the saved music is lost: the second save keeps the changed music)."""
+    Fadeout BGM changes the music; Replay BGM after the change closes it. A second Save BGM, in the list or in a
+    common event it calls, keeps the changed music, so an episode that was changed and not restored by then is
+    lost: it stays pending, and a later replay closes only the current episode.
+
+    Left unjudged, for all pending episodes: a scene exit after the change (Transfer Player, Game Over, Return to
+    Title: the next map or screen has its own music), and a script line that mentions the music (it may replay
+    it). A Replay BGM before the change does not close an episode, and one of an earlier episode does not count
+    for a later one."""
     events = _Events(reach.common)
     out = []
     for cl in lists:
-        saved = changed = None
-        plugins = 0
+        pending: list = []                                    # episodes lost: [saved, changed, plugins]
+        current = None                                        # the open episode: [saved, changed or None, plugins]
         for kind, own, record in events.of(cl):
             if kind == _SAVE:
+                if current is not None and current[1] is not None:
+                    pending.append(current)
+                    current = None
                 if own:
-                    if changed is not None:                   # the earlier episode was never restored
-                        out.append(_finding(cl, saved, changed, plugins))
-                    saved, changed, plugins = record, None, 0
-            elif saved is None:
+                    current = [record, None, 0]
+            elif kind == _SCRIPT:
+                pending.clear()
+                current = None
+            elif kind == _LEAVE:
+                if current is not None and current[1] is not None:
+                    current = None
+                    pending.clear()
+                elif pending:
+                    pending.clear()
+            elif kind == _PLUGIN:
+                for episode in pending + ([current] if current else []):
+                    episode[2] += 1
+            elif current is None:
                 continue
             elif kind == _CHANGE:
-                if changed is None:
-                    changed = (record, own)
-            elif kind in (_REPLAY, _LEAVE):
-                if changed is not None:
-                    saved = changed = None
-            elif kind == _SCRIPT:
-                saved = changed = None
-            elif kind == _PLUGIN:
-                plugins += 1
-        if saved is not None and changed is not None:
-            out.append(_finding(cl, saved, changed, plugins))
+                if current[1] is None:
+                    current[1] = (record, own)
+            elif kind == _REPLAY:
+                if current[1] is not None:
+                    current = None
+        if current is not None and current[1] is not None:
+            pending.append(current)
+        out.extend(_finding(cl, *episode) for episode in pending)
     return out
 
 

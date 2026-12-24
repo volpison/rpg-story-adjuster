@@ -119,6 +119,33 @@ class MusicNotRestoredTests(unittest.TestCase):
         self.assertEqual(len(one_page([SAVE, PLAY, SAVE, FADE])), 2)
         self.assertEqual(one_page([SAVE, PLAY, REPLAY, SAVE, FADE, REPLAY]), [])
 
+    def test_review_the_limit_applies_to_the_commands_of_the_list_itself(self):
+        plugin = cmd(357, ["Plug", "Cmd", "Label", {}])
+        self.assertEqual(len(one_page([SAVE, PLAY] + [plugin] * 100)), 1)
+        self.assertEqual(one_page([SAVE, PLAY] + [plugin] * 5000), [])
+
+    def test_review_a_save_in_a_called_common_event_loses_the_callers_music(self):
+        found = one_page([SAVE, PLAY, call(1), REPLAY], common([SAVE]))
+        self.assertEqual(len(found), 1)
+        self.assertIn("saves the music (command 1)", found[0].message)
+        self.assertEqual(one_page([SAVE, PLAY, REPLAY, call(1)], common([SAVE])), [])
+
+    def test_review_leaves_and_scripts_end_the_verdict_for_earlier_episodes_too(self):
+        leave, bgm = cmd(201, [0, 2, 5, 5, 0, 0]), script("AudioManager.fadeOutBgm(2);")
+        for end in (leave, bgm):
+            self.assertEqual(one_page([SAVE, PLAY, SAVE, end]), [], end["code"])
+            self.assertEqual(one_page([SAVE, PLAY, SAVE, PLAY, REPLAY, end]), [], end["code"])
+        self.assertEqual(len(one_page([SAVE, PLAY, SAVE, PLAY, REPLAY])), 1)
+
+    def test_review_a_later_replay_does_not_clear_an_earlier_failure(self):
+        self.assertEqual(len(one_page([SAVE, PLAY, SAVE, FADE, REPLAY])), 1)
+
+    def test_review_plugin_commands_after_each_pending_save_are_counted(self):
+        plugin = cmd(357, ["Plug", "Cmd", "Label", {}])
+        found = one_page([SAVE, PLAY, SAVE, PLAY, plugin])
+        self.assertEqual(len(found), 2)
+        self.assertTrue(all("It has 1 plugin commands" in f.message for f in found))
+
     def test_review_common_events_calling_each_other_in_a_ring_cost_little(self):
         n = 40
         ring = [[call(i % n + 2), call(i % n + 2)] for i in range(n)]
