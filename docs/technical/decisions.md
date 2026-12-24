@@ -1180,3 +1180,15 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 **Second review of the pull request.** (1) `parse_plugin_list` takes the `$plugins = ...` that starts a line and is not inside a block comment, and the list must end the statement (`;`, a comment or the end of the text): `// $plugins = []` above the real line, or `[] + x`, no longer give an empty list. Candidates that fail are skipped; none left means None. (2) A plugin named in several entries is on when any entry is on (the engine loads it from the first one that is). (3) An empty plugin name is kept as `""` for the status lookup; "(empty)" is only the shown text. (4) `plugins --plugin NAME` prefers an exact event name over a shown name. (5) `lint` reuses the data folder found at the start. (6) The user guide, the changelog and the lint example say that `MISSING` is not proof when a plugin registers commands under a name that is not its file name.
 
+## 2026-12-24: a design for the plugin effects file (nothing built)
+
+**What.** `docs/technical/plugin-effects.md` proposes a person-written JSON file (`--plugin-effects FILE`, a closed `touches` vocabulary, unknown unless declared) that makes the plugin hedges of the lint rules accurate, a `plugins --template` option to start one, and four pull requests to build it.
+
+**Why.** The report says 8,582 plugin commands were "not read", but they are 22 kinds, and most cannot touch what the rules look at. Designing first, because the format would be a promise.
+
+**Honest limit.** No rule suppresses a finding on account of plugin commands today, so the file changes the hedge text and the "Not looked at" count, not what is reported. That is why the page asks the owner whether it is worth building before any code.
+
+**Owner's answers (same day).** Worth building: yes. The file is found automatically in one fixed place (`rpgsa-plugin-effects.json` in the project folder), with `--plugin-effects` to override and `--no-plugin-effects` to switch off, and every run that uses one says which file. Vocabulary: the conservative path (closed list of six, an unknown word is an error, new words only with a new `schema_version`, `[]` claims only those six things).
+
+**Left out.** Reading plugin code; a shared catalogue; per-argument rules; guessing from names; a search path or parent folders. automatic discovery of the file.
+

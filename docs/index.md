@@ -27,6 +27,7 @@ Every page of the documentation. The docs check fails if a page is missing here.
 | [The pipeline](technical/pipeline.md) | The design of the whole chain from MZ JSON to readable text and back, and what the real maps showed |
 | [The readable text: syntax](technical/syntax.md) | What the printed text of an event list looks like, and why, from real lists |
 | [Tests](technical/testing.md) | How the project is tested, why fixtures must have the real MZ shape, and what CI checks |
+| [Design: what plugin commands do](technical/plugin-effects.md) | A proposed file that says what each plugin command can touch, so the lint rules hedge less (a design, not built) |
 | [Decision log](technical/decisions.md) | What was decided, and why |
 
 The [roadmap](../ROADMAP.md) says what the project is for, what it is not and what comes next.
