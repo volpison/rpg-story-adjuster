@@ -95,8 +95,9 @@ def render(report: PluginReport, plugin: str | None = None, installed: dict | No
         lines = [f"Plugin {plugin}{f' ({status})' if status else ''}: {sum(k.count for k in kinds)} uses of "
                  f"{len(kinds)} different commands (in {report.lists} command lists; nothing was changed)."]
         if status in ("MISSING", "OFF"):
-            lines.append("The game does nothing for a command of a plugin that is " +
-                         ("not in the plugin list." if status == "MISSING" else "switched off."))
+            lines.append("The game does nothing for a command of a plugin that is switched off." if status == "OFF" else
+                         "The game does nothing for a command of a plugin that is not in the plugin list, unless "
+                         "a plugin registers its commands under this name.")
         for kind in kinds:
             lines.append("")
             lines.append(f"{kind.command}: {kind.count} uses")
@@ -138,7 +139,8 @@ def render(report: PluginReport, plugin: str | None = None, installed: dict | No
         off = sorted({k.plugin for k in report.kinds if installed.get(k.name) is False})
         if missing:
             lines.append("MISSING: " + ", ".join(missing) + ". Events call them, but they are not in the plugin list, "
-                         "so the game does nothing for those commands.")
+                         "so the game does nothing for those commands, unless a plugin registers them under another "
+                         "name.")
         if off:
             lines.append("OFF: " + ", ".join(off) + ". Events call them, but they are switched off.")
     lines.append("To see a plugin's commands with an example of each, add --plugin NAME.")

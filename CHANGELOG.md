@@ -24,6 +24,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 - In the preview of a change, the words that differ inside a changed line are marked in a stronger red and green, like a Git diff, so a changed number or word stands out.
 
 ### Changed
+- **`plugins` words `MISSING` with the same care as `lint`**: the footer and the one-plugin header now say the game does nothing for such a command unless a plugin registers its commands under another name.
 - The tree search starts when you press **Enter** or the new **Search** button, not at every letter; an emptied box still shows every row again. **View → Collapse all rows of the tree** closes the rows that a search had opened.
 - **Edit → Undo last change…** and **Edit → Backups of this project…** are one entry now, **Edit → Undo and backups…**, below a separator under the editing tools. It opens the list of changes with the last change that has not been put back already selected, so undoing the last change is one press of **Put back this change…**.
 - Opening a large project in the window is about a third faster (a synthetic 62 MB project: 3.2 s to 2.0 s; a real game is yet to be measured). The check for numbers the files cannot hold (such as 1e400) is now made while the files are read, and the most common command is built by a shorter path. The results are the same.
