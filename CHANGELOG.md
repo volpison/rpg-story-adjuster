@@ -5,6 +5,7 @@ What changed for users, newest first. Format: [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Added
+- **`lint` has a sixth rule, `plugin-not-installed`**: an event calls a plugin command, but the plugin is not in the project's plugin list (`js/plugins.js`) or is switched off, so the game does nothing for it. `plugins` shows the same as a status (`on`, `OFF`, `MISSING`).
 - **`plugins`**, a read-only command that lists the plugin commands a project uses (plugin, command, arguments, how often), and with `--plugin NAME` an example of each command and where it is used. See [See which plugin commands your game uses](docs/user-guide/list-plugin-commands.md).
 - **`lint` has a fifth rule, `music-not-restored`**: a list that saves the music (Save BGM), then plays other music or fades it out, and never plays the saved music again (Replay BGM). It does not judge a list that leaves the scene afterwards. See [Look for forgotten things in your events](docs/user-guide/find-story-bugs.md).
 - **`print` shows when a page starts.** Printed on the console (not in the files that `print --out` writes), every page of an event and every common event has a `# starts: …` line under its heading: autorun, parallel, action button, player touch or event touch, and the switches, variable, self switch, item or actor it needs. It is a comment, so reading the text back is not affected.

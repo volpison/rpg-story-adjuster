@@ -75,13 +75,25 @@ def plugin_commands(walk: Walk) -> PluginReport:
     return PluginReport(lists, tuple(ordered), mv_style, sum(k.count for k in ordered))
 
 
-def render(report: PluginReport, plugin: str | None = None) -> list:
+def _status(plugin: str, installed: dict | None) -> str:
+    if installed is None:
+        return ""
+    return "MISSING" if plugin not in installed else ("on" if installed[plugin] else "OFF")
+
+
+def render(report: PluginReport, plugin: str | None = None, installed: dict | None = None) -> list:
     """The report as lines. With `plugin`, only that plugin: each of its commands with an example of its arguments
-    and the first places it is used."""
+    and the first places it is used. `installed` is {plugin name: switched on} from the project's plugin list: with
+    it every plugin gets a status, `on`, `OFF` (switched off) or `MISSING` (not in the list, so its commands do
+    nothing)."""
     if plugin is not None:
         kinds = [k for k in report.kinds if k.plugin == plugin]
-        lines = [f"Plugin {plugin}: {sum(k.count for k in kinds)} uses of {len(kinds)} different commands "
-                 f"(in {report.lists} command lists; nothing was changed)."]
+        status = _status(plugin, installed)
+        lines = [f"Plugin {plugin}{f' ({status})' if status else ''}: {sum(k.count for k in kinds)} uses of "
+                 f"{len(kinds)} different commands (in {report.lists} command lists; nothing was changed)."]
+        if status in ("MISSING", "OFF"):
+            lines.append("The game does nothing for a command of a plugin that is " +
+                         ("not in the plugin list." if status == "MISSING" else "switched off."))
         for kind in kinds:
             lines.append("")
             lines.append(f"{kind.command}: {kind.count} uses")
@@ -98,10 +110,14 @@ def render(report: PluginReport, plugin: str | None = None) -> list:
         width = min(max(len(k.plugin) for k in report.kinds), 40)
         name = min(max(len(k.command) for k in report.kinds), 40)
         lines.append("")
-        lines.append(f"{'Times':>7}  {'Plugin':<{width}}  {'Command':<{name}}  Arguments")
+        state = 8 if installed is not None else 0
+        head = f"{'Times':>7}  {'Plugin':<{width}}  " + (f"{'Status':<{state}}  " if state else "")
+        lines.append(f"{head}{'Command':<{name}}  Arguments")
         for kind in report.kinds:
             arguments = ", ".join(_clean(a, 30) for a in kind.arguments)
-            lines.append(f"{kind.count:>7}  {kind.plugin:<{width}}  {kind.command:<{name}}  {arguments}".rstrip())
+            status = f"{_status(kind.plugin, installed):<{state}}  " if state else ""
+            lines.append(f"{kind.count:>7}  {kind.plugin:<{width}}  {status}{kind.command:<{name}}  "
+                         f"{arguments}".rstrip())
     if report.mv_style:
         lines.append("")
         lines.append(f"Plugin commands in the old style (a line of text), by their first word: "
@@ -111,5 +127,16 @@ def render(report: PluginReport, plugin: str | None = None) -> list:
     if not report.kinds and not report.mv_style:
         lines.append("There are no plugin commands in this project.")
     lines.append("")
+    if installed is None:
+        lines.append("The plugin list of the project (js/plugins.js, next to the data folder) was not found, so "
+                     "no status is shown.")
+    else:
+        missing = sorted({k.plugin for k in report.kinds if k.plugin not in installed})
+        off = sorted({k.plugin for k in report.kinds if installed.get(k.plugin) is False})
+        if missing:
+            lines.append("MISSING: " + ", ".join(missing) + ". Events call them, but they are not in the plugin list, "
+                         "so the game does nothing for those commands.")
+        if off:
+            lines.append("OFF: " + ", ".join(off) + ". Events call them, but they are switched off.")
     lines.append("To see a plugin's commands with an example of each, add --plugin NAME.")
     return lines

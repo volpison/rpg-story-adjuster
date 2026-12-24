@@ -12,6 +12,7 @@ RULES = {
     "pictures-partly-erased": "a list shows several pictures and erases some of them, but not all",
     "autorun-never-ends": "an autorun page with nothing that can end it",
     "switch-left-on": "a page keeps a switch on that only a later, stricter page turns off",
+    "plugin-not-installed": "an event calls a plugin command, but that plugin is not installed or is switched off",
     "music-not-restored": "a list saves the music, changes it, and nothing plays the saved music again",
 }
 
@@ -32,7 +33,7 @@ class LintReport:
     not_checked: tuple = ()     # plain sentences: what the rules could not look at
 
 
-def _not_checked(lists: list) -> tuple:
+def _not_checked(lists: list, plugin_list_known: bool = True) -> tuple:
     plugin = 0
     computed = 0
     for cl in lists:
@@ -49,6 +50,9 @@ def _not_checked(lists: list) -> tuple:
     if computed:
         notes.append(f"{computed} script lines erase a picture by a number that is worked out when the game runs, "
                      "so which picture they erase is not known.")
+    if not plugin_list_known:
+        notes.append("The plugin list of the project (js/plugins.js, next to the data folder) was not found or could "
+                     "not be read, so plugin commands of plugins that are not installed were not looked for.")
     notes.append("Only the events of the files given were looked at, and only the engine's own commands. An event "
                  "that a script starts with a plain number, $gameMap.event(65).start(), is followed; one started "
                  "any other way, or a switch that a plugin sets, is not.")

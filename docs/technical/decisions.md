@@ -1164,3 +1164,15 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 **Left out.** Reading `js/plugins/*.js` (not part of the data folder; the user sends the comment block or the command he asks about). Any effect on the lint rules. A per-file filter.
 
+## 2026-12-24: the plugin list (`js/plugins.js`) is read, and a plugin that is not loaded is a finding
+
+**What.** `pluginlist.py` reads `js/plugins.js` (beside the data folder) as data: `{name: switched on}`; a `status` that is not exactly `true` is off. `lint` gets it as an optional argument and has a sixth rule, `plugin-not-installed`; `plugins` shows a status per plugin (`on`, `OFF`, `MISSING`).
+
+**Why.** The user's game calls two plugins that are not installed (one renamed, one never added): five commands that do nothing. Unlike the other rules this is not a guess: the engine runs a plugin command only if the plugin is loaded, and `plugins.js` says which are. It was found by reading the real `plugins.js`, not from the data folder alone.
+
+**Where the file comes from.** The folder next to the data folder (`../js/plugins.js`): the same place for the editor project and the deployed game. If it is missing or not a plugin list, the rule says nothing and the report says that plugin commands were not looked for. The lint function stays pure: it receives the list, and the reading is in the command line.
+
+**Limits.** The name is compared exactly (it is how the engine finds the command). The rule cannot know whether the command name exists in an installed plugin (that needs the plugin's code or comment block), nor a plugin that loads under another name than its file.
+
+**Left out.** Using the list to say that a plugin's commands are harmless (the per-project plugin effects file): it needs the plugin's own documentation, so it comes in its own design pull request.
+
