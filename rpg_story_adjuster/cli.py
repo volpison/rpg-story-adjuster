@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shlex
@@ -17,6 +18,7 @@ from rpg_story_adjuster.checktext import TextCheckError, check_text
 from rpg_story_adjuster.plan import make_plan
 from rpg_story_adjuster.printout import print_one, print_project
 from rpg_story_adjuster import explore, lint, plugins
+from rpg_story_adjuster.plugineffects import WORDS, EffectsError, read_plugin_effects
 from rpg_story_adjuster.pluginlist import read_plugin_list
 from rpg_story_adjuster.project import ProjectError, data_folder, load_files, read_snapshot, walk_project
 from rpg_story_adjuster.report import render, render_plan, render_text_plan
@@ -86,6 +88,14 @@ def build_parser() -> argparse.ArgumentParser:
     plugins_parser.add_argument("project", help="the project folder (or its data folder)")
     plugins_parser.add_argument("--plugin", metavar="NAME", help="only this plugin, with an example of each of its "
                                 "commands and where they are used (the name is case sensitive)")
+    effects_group = plugins_parser.add_mutually_exclusive_group()
+    effects_group.add_argument("--plugin-effects", metavar="FILE", help="the plugin effects file to use (without "
+                               "this, rpgsa-plugin-effects.json in the project folder is used when it is there)")
+    effects_group.add_argument("--no-plugin-effects", action="store_true", help="do not use a plugin effects file, "
+                               "even one in the project folder")
+    effects_group.add_argument("--template", metavar="FILE", help="write a starting plugin effects file with every "
+                               "plugin command of the project (nothing declared yet); never overwrites a file and "
+                               "is refused inside the project folder")
     text_parser = sub.add_parser("check-text", help="check that edited .rpgsa text files can be read back, and say "
                                  "where the first mistake of each is (read-only, needs no project)")
     text_parser.add_argument("path", nargs="+", help="a .rpgsa file, or a folder with .rpgsa files in it")
@@ -251,16 +261,60 @@ def _plugins(args) -> int:
         print(str(e), file=sys.stderr)
         return 2
     report = plugins.plugin_commands(walk)
+    if args.template is not None:
+        if args.plugin is not None:
+            print("--template writes the starting file for the whole project: leave --plugin out.", file=sys.stderr)
+            return 2
+        return _plugin_template(args, folder, report)
+    try:
+        found = None if args.no_plugin_effects else read_plugin_effects(folder.parent, args.plugin_effects)
+    except EffectsError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    effects = None
+    if found is not None:
+        effects, effects_path = found
+        print(f"Plugin effects: read from {effects_path} ({effects.count()} commands declared).")
     if args.plugin is not None and not any(args.plugin in (k.name, k.plugin) for k in report.kinds):
         print(f"No command of a plugin called {args.plugin} is used in this project. Check the name (it is case "
               "sensitive): run plugins without --plugin to see the names.", file=sys.stderr)
         return 2
-    for line in plugins.render(report, args.plugin, read_plugin_list(folder)):
+    for line in plugins.render(report, args.plugin, read_plugin_list(folder), effects):
         print(line)
     problems = [f"{p}." for p in walk.problems] + [f"{p.file} {p.message}." for p in problems]
     for problem in problems[:10]:
         print(f"Problem: {problem}", file=sys.stderr)
     return 1 if problems else 0
+
+
+def _plugin_template(args, folder: Path, report) -> int:
+    path = Path(args.template)
+    project = folder.parent.resolve()
+    if path.resolve() == project or project in path.resolve().parents:
+        print("The starting file must not be written inside the project folder: nothing but apply writes there. "
+              "Choose a folder outside it, then copy the file in as rpgsa-plugin-effects.json if you want it found "
+              "by itself.", file=sys.stderr)
+        return 2
+    if path.exists():
+        print(f"{path} is already there, and the tool never overwrites a file. Choose another name.", file=sys.stderr)
+        return 2
+    if not path.parent.is_dir():
+        print(f"The folder {path.parent} does not exist. Make it first, or choose another place.", file=sys.stderr)
+        return 2
+    data = plugins.template(report)
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    try:
+        with open(path, "x", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+    except OSError as e:
+        print(f"Could not write {path}: {e.strerror or e}. Choose another place.", file=sys.stderr)
+        return 2
+    kinds = sum(len(entry["commands"]) for entry in data["plugins"].values())
+    print(f"Wrote {path}: {kinds} plugin commands of {len(data['plugins'])} plugins, none declared yet. For each "
+          'command you have checked, add "touches": [...] with the words it can touch (' + ", ".join(WORDS) +
+          '); [] says it touches none of them. Then use it with --plugin-effects, or copy it into the project '
+          "folder as rpgsa-plugin-effects.json so that it is found by itself.")
+    return 0
 
 
 def _print(args) -> int:

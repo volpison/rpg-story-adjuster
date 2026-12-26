@@ -1200,3 +1200,11 @@ Follow-up (review of the pull request): "no events" is said only when the map's 
 
 **Left out.** Finding the file from the command line and showing "read from <path>" (step 2); using the effects in the rules (step 3).
 
+## 2026-12-24: `plugins` uses the plugin effects file (step 2 of the design)
+
+**What.** `plugins` finds the file (`--plugin-effects`, else `rpgsa-plugin-effects.json` in the folder above `data`, `--no-plugin-effects` to skip), prints "Plugin effects: read from <path> (N commands declared)." first, adds a Touches column and, with `--plugin`, a touches line and the note. `--template FILE` writes a starting file.
+
+**Choices.** (1) Only `plugins` has the options for now: on `lint` they would print "read from" for a file nothing uses, which would mislead; they arrive with step 3. (2) The effects are looked up by the command's real name, so `Kind` keeps it apart from the shown name, and two names that only look alike after cleaning stay two kinds. (3) `--template` refuses a path inside the project folder (resolved, so `..` and links do not get around it), never overwrites (`open(..., "x")`), does not create folders, and leaves out names that could not be read. (4) A broken or newer file stops the run (exit 2, nothing on stdout).
+
+**Left out.** The rules using the effects (step 3); a `touches` column in the window.
+
